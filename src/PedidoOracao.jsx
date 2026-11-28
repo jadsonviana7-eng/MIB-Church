@@ -163,7 +163,7 @@ export default function PedidoOracao({ usuarioLogado }) {
             />
           </div>
         </div>
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 shrink-0 text-center md:text-right max-w-[260px]">
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 md:p-4 shrink-0 text-center md:text-right w-full md:w-auto md:max-w-[260px]">
           <p className="text-xs italic text-purple-200 font-medium leading-relaxed">
             "Não andeis ansiosos por coisa alguma; antes em tudo apresentai as vossas petições a Deus pela oração e súplica, com ações de graças."
           </p>

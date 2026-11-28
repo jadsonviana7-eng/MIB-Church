@@ -21,6 +21,8 @@ import {
   ArrowRight,
   Plus,
   X,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import { mascaraCNPJ, mascaraCPF, mascaraTelefone } from './mascaras';
 
@@ -285,6 +287,22 @@ export default function GeradorDocumentos({ pessoas = [], membroLogado = null, o
   const [casamentoForm, setCasamentoForm] = useState(() => criarCasamentoPadrao(null, membroLogado));
   const [membroDeclaracaoId, setMembroDeclaracaoId] = useState('');
   const [mobileEditorAberto, setMobileEditorAberto] = useState(false);
+  const [modoVisualizacaoHub, setModoVisualizacaoHub] = useState(() => {
+    try {
+      return localStorage.getItem('mib_documentos_vis_hub') || 'blocos';
+    } catch {
+      return 'blocos';
+    }
+  });
+
+  const alterarModoVisualizacaoHub = (modo) => {
+    setModoVisualizacaoHub(modo);
+    try {
+      localStorage.setItem('mib_documentos_vis_hub', modo);
+    } catch {
+      // ignore
+    }
+  };
   const [abaMobile, setAbaMobile] = useState('editor'); // 'editor' | 'preview'
   const [assinaturaImg, setAssinaturaImg] = useState(() => {
     try {
@@ -1063,80 +1081,185 @@ export default function GeradorDocumentos({ pessoas = [], membroLogado = null, o
         />
       </div>
 
-      {/* ── HUB MOBILE: CARDS QUADRADOS ESTÁTICOS PARA CADA TIPO DE DOCUMENTO ── */}
+      {/* ── HUB MOBILE: ALTERNADOR BLOCOS / LISTA + CARDS ── */}
       {!mobileEditorAberto && (
-        <div className="lg:hidden grid grid-cols-2 gap-3.5 animate-in fade-in duration-200">
-          {todosModelos.map((m) => {
-            const Icone = m.icon;
-            return (
-              <div
-                key={m.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => selecionarModelo(m.id, true)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') selecionarModelo(m.id, true);
-                }}
-                className="group relative aspect-square p-4 rounded-3xl bg-white dark:bg-[#17223b] border border-slate-200/80 dark:border-[#2b3954] shadow-sm hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500/70 transition-all duration-200 active:scale-[0.97] flex flex-col justify-between text-left overflow-hidden cursor-pointer"
+        <div className="lg:hidden space-y-3.5 animate-in fade-in duration-200">
+          {/* Barra de alternância Blocos / Lista */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Modelos ({todosModelos.length})
+            </span>
+            <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#17223b] border border-slate-200/90 dark:border-[#2b3954] shadow-2xs">
+              <button
+                type="button"
+                onClick={() => alterarModoVisualizacaoHub('blocos')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  modoVisualizacaoHub === 'blocos'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                }`}
+                title="Visualizar em blocos"
+                aria-label="Visualizar em blocos"
               >
-                <div className="flex items-start justify-between gap-2 w-full">
-                  <div className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${m.cor} text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform`}>
-                    <Icone size={20} />
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-[#2b3954] truncate max-w-[70px]">
-                      {m.categoria}
-                    </span>
-                    {m.isCustom && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleExcluirModeloCustom(e, m.id)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
-                        title="Excluir modelo"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <LayoutGrid size={14} strokeWidth={2.4} />
+                <span>Blocos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => alterarModoVisualizacaoHub('lista')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  modoVisualizacaoHub === 'lista'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                }`}
+                title="Visualizar em lista"
+                aria-label="Visualizar em lista"
+              >
+                <List size={14} strokeWidth={2.4} />
+                <span>Lista</span>
+              </button>
+            </div>
+          </div>
 
-                <div className="space-y-1 min-w-0">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight line-clamp-2">
-                    {m.titulo}
+          {modoVisualizacaoHub === 'lista' ? (
+            <div className="space-y-2.5">
+              {todosModelos.map((m) => {
+                const Icone = m.icon;
+                return (
+                  <div
+                    key={m.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => selecionarModelo(m.id, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') selecionarModelo(m.id, true);
+                    }}
+                    className="group relative p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200/80 dark:border-[#2b3954] shadow-xs hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500/70 transition-all duration-200 active:scale-[0.98] flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className={`w-13 h-13 rounded-2xl bg-gradient-to-br ${m.cor} text-white flex items-center justify-center shrink-0 shadow-md`}>
+                        <Icone size={25} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight truncate">
+                            {m.titulo}
+                          </h3>
+                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-[#2b3954]">
+                            {m.categoria}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-1 mt-0.5">
+                          {m.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {m.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleExcluirModeloCustom(e, m.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
+                          title="Excluir modelo"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                        Criar
+                        <ArrowRight size={13} />
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Botão Novo Modelo (Lista) */}
+              <button
+                type="button"
+                onClick={() => abrirModalNovoModelo(false)}
+                className="w-full p-3.5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-[#334669] bg-slate-50/70 dark:bg-[#131d31]/60 hover:border-blue-500 dark:hover:border-blue-400 transition-all active:scale-[0.98] flex items-center justify-center gap-3 cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Plus size={20} />
+                </div>
+                <div className="text-left">
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 block">Novo Modelo</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Salvar texto pré-pronto</span>
+                </div>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3.5">
+              {todosModelos.map((m) => {
+                const Icone = m.icon;
+                return (
+                  <div
+                    key={m.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => selecionarModelo(m.id, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') selecionarModelo(m.id, true);
+                    }}
+                    className="group relative aspect-square p-4 rounded-3xl bg-white dark:bg-[#17223b] border border-slate-200/80 dark:border-[#2b3954] shadow-sm hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500/70 transition-all duration-200 active:scale-[0.97] flex flex-col items-center justify-between text-center overflow-hidden cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between w-full gap-1">
+                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-[#2b3954] truncate max-w-[100px] mx-auto">
+                        {m.categoria}
+                      </span>
+                      {m.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleExcluirModeloCustom(e, m.id)}
+                          className="absolute top-3 right-3 p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
+                          title="Excluir modelo"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex-1 flex items-center justify-center py-1">
+                      <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${m.cor} text-white flex items-center justify-center shrink-0 shadow-lg group-hover:scale-105 transition-transform duration-200`}>
+                        <Icone size={30} />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 min-w-0 w-full">
+                      <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight line-clamp-2">
+                        {m.titulo}
+                      </h3>
+                      <span className="inline-flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                        Criar
+                        <ArrowRight size={12} />
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Card Mobile: Adicionar Modelo Pré-Pronto */}
+              <button
+                type="button"
+                onClick={() => abrirModalNovoModelo(false)}
+                className="group aspect-square p-4 rounded-3xl border-2 border-dashed border-slate-300 dark:border-[#334669] bg-slate-50/70 dark:bg-[#131d31]/60 hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-blue-900/20 transition-all duration-200 active:scale-[0.97] flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer"
+              >
+                <div className="w-16 h-16 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <Plus size={30} />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight">
+                    Novo Modelo
                   </h3>
-                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
-                    {m.desc}
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    Salvar texto pré-pronto
                   </p>
                 </div>
-
-                <div className="flex items-center justify-end w-full pt-1">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                    Criar
-                    <ArrowRight size={12} />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Card Mobile: Adicionar Modelo Pré-Pronto */}
-          <button
-            type="button"
-            onClick={() => abrirModalNovoModelo(false)}
-            className="group aspect-square p-4 rounded-3xl border-2 border-dashed border-slate-300 dark:border-[#334669] bg-slate-50/70 dark:bg-[#131d31]/60 hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-blue-900/20 transition-all duration-200 active:scale-[0.97] flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Plus size={22} />
+              </button>
             </div>
-            <div>
-              <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight">
-                Novo Modelo
-              </h3>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                Salvar texto pré-pronto
-              </p>
-            </div>
-          </button>
+          )}
         </div>
       )}
 

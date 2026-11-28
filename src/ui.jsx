@@ -463,21 +463,28 @@ export function PageHeader({ titulo, subtitulo, breadcrumb = [], onNavigate, onV
   return (
     <div className="mb-6 xl:mb-2 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between pt-0 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full md:w-auto">
-        <div className="flex flex-col w-full md:w-auto py-1 md:py-0 text-center md:text-left items-center md:items-start">
-          <div className="inline-flex items-center justify-center md:justify-start gap-2 max-w-full">
+        {/* Mobile: Card de título descendo do topo da página */}
+        <div className="md:hidden w-full bg-white dark:bg-slate-900 px-4 py-3.5 rounded-b-2xl sm:rounded-b-3xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-center gap-1.5">
+          <h2 className="mt-0 text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">{titulo}</h2>
+          {subtitulo && <InfoTooltipButton texto={subtitulo} size={14} align="center" />}
+        </div>
+
+        {/* Desktop: Título limpo e transparente */}
+        <div className="hidden md:flex flex-col w-auto text-left items-start">
+          <div className="inline-flex items-center justify-start gap-2 max-w-full">
             {onVoltar && (
               <button
                 type="button"
                 onClick={onVoltar}
                 title="Voltar"
                 aria-label="Voltar"
-                className="w-8 h-8 rounded-xl !bg-transparent hover:bg-slate-200/60 dark:hover:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="flex w-8 h-8 rounded-xl !bg-transparent hover:bg-slate-200/60 dark:hover:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
               >
                 <ChevronLeft size={18} strokeWidth={2.5} />
               </button>
             )}
-            <h2 className="mt-0 text-sm sm:text-base md:text-3xl xl:text-[18px] font-black uppercase md:normal-case tracking-wider md:tracking-tight text-slate-800 dark:text-white text-center md:text-left">{titulo}</h2>
-            {subtitulo && <InfoTooltipButton texto={subtitulo} size={15} align="responsive" />}
+            <h2 className="mt-0 text-3xl xl:text-[18px] font-black normal-case tracking-tight text-slate-800 dark:text-white text-left">{titulo}</h2>
+            {subtitulo && <InfoTooltipButton texto={subtitulo} size={15} align="left" />}
           </div>
         </div>
         {breadcrumb.length > 0 && (

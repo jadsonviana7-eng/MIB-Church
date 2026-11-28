@@ -160,9 +160,9 @@ export default function GestaoMinisterial(props) {
             {abaAtual.desc && <InfoTooltipButton texto={abaAtual.desc} size={16} />}
           </div>
 
-          {/* ── TÍTULO NO MOBILE SEM FUNDO ── */}
-          <div className="md:hidden w-full mb-2 py-1 flex items-center justify-center gap-1.5">
-            <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-white text-center truncate">
+          {/* ── CARD DE TÍTULO NO MOBILE DESCENDO DO TOPO ── */}
+          <div className="md:hidden w-full mb-4 bg-white dark:bg-slate-900 px-4 py-3.5 rounded-b-2xl sm:rounded-b-3xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-center gap-1.5">
+            <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">
               {abaAtual.titulo || abaAtual.label}
             </h1>
             {abaAtual.desc && <InfoTooltipButton texto={abaAtual.desc} size={14} align="center" />}

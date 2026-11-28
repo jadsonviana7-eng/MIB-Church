@@ -1605,13 +1605,15 @@ export default function CarneGenerator({ pessoaIdInicial = null, inscricaoIdInic
 
               {/* Bloco de Botões de Ações */}
               <div className="flex flex-col gap-2">
-                <button
-                  type="submit"
-                  className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <Plus size={16} />
-                  Gerar Carnê
-                </button>
+                {parcelas.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('preview-carne-secao')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="lg:hidden w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    Ver Carnê Gerado ↓
+                  </button>
+                )}
 
                 <div className="grid grid-cols-1 gap-2">
                   <button
@@ -1646,12 +1648,12 @@ export default function CarneGenerator({ pessoaIdInicial = null, inscricaoIdInic
                 </div>
                 <h3 className="font-extrabold text-slate-800 text-base">Pré-visualização do Carnê</h3>
                 <p className="text-xs text-slate-400 mt-2 max-w-xs leading-relaxed font-medium">
-                  Preencha a data de vencimento e valores à esquerda, e clique em <strong>Gerar Carnê</strong> para visualizar os cupons e opções de compartilhamento digital.
+                  Preencha a data de vencimento e os valores para visualizar automaticamente os cupons e opções de compartilhamento digital.
                 </p>
               </div>
             ) : (
               /* Seção Ativa */
-              <>
+              <div id="preview-carne-secao" className="space-y-6">
                 {/* Resumo Card */}
                 <div className="relative overflow-hidden bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-950 text-white border border-indigo-900/40 rounded-[28px] p-6 shadow-md print:hidden">
                   <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-indigo-500/10 blur-3xl -translate-y-12 translate-x-12 pointer-events-none" />
@@ -1792,7 +1794,7 @@ export default function CarneGenerator({ pessoaIdInicial = null, inscricaoIdInic
                     ))}
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>

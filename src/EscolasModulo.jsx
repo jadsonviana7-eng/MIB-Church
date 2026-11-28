@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from './supabaseClient';
-import { PageHeader, Card, CardHeader, Avatar, StatCard, DoughnutCard, ColumnChart } from './ui';
+import { PageHeader, Card, CardHeader, Avatar, StatCard, DoughnutCard, ColumnChart, InfoTooltipButton } from './ui';
 import { agrupamentoPor } from './churchUtils';
 import {
   Users, Home, Calendar, Award, Sparkles, AlertCircle, Coins, Activity,
@@ -113,12 +113,12 @@ export default function EscolasModulo({
 
   const alterarModoVisCursos = (modo) => {
     setModoVisCursos(modo);
-    try { localStorage.setItem('mib_escolas_vis_cursos', modo); } catch {}
+    try { localStorage.setItem('mib_escolas_vis_cursos', modo); } catch { }
   };
 
   const alterarModoVisTurmas = (modo) => {
     setModoVisTurmas(modo);
-    try { localStorage.setItem('mib_escolas_vis_turmas', modo); } catch {}
+    try { localStorage.setItem('mib_escolas_vis_turmas', modo); } catch { }
   };
 
   // Detalhes da Turma Selecionada
@@ -771,7 +771,7 @@ export default function EscolasModulo({
     if (typeof p === 'string') {
       try { p = JSON.parse(p); } catch (e) { p = {}; }
     }
-    
+
     const safePresencas = {};
     alunosTurma.forEach(a => {
       if (isAlunoDesistente(a)) {
@@ -825,7 +825,7 @@ export default function EscolasModulo({
   const getSubmenuTitle = (id) => {
     switch (id) {
       case 'resumo': return 'Visão Geral das Escolas';
-      case 'cursos': return 'Gestão de Cursos (Escolas)';
+      case 'cursos': return 'Gestão de Cursos';
       case 'turmas': return 'Gestão de Turmas';
       case 'disciplinas': return 'Gestão de Disciplinas';
       case 'professores': return 'Cadastro de Professores';
@@ -848,31 +848,16 @@ export default function EscolasModulo({
         }
       `}</style>
       {submenu !== 'resumo' && (
-        <div className="flex items-center gap-3">
-          {submenu === 'cursos' && (
-            <button
-              type="button"
-              onClick={() => onNavigate('resumo')}
-              title="Voltar para Escolas"
-              className="w-9 h-9 rounded-xl !bg-transparent text-slate-600 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center transition cursor-pointer shrink-0"
-            >
-              <ArrowLeft size={18} />
-            </button>
-          )}
-          {submenu === 'turmas' && !turmaSelecionadaId && (
-            <button
-              type="button"
-              onClick={() => onNavigate('cursos')}
-              title="Voltar para Cursos"
-              className="w-9 h-9 rounded-xl !bg-transparent text-slate-600 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center transition cursor-pointer shrink-0"
-            >
-              <ArrowLeft size={18} />
-            </button>
-          )}
-          <div className="flex-1 min-w-0">
-            <PageHeader titulo={getSubmenuTitle(submenu)} />
-          </div>
-        </div>
+        <PageHeader
+          titulo={getSubmenuTitle(submenu)}
+          onVoltar={
+            submenu === 'cursos'
+              ? () => onNavigate('resumo')
+              : (submenu === 'turmas' && !turmaSelecionadaId)
+                ? () => onNavigate('cursos')
+                : undefined
+          }
+        />
       )}
 
       {submenu === 'resumo' && (
@@ -959,18 +944,17 @@ export default function EscolasModulo({
           )}
 
           {/* CARDS DE CURSOS */}
-          <div className={`${!podeEditar ? 'col-span-full' : ''} space-y-4`}>
+          <div className={`${!podeEditar ? 'col-span-full' : ''} mt-4 lg:mt-0 space-y-4`}>
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Cursos Cadastrados</h3>
               <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0b1329] border border-slate-200 dark:border-[#24334f]">
                 <button
                   type="button"
                   onClick={() => alterarModoVisCursos('blocos')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    modoVisCursos === 'blocos'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${modoVisCursos === 'blocos'
                       ? 'bg-white dark:bg-[#1c2b4a] text-blue-700 dark:text-blue-300 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
+                    }`}
                   title="Visualização em Blocos"
                 >
                   <LayoutGrid size={14} />
@@ -979,11 +963,10 @@ export default function EscolasModulo({
                 <button
                   type="button"
                   onClick={() => alterarModoVisCursos('lista')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    modoVisCursos === 'lista'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${modoVisCursos === 'lista'
                       ? 'bg-white dark:bg-[#1c2b4a] text-blue-700 dark:text-blue-300 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
+                    }`}
                   title="Visualização em Lista"
                 >
                   <List size={14} />
@@ -1280,7 +1263,7 @@ export default function EscolasModulo({
             </Card>
 
             {/* CARDS DE TURMAS */}
-            <div className="space-y-4 col-span-full lg:col-span-1">
+            <div className="mt-4 lg:mt-0 space-y-4 col-span-full lg:col-span-1">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">
                   {filtroCursoTurmas ? `Turmas de ${escolas.find(e => String(e.id) === String(filtroCursoTurmas))?.nome || 'Curso'}` : "Turmas Ativas"}
@@ -1298,11 +1281,10 @@ export default function EscolasModulo({
                     <button
                       type="button"
                       onClick={() => alterarModoVisTurmas('blocos')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                        modoVisTurmas === 'blocos'
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${modoVisTurmas === 'blocos'
                           ? 'bg-white dark:bg-[#1c2b4a] text-blue-700 dark:text-blue-300 shadow-xs'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
+                        }`}
                       title="Visualização em Blocos"
                     >
                       <LayoutGrid size={14} />
@@ -1311,11 +1293,10 @@ export default function EscolasModulo({
                     <button
                       type="button"
                       onClick={() => alterarModoVisTurmas('lista')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                        modoVisTurmas === 'lista'
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${modoVisTurmas === 'lista'
                           ? 'bg-white dark:bg-[#1c2b4a] text-blue-700 dark:text-blue-300 shadow-xs'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
+                        }`}
                       title="Visualização em Lista"
                     >
                       <List size={14} />
@@ -1910,15 +1891,13 @@ export default function EscolasModulo({
                         <button
                           type="button"
                           onClick={() => togglePresencaAula(a.aluno_id)}
-                          className={`relative inline-flex h-6 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            presente ? 'bg-emerald-500' : 'bg-rose-400'
-                          }`}
+                          className={`relative inline-flex h-6 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${presente ? 'bg-emerald-500' : 'bg-rose-400'
+                            }`}
                           title={presente ? 'Presente (Clique para marcar Ausente)' : 'Ausente (Clique para marcar Presente)'}
                         >
                           <span
-                            className={`pointer-events-none inline-flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out text-[9px] font-black ${
-                              presente ? 'translate-x-6 text-emerald-600' : 'translate-x-0 text-rose-500'
-                            }`}
+                            className={`pointer-events-none inline-flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out text-[9px] font-black ${presente ? 'translate-x-6 text-emerald-600' : 'translate-x-0 text-rose-500'
+                              }`}
                           >
                             {presente ? 'P' : 'A'}
                           </span>
@@ -2330,11 +2309,10 @@ function DetalhesDaTurma({
         </div>
       )}
 
-      <div className={`grid gap-4 sm:gap-6 items-start animate-in fade-in slide-in-from-bottom-4 duration-300 ${
-        (abaAtiva === 'avaliacoes' || painelLateralOculto)
+      <div className={`grid gap-4 sm:gap-6 items-start animate-in fade-in slide-in-from-bottom-4 duration-300 ${(abaAtiva === 'avaliacoes' || painelLateralOculto)
           ? 'grid-cols-1 w-full'
           : 'grid-cols-1 lg:grid-cols-[270px_1fr]'
-      }`}>
+        }`}>
 
         {/* PAINEL LATERAL DE INFORMAÇÕES */}
         {!(abaAtiva === 'avaliacoes' || painelLateralOculto) && (
@@ -2344,1024 +2322,1012 @@ function DetalhesDaTurma({
         )}
 
         <div className="space-y-4 sm:space-y-5 min-w-0 w-full">
-        {/* NAVEGAÇÃO DE ABAS E AÇÕES */}
-        {(() => {
-          const tabConfig = [
-            {
-              id: 'info',
-              label: 'Informações',
-              cor: '#0ea5e9',
-              badge: null,
-              mobileOnly: true,
-              icon: (
-                <svg className="w-3.5 h-3.5 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
-                </svg>
-              ),
-            },
-            {
-              id: 'alunos',
-              label: 'Alunos',
-              cor: '#3b82f6',
-              badge: alunos.length,
-              icon: (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-              ),
-            },
-            {
-              id: 'disciplinas',
-              label: 'Disciplinas',
-              cor: '#6366f1',
-              badge: disciplinas.length,
-              icon: (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-              ),
-            },
-            {
-              id: 'aulas',
-              label: 'Aulas',
-              cor: '#f59e0b',
-              badge: aulas.length,
-              icon: (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              ),
-            },
-            {
-              id: 'frequencias',
-              label: 'Frequências',
-              cor: '#10b981',
-              badge: null,
-              icon: (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                </svg>
-              ),
-            },
-            {
-              id: 'avaliacoes',
-              label: 'Caderneta de Notas',
-              cor: '#8b5cf6',
-              badge: metricasCaderneta.totalNotasPreenchidas > 0 ? `${metricasCaderneta.totalNotasPreenchidas}` : null,
-              icon: (
-                <Award className="w-3.5 h-3.5" strokeWidth={1.8} />
-              ),
-            },
-          ];
+          {/* NAVEGAÇÃO DE ABAS E AÇÕES */}
+          {(() => {
+            const tabConfig = [
+              {
+                id: 'info',
+                label: 'Informações',
+                cor: '#0ea5e9',
+                badge: null,
+                mobileOnly: true,
+                icon: (
+                  <svg className="w-3.5 h-3.5 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'alunos',
+                label: 'Alunos',
+                cor: '#3b82f6',
+                badge: alunos.length,
+                icon: (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'disciplinas',
+                label: 'Disciplinas',
+                cor: '#6366f1',
+                badge: disciplinas.length,
+                icon: (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'aulas',
+                label: 'Aulas',
+                cor: '#f59e0b',
+                badge: aulas.length,
+                icon: (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'frequencias',
+                label: 'Frequências',
+                cor: '#10b981',
+                badge: null,
+                icon: (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'avaliacoes',
+                label: 'Caderneta de Notas',
+                cor: '#8b5cf6',
+                badge: metricasCaderneta.totalNotasPreenchidas > 0 ? `${metricasCaderneta.totalNotasPreenchidas}` : null,
+                icon: (
+                  <Award className="w-3.5 h-3.5" strokeWidth={1.8} />
+                ),
+              },
+            ];
 
-          return (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 dark:border-[#24334f] bg-slate-50/60 dark:bg-[#131d31]/80 px-2 pt-2 gap-2 sm:gap-3 rounded-t-2xl">
-              <div className="flex w-full sm:w-auto overflow-x-auto gap-1 scrollbar-hide -mx-2 px-2 sm:mx-0 sm:px-0">
-                {tabConfig.map((tab) => {
-                  const isAtivo = abaAtiva === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setAbaAtiva(tab.id)}
-                      className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2 rounded-t-xl text-[11px] font-black whitespace-nowrap transition-all shrink-0 border-b-2 cursor-pointer ${tab.mobileOnly ? 'sm:hidden' : ''
-                        } ${isAtivo
-                          ? 'bg-white dark:bg-[#17223b] text-slate-900 dark:text-white shadow-sm'
-                          : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-[#17223b]/60'
-                        }`}
-                      style={{ borderBottomColor: isAtivo ? tab.cor : 'transparent' }}
-                      title={tab.label}
-                    >
-                      <span className="[&_svg]:w-8 [&_svg]:h-8 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5" style={{ color: isAtivo ? tab.cor : undefined }}>{tab.icon}</span>
-                      <span className="hidden sm:inline">{tab.label}</span>
-                      {tab.badge !== null && (
-                        <span
-                          className={`hidden sm:inline text-[9px] font-black px-1.5 py-0.5 rounded-full ml-0.5 ${
-                            isAtivo ? 'text-white' : 'bg-slate-200 dark:bg-[#1c2b4a] text-slate-600 dark:text-slate-300'
+            return (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 dark:border-[#24334f] bg-slate-50/60 dark:bg-[#131d31]/80 px-2 pt-2 gap-2 sm:gap-3 rounded-t-2xl">
+                <div className="flex w-full sm:w-auto overflow-x-auto gap-1 scrollbar-hide -mx-2 px-2 sm:mx-0 sm:px-0">
+                  {tabConfig.map((tab) => {
+                    const isAtivo = abaAtiva === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setAbaAtiva(tab.id)}
+                        className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2 rounded-t-xl text-[11px] font-black whitespace-nowrap transition-all shrink-0 border-b-2 cursor-pointer ${tab.mobileOnly ? 'sm:hidden' : ''
+                          } ${isAtivo
+                            ? 'bg-white dark:bg-[#17223b] text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-[#17223b]/60'
                           }`}
-                          style={isAtivo ? { backgroundColor: tab.cor } : {}}
-                        >
-                          {tab.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Ações Rápidas */}
-              <div className="pb-2 sm:pb-0 px-1 sm:pr-2 shrink-0 flex items-center gap-2">
-                {abaAtiva === 'alunos' && (
-                  <button onClick={onAddAlunos} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-blue-500/25 border border-blue-400/30">+ Adicionar Alunos</button>
-                )}
-                {abaAtiva === 'disciplinas' && (
-                  <button onClick={onAddDisciplina} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-indigo-500/25 border border-indigo-400/30">+ Incluir Disciplina</button>
-                )}
-                {abaAtiva === 'aulas' && (
-                  <button onClick={onAddAula} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-amber-500/25 border border-amber-400/30">📅 Lançar Aula / Presença</button>
-                )}
-                {abaAtiva === 'avaliacoes' && (
-                  <div className="flex items-center gap-1.5 w-full sm:w-auto flex-wrap">
-                    <button
-                      onClick={() => {
-                        setModuloAlvoNovaAvaliacao(disciplinas[0]?.id || '');
-                        setIsModalNovaAvaliacaoAberto(true);
-                      }}
-                      disabled={disciplinas.length === 0}
-                      className="px-3 py-1.5 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-purple-500/25 border border-purple-400/30 flex items-center justify-center gap-1 disabled:opacity-50"
-                      title="Adicionar uma nova avaliação/prova à turma"
-                    >
-                      <Sparkles size={13} />
-                      <span>+ Nova Avaliação</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* CONTEÚDO DAS ABAS */}
-        {abaAtiva === 'info' && (
-          <Card className="sm:hidden p-4 border-t-4 border-t-[#0ea5e9]">
-            <InfoTurma turma={turma} alunos={alunos} onVoltar={onVoltar} />
-          </Card>
-        )}
-
-        {abaAtiva === 'alunos' && (
-          <div className="space-y-4">
-            <Card className="p-0 overflow-hidden">
-              <table className="table-mib">
-                <thead><tr><th>Aluno</th><th>Status na Turma</th><th className="hidden sm:table-cell">Matrícula</th><th className="text-right pr-2 sm:pr-6">Ações</th></tr></thead>
-                <tbody>
-                  {alunos.length === 0 ? <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhum aluno matriculado nesta turma.</td></tr> :
-                    alunos.map(a => (
-                      <tr key={a.id} onClick={() => onVerAluno(a.alunos?.pessoa_id)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
-                        <td><div className="flex items-center gap-2"><Avatar pessoa={a.alunos?.pessoas} tamanho="w-8 h-8" /><span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{a.alunos?.pessoas?.nome}</span></div></td>
-                        <td>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${
-                            isAlunoAtivo(a)
-                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/60'
-                              : isAlunoDesistente(a)
-                              ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-800/60'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                          }`}>
-                            {a.status || 'ativo'}
-                          </span>
-                        </td>
-                        <td className="font-mono text-xs text-slate-400 dark:text-slate-500 hidden sm:table-cell">{a.alunos?.matricula || '---'}</td>
-                        <td className="text-right pr-2 sm:pr-6">
-                          <div className="flex justify-end gap-2" onClick={e => e.stopPropagation()}>
-                            <button
-                              onClick={() => onUpdateStatusAluno(a.id, isAlunoAtivo(a) ? 'desistente' : 'ativo')}
-                              className={`transition p-1.5 rounded-lg cursor-pointer ${
-                                isAlunoAtivo(a)
-                                  ? 'text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                                  : 'text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                        style={{ borderBottomColor: isAtivo ? tab.cor : 'transparent' }}
+                        title={tab.label}
+                      >
+                        <span className="[&_svg]:w-8 [&_svg]:h-8 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5" style={{ color: isAtivo ? tab.cor : undefined }}>{tab.icon}</span>
+                        <span className="hidden sm:inline">{tab.label}</span>
+                        {tab.badge !== null && (
+                          <span
+                            className={`hidden sm:inline text-[9px] font-black px-1.5 py-0.5 rounded-full ml-0.5 ${isAtivo ? 'text-white' : 'bg-slate-200 dark:bg-[#1c2b4a] text-slate-600 dark:text-slate-300'
                               }`}
-                              title={isAlunoAtivo(a) ? 'Marcar como Desistente' : 'Reativar Aluno'}
-                            >
-                              {isAlunoAtivo(a) ? (
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                                </svg>
-                              ) : (
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  }
-                </tbody>
-              </table>
-            </Card>
-          </div>
-        )}
+                            style={isAtivo ? { backgroundColor: tab.cor } : {}}
+                          >
+                            {tab.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
 
-        {abaAtiva === 'disciplinas' && (
-          <div className="space-y-4">
-            <Card className="p-0 overflow-hidden">
-              <table className="table-mib">
-                <thead>
-                  <tr>
-                    <th>Disciplina / Módulo</th>
-                    <th>Professor</th>
-                    <th>Avaliações Cadastradas</th>
-                    <th className="text-right pr-2 sm:pr-6">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {disciplinas.length === 0 ? (
-                    <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma disciplina vinculada.</td></tr>
-                  ) : (
-                    disciplinas.map(d => {
-                      const items = getItemsDoModulo(d.id);
-                      return (
-                        <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
-                          <td><span className="font-bold text-sm text-slate-700 dark:text-slate-200">{d.disciplinas?.nome}</span></td>
-                          <td><span className="text-xs font-bold text-blue-600 dark:text-blue-400">{d.professores?.pessoas?.nome || 'Sem professor'}</span></td>
-                          <td>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {items.length === 0 ? (
-                                <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">1 avaliação padrão</span>
-                              ) : (
-                                items.map(it => (
-                                  <span key={it.id} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
-                                    {it.nome} {it.peso && it.peso !== 1 ? `(p:${it.peso})` : ''}
-                                  </span>
-                                ))
-                              )}
-                            </div>
-                          </td>
-                          <td className="text-right pr-2 sm:pr-6">
-                            <div className="flex justify-end items-center gap-1.5 sm:gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setModuloAlvoNovaAvaliacao(d.id);
-                                  setIsModalNovaAvaliacaoAberto(true);
-                                }}
-                                className="text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 transition p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                                title="Adicionar Avaliação a esta Disciplina"
-                              >
-                                <span>+ Avaliação</span>
-                              </button>
-                              <button onClick={() => onEditDisciplina(d)} className="text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c2b4a] cursor-pointer" title="Editar Disciplina">
-                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
+                {/* Ações Rápidas */}
+                <div className="pb-2 sm:pb-0 px-1 sm:pr-2 shrink-0 flex items-center gap-2">
+                  {abaAtiva === 'alunos' && (
+                    <button onClick={onAddAlunos} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-blue-500/25 border border-blue-400/30">+ Adicionar Alunos</button>
                   )}
-                </tbody>
-              </table>
+                  {abaAtiva === 'disciplinas' && (
+                    <button onClick={onAddDisciplina} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-indigo-500/25 border border-indigo-400/30">+ Incluir Disciplina</button>
+                  )}
+                  {abaAtiva === 'aulas' && (
+                    <button onClick={onAddAula} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-amber-500/25 border border-amber-400/30">📅 Lançar Aula / Presença</button>
+                  )}
+                  {abaAtiva === 'avaliacoes' && (
+                    <div className="flex items-center gap-1.5 w-full sm:w-auto flex-wrap">
+                      <button
+                        onClick={() => {
+                          setModuloAlvoNovaAvaliacao(disciplinas[0]?.id || '');
+                          setIsModalNovaAvaliacaoAberto(true);
+                        }}
+                        disabled={disciplinas.length === 0}
+                        className="px-3 py-1.5 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-purple-500/25 border border-purple-400/30 flex items-center justify-center gap-1 disabled:opacity-50"
+                        title="Adicionar uma nova avaliação/prova à turma"
+                      >
+                        <Sparkles size={13} />
+                        <span>+ Nova Avaliação</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* CONTEÚDO DAS ABAS */}
+          {abaAtiva === 'info' && (
+            <Card className="sm:hidden p-4 border-t-4 border-t-[#0ea5e9]">
+              <InfoTurma turma={turma} alunos={alunos} onVoltar={onVoltar} />
             </Card>
-          </div>
-        )}
+          )}
 
-        {abaAtiva === 'aulas' && (
-          <div className="space-y-4">
-            <Card className="p-0 overflow-hidden">
-              <table className="table-mib">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th className="hidden sm:table-cell">Assunto</th>
-                    <th className="text-center">Presenças</th>
-                    <th className="text-right pr-2 sm:pr-6">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {aulas.length === 0 ? <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma aula registrada ainda.</td></tr> :
-                    aulas.map(aula => {
-                      let pObj = aula.presencas || {};
-                      if (typeof pObj === 'string') { try { pObj = JSON.parse(pObj); } catch (e) { pObj = {}; } }
-                      
-                      const alunosAtivos = (alunos || []).filter(isAlunoAtivo);
-                      const presentesCount = alunosAtivos.filter(a => {
-                        return pObj && (pObj[a.aluno_id] === true || pObj[a.alunos?.pessoa_id] === true || pObj[a.id] === true);
-                      }).length;
-                      const totalAtivos = alunosAtivos.length;
-
-                      return (
-                        <tr key={aula.id} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
-                          <td className="font-bold text-slate-700 dark:text-slate-200 text-sm">
-                            {new Date(aula.data_aula).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
-                            {aula.conteudo_proposto && (
-                              <div className="sm:hidden mt-1">
-                                <span className="block text-xs text-slate-500 dark:text-slate-400">{aula.conteudo_proposto}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">{aula.conteudo_proposto}</td>
-                          <td className="text-center">
-                            <span className="text-[13px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-full border border-emerald-100 dark:border-emerald-800/60 uppercase tracking-tighter" title={`${presentesCount} presentes de ${totalAtivos} alunos ativos`}>
-                              {presentesCount} <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold">/ {totalAtivos}</span>
+          {abaAtiva === 'alunos' && (
+            <div className="space-y-4">
+              <Card className="p-0 overflow-hidden">
+                <table className="table-mib">
+                  <thead><tr><th>Aluno</th><th>Status na Turma</th><th className="hidden sm:table-cell">Matrícula</th><th className="text-right pr-2 sm:pr-6">Ações</th></tr></thead>
+                  <tbody>
+                    {alunos.length === 0 ? <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhum aluno matriculado nesta turma.</td></tr> :
+                      alunos.map(a => (
+                        <tr key={a.id} onClick={() => onVerAluno(a.alunos?.pessoa_id)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
+                          <td><div className="flex items-center gap-2"><Avatar pessoa={a.alunos?.pessoas} tamanho="w-8 h-8" /><span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{a.alunos?.pessoas?.nome}</span></div></td>
+                          <td>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${isAlunoAtivo(a)
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/60'
+                                : isAlunoDesistente(a)
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-800/60'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                              }`}>
+                              {a.status || 'ativo'}
                             </span>
                           </td>
+                          <td className="font-mono text-xs text-slate-400 dark:text-slate-500 hidden sm:table-cell">{a.alunos?.matricula || '---'}</td>
                           <td className="text-right pr-2 sm:pr-6">
-                            <div className="flex items-center justify-end gap-2 sm:gap-4">
-                              <button onClick={() => onEditAula(aula)} className="text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c2b4a] cursor-pointer" title="Editar Aula">
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                              </button>
-                              <button onClick={() => onExcluirAula(aula.id)} className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 transition p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" title="Remover Aula">
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            <div className="flex justify-end gap-2" onClick={e => e.stopPropagation()}>
+                              <button
+                                onClick={() => onUpdateStatusAluno(a.id, isAlunoAtivo(a) ? 'desistente' : 'ativo')}
+                                className={`transition p-1.5 rounded-lg cursor-pointer ${isAlunoAtivo(a)
+                                    ? 'text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                    : 'text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                  }`}
+                                title={isAlunoAtivo(a) ? 'Marcar como Desistente' : 'Reativar Aluno'}
+                              >
+                                {isAlunoAtivo(a) ? (
+                                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                  </svg>
+                                ) : (
+                                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                  </svg>
+                                )}
                               </button>
                             </div>
                           </td>
                         </tr>
-                      );
-                    })
-                  }
-                </tbody>
-              </table>
-            </Card>
-          </div>
-        )}
+                      ))
+                    }
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
 
-        {abaAtiva === 'frequencias' && (
-          <div className="space-y-6">
-            {/* PAINEL DE FILTROS DA FREQUÊNCIA */}
-            <Card className="p-4 bg-slate-50 dark:bg-[#131d31] border-slate-200 dark:border-[#24334f]">
-              <div className="flex flex-wrap items-end gap-3 sm:gap-4">
-                <div className="flex-1 min-w-[120px] sm:min-w-[150px]">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Mês</label>
-                  <select value={mesFrequencia} onChange={e => setMesFrequencia(e.target.value)} className="w-full px-3 py-2 border border-slate-200 dark:border-[#2b3954] rounded-xl bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-sm outline-none">
-                    {mesesNomes.map((m, i) => <option key={i} value={i} className="dark:bg-[#0b1329]">{m}</option>)}
-                  </select>
-                </div>
-                <div className="flex-1 min-w-[90px] sm:min-w-[120px]">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Ano</label>
-                  <select value={anoFrequencia} onChange={e => setAnoFrequencia(e.target.value)} className="w-full px-3 py-2 border border-slate-200 dark:border-[#2b3954] rounded-xl bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-sm outline-none">
-                    {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y} className="dark:bg-[#0b1329]">{y}</option>)}
-                  </select>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                  <button onClick={gerarRelatorioFrequencia} className="px-6 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-blue-500/25 border border-blue-400/30 w-full sm:w-auto cursor-pointer">
-                    Gerar Frequência
-                  </button>
-                  <div className="flex items-center justify-between sm:justify-start gap-3 bg-white dark:bg-[#0b1329] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] shadow-sm h-[38px]">
-                    <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-tighter">Exibir dias vazios</span>
-                    <button
-                      type="button"
-                      onClick={() => setEsconderDiasSemRegistro(!esconderDiasSemRegistro)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${!esconderDiasSemRegistro ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'}`}
-                    >
-                      <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${!esconderDiasSemRegistro ? 'translate-x-4' : 'translate-x-0'}`} />
+          {abaAtiva === 'disciplinas' && (
+            <div className="space-y-4">
+              <Card className="p-0 overflow-hidden">
+                <table className="table-mib">
+                  <thead>
+                    <tr>
+                      <th>Disciplina / Módulo</th>
+                      <th>Professor</th>
+                      <th>Avaliações Cadastradas</th>
+                      <th className="text-right pr-2 sm:pr-6">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {disciplinas.length === 0 ? (
+                      <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma disciplina vinculada.</td></tr>
+                    ) : (
+                      disciplinas.map(d => {
+                        const items = getItemsDoModulo(d.id);
+                        return (
+                          <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
+                            <td><span className="font-bold text-sm text-slate-700 dark:text-slate-200">{d.disciplinas?.nome}</span></td>
+                            <td><span className="text-xs font-bold text-blue-600 dark:text-blue-400">{d.professores?.pessoas?.nome || 'Sem professor'}</span></td>
+                            <td>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {items.length === 0 ? (
+                                  <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">1 avaliação padrão</span>
+                                ) : (
+                                  items.map(it => (
+                                    <span key={it.id} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
+                                      {it.nome} {it.peso && it.peso !== 1 ? `(p:${it.peso})` : ''}
+                                    </span>
+                                  ))
+                                )}
+                              </div>
+                            </td>
+                            <td className="text-right pr-2 sm:pr-6">
+                              <div className="flex justify-end items-center gap-1.5 sm:gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setModuloAlvoNovaAvaliacao(d.id);
+                                    setIsModalNovaAvaliacaoAberto(true);
+                                  }}
+                                  className="text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 transition p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                  title="Adicionar Avaliação a esta Disciplina"
+                                >
+                                  <span>+ Avaliação</span>
+                                </button>
+                                <button onClick={() => onEditDisciplina(d)} className="text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c2b4a] cursor-pointer" title="Editar Disciplina">
+                                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {abaAtiva === 'aulas' && (
+            <div className="space-y-4">
+              <Card className="p-0 overflow-hidden">
+                <table className="table-mib">
+                  <thead>
+                    <tr>
+                      <th>Data</th>
+                      <th className="hidden sm:table-cell">Assunto</th>
+                      <th className="text-center">Presenças</th>
+                      <th className="text-right pr-2 sm:pr-6">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {aulas.length === 0 ? <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma aula registrada ainda.</td></tr> :
+                      aulas.map(aula => {
+                        let pObj = aula.presencas || {};
+                        if (typeof pObj === 'string') { try { pObj = JSON.parse(pObj); } catch (e) { pObj = {}; } }
+
+                        const alunosAtivos = (alunos || []).filter(isAlunoAtivo);
+                        const presentesCount = alunosAtivos.filter(a => {
+                          return pObj && (pObj[a.aluno_id] === true || pObj[a.alunos?.pessoa_id] === true || pObj[a.id] === true);
+                        }).length;
+                        const totalAtivos = alunosAtivos.length;
+
+                        return (
+                          <tr key={aula.id} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
+                            <td className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+                              {new Date(aula.data_aula).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
+                              {aula.conteudo_proposto && (
+                                <div className="sm:hidden mt-1">
+                                  <span className="block text-xs text-slate-500 dark:text-slate-400">{aula.conteudo_proposto}</span>
+                                </div>
+                              )}
+                            </td>
+                            <td className="text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">{aula.conteudo_proposto}</td>
+                            <td className="text-center">
+                              <span className="text-[13px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-full border border-emerald-100 dark:border-emerald-800/60 uppercase tracking-tighter" title={`${presentesCount} presentes de ${totalAtivos} alunos ativos`}>
+                                {presentesCount} <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold">/ {totalAtivos}</span>
+                              </span>
+                            </td>
+                            <td className="text-right pr-2 sm:pr-6">
+                              <div className="flex items-center justify-end gap-2 sm:gap-4">
+                                <button onClick={() => onEditAula(aula)} className="text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c2b4a] cursor-pointer" title="Editar Aula">
+                                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                </button>
+                                <button onClick={() => onExcluirAula(aula.id)} className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 transition p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" title="Remover Aula">
+                                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    }
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {abaAtiva === 'frequencias' && (
+            <div className="space-y-6">
+              {/* PAINEL DE FILTROS DA FREQUÊNCIA */}
+              <Card className="p-4 bg-slate-50 dark:bg-[#131d31] border-slate-200 dark:border-[#24334f]">
+                <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+                  <div className="flex-1 min-w-[120px] sm:min-w-[150px]">
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Mês</label>
+                    <select value={mesFrequencia} onChange={e => setMesFrequencia(e.target.value)} className="w-full px-3 py-2 border border-slate-200 dark:border-[#2b3954] rounded-xl bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-sm outline-none">
+                      {mesesNomes.map((m, i) => <option key={i} value={i} className="dark:bg-[#0b1329]">{m}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex-1 min-w-[90px] sm:min-w-[120px]">
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Ano</label>
+                    <select value={anoFrequencia} onChange={e => setAnoFrequencia(e.target.value)} className="w-full px-3 py-2 border border-slate-200 dark:border-[#2b3954] rounded-xl bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-sm outline-none">
+                      {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y} className="dark:bg-[#0b1329]">{y}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                    <button onClick={gerarRelatorioFrequencia} className="px-6 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-blue-500/25 border border-blue-400/30 w-full sm:w-auto cursor-pointer">
+                      Gerar Frequência
                     </button>
+                    <div className="flex items-center justify-between sm:justify-start gap-3 bg-white dark:bg-[#0b1329] px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] shadow-sm h-[38px]">
+                      <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-tighter">Exibir dias vazios</span>
+                      <button
+                        type="button"
+                        onClick={() => setEsconderDiasSemRegistro(!esconderDiasSemRegistro)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${!esconderDiasSemRegistro ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'}`}
+                      >
+                        <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${!esconderDiasSemRegistro ? 'translate-x-4' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              {/* RELATÓRIO EM TABELA */}
+              {relatorioFrequencia ? (
+                <Card className="p-0 overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="table-mib">
+                      <thead>
+                        <tr className="bg-slate-50 dark:bg-[#0b1329]">
+                          <th className="sticky left-0 bg-slate-50 dark:bg-[#0b1329] text-slate-700 dark:text-slate-300 z-10 min-w-[120px] sm:min-w-[160px] border-r border-slate-200 dark:border-[#24334f]">Aluno</th>
+                          {(esconderDiasSemRegistro ? relatorioFrequencia.diasComAula : Array.from({ length: 31 }, (_, i) => i + 1)).map(dia => (
+                            <th key={dia} className="text-center w-7 sm:w-8 min-w-[28px] sm:min-w-[32px] px-0.5 sm:px-1 text-slate-600 dark:text-slate-300">{dia}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {relatorioFrequencia.dados.map((row, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
+                            <td className="sticky left-0 bg-white dark:bg-[#131d31] z-10 font-medium text-slate-700 dark:text-slate-200 text-xs border-r border-slate-200 dark:border-[#24334f] min-w-[120px] sm:min-w-[160px] truncate">
+                              <div className="flex items-center justify-between gap-1.5 pr-1">
+                                <span className="truncate">{row.nome}</span>
+                                {row.status === 'desistente' && (
+                                  <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 px-1 py-0.2 rounded shrink-0">
+                                    Desistente
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            {(esconderDiasSemRegistro ? relatorioFrequencia.diasComAula : Array.from({ length: 31 }, (_, i) => i + 1)).map(dia => {
+                              const status = row.presencas[dia];
+                              return (
+                                <td key={dia} className="text-center p-0">
+                                  <span className={`inline-block w-full py-2 text-[10px] font-semibold ${status === 'P' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/40' :
+                                    status === 'F' ? 'text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/40' :
+                                      'text-slate-300 dark:text-slate-600'
+                                    }`}>
+                                    {status || '-'}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              ) : (
+                <div className="p-12 text-center border-2 border-dashed border-slate-200 dark:border-[#24334f] rounded-3xl text-slate-400 dark:text-slate-500 italic text-sm">
+                  Selecione o período e clique em "Gerar Frequência" para visualizar o mapa de presença.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── ABA: CADERNETA DE NOTAS & RESULTADOS DAS AVALIAÇÕES ── */}
+          {abaAtiva === 'avaliacoes' && (
+            <div className="space-y-3.5 animate-in fade-in duration-200 w-full min-w-0">
+              {/* TOPO: INDICADORES E RESUMO DA CADERNETA */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-950/40 border border-violet-100 dark:border-violet-800/50 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+                    <Award size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Média Geral</span>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                        {metricasCaderneta.mediaGeral !== null ? metricasCaderneta.mediaGeral : '---'}
+                      </span>
+                      {metricasCaderneta.mediaGeral !== null && (
+                        <span className={`text-[8px] font-bold px-1 rounded ${metricasCaderneta.mediaGeral >= 7
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
+                          }`}>
+                          {metricasCaderneta.mediaGeral >= 7 ? 'Bom' : 'Atenção'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <CheckCircle2 size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Aprovados (≥ 7.0)</span>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
+                        {metricasCaderneta.aprovados}
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-bold">alunos</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-800/50 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                    <AlertCircle size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Abaixo da Média</span>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
+                        {metricasCaderneta.atencao}
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-bold">alunos</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                    <FileSpreadsheet size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Lançamentos</span>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                        {metricasCaderneta.totalNotasPreenchidas}
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-bold">/ {metricasCaderneta.totalNotasPossiveis}</span>
+                      <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 ml-0.5">({metricasCaderneta.pctPreenchimento}%)</span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </Card>
 
-            {/* RELATÓRIO EM TABELA */}
-            {relatorioFrequencia ? (
-              <Card className="p-0 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="table-mib">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-[#0b1329]">
-                        <th className="sticky left-0 bg-slate-50 dark:bg-[#0b1329] text-slate-700 dark:text-slate-300 z-10 min-w-[120px] sm:min-w-[160px] border-r border-slate-200 dark:border-[#24334f]">Aluno</th>
-                        {(esconderDiasSemRegistro ? relatorioFrequencia.diasComAula : Array.from({ length: 31 }, (_, i) => i + 1)).map(dia => (
-                          <th key={dia} className="text-center w-7 sm:w-8 min-w-[28px] sm:min-w-[32px] px-0.5 sm:px-1 text-slate-600 dark:text-slate-300">{dia}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {relatorioFrequencia.dados.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
-                          <td className="sticky left-0 bg-white dark:bg-[#131d31] z-10 font-medium text-slate-700 dark:text-slate-200 text-xs border-r border-slate-200 dark:border-[#24334f] min-w-[120px] sm:min-w-[160px] truncate">
-                            <div className="flex items-center justify-between gap-1.5 pr-1">
-                              <span className="truncate">{row.nome}</span>
-                              {row.status === 'desistente' && (
-                                <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 px-1 py-0.2 rounded shrink-0">
-                                  Desistente
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          {(esconderDiasSemRegistro ? relatorioFrequencia.diasComAula : Array.from({ length: 31 }, (_, i) => i + 1)).map(dia => {
-                            const status = row.presencas[dia];
+              {/* FEEDBACK DE NOTIFICAÇÃO */}
+              {msgFeedback && (
+                <div className={`p-2.5 rounded-xl flex items-center justify-between gap-3 text-xs font-bold animate-in fade-in duration-200 ${msgFeedback.tipo === 'sucesso' ? 'bg-emerald-500 text-white shadow-2xs' : 'bg-rose-500 text-white shadow-2xs'
+                  }`}>
+                  <div className="flex items-center gap-2">
+                    <span>{msgFeedback.tipo === 'sucesso' ? '✓' : '⚠️'}</span>
+                    <span>{msgFeedback.texto}</span>
+                  </div>
+                  <button onClick={() => setMsgFeedback(null)} className="opacity-80 hover:opacity-100 text-sm cursor-pointer">✕</button>
+                </div>
+              )}
+
+              {/* BARRA DE FERRAMENTAS E CONTROLES DA CADERNETA */}
+              <div className="p-2.5 bg-white dark:bg-[#131d31] border border-slate-200 dark:border-[#24334f] rounded-xl shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
+                {/* Filtros e Busca */}
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                  <div className="relative flex-1 min-w-[150px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Buscar aluno..."
+                      value={filtroBuscaCaderneta}
+                      onChange={e => setFiltroBuscaCaderneta(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1 text-xs bg-slate-50 dark:bg-[#0b1329] border border-slate-200 dark:border-[#2b3954] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 rounded-lg outline-none focus:ring-1 focus:ring-violet-400 focus:bg-white dark:focus:bg-[#0b1329]"
+                    />
+                    {filtroBuscaCaderneta && (
+                      <button onClick={() => setFiltroBuscaCaderneta('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs">✕</button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center bg-slate-100 dark:bg-[#0b1329] border border-slate-200 dark:border-[#2b3954] rounded-lg p-0.5">
+                    {[
+                      { id: 'ativos', label: 'Ativos' },
+                      { id: 'todos', label: 'Todos' },
+                      { id: 'desistentes', label: 'Desistentes' }
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFiltroStatusCaderneta(f.id)}
+                        className={`px-2.5 py-0.5 text-[10px] font-bold rounded-md transition cursor-pointer ${filtroStatusCaderneta === f.id
+                            ? 'bg-white dark:bg-[#1c2b4a] text-blue-600 dark:text-white shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Botões de Ação na Caderneta */}
+                <div className="flex items-center gap-1.5 self-end md:self-auto flex-wrap">
+                  {/* Botão para Nova Avaliação */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuloAlvoNovaAvaliacao(disciplinas[0]?.id || '');
+                      setIsModalNovaAvaliacaoAberto(true);
+                    }}
+                    disabled={disciplinas.length === 0}
+                    className="px-2.5 py-1 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50 shadow-md shadow-violet-500/25 border border-violet-400/30"
+                    title="Criar nova prova, trabalho ou avaliação para um módulo"
+                  >
+                    <Sparkles size={13} />
+                    <span>+ Nova Avaliação</span>
+                  </button>
+
+                  {/* Botão para Gerenciar / Organizar Avaliações */}
+                  <button
+                    type="button"
+                    onClick={() => setIsModalGerenciarAvaliacoesAberto(true)}
+                    disabled={disciplinas.length === 0}
+                    className="px-2.5 py-1 bg-white dark:bg-[#1c2b4a] hover:bg-slate-50 dark:hover:bg-[#24334f] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#2b3954] rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Gerenciar, editar pesos ou excluir avaliações da turma"
+                  >
+                    <BookOpen size={13} className="text-slate-500 dark:text-slate-400" />
+                    <span className="hidden sm:inline">Gerenciar</span>
+                  </button>
+
+                  {/* Botão de Lançamento em Lote */}
+                  <button
+                    type="button"
+                    onClick={() => setIsModalLoteAberto(true)}
+                    disabled={disciplinas.length === 0}
+                    className="px-2.5 py-1 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Lançamento Rápido em Lote por Módulo/Avaliação"
+                  >
+                    <span>⚡ Lançar Notas</span>
+                  </button>
+
+                  {/* Imprimir Boletim */}
+                  <button
+                    type="button"
+                    onClick={() => setIsModalImprimirAberto(true)}
+                    className="px-2.5 py-1 bg-white dark:bg-[#1c2b4a] hover:bg-slate-50 dark:hover:bg-[#24334f] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#2b3954] rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                    title="Visualizar e Imprimir Boletim Geral da Turma"
+                  >
+                    <Printer size={13} className="text-slate-500 dark:text-slate-400" />
+                    <span className="hidden sm:inline">Imprimir</span>
+                  </button>
+
+                  {/* Salvar Notas */}
+                  <button
+                    type="button"
+                    onClick={handleSalvarCaderneta}
+                    disabled={salvandoNotas || !alteracoesPendentes}
+                    className={`px-3 py-1 rounded-lg text-xs font-black uppercase transition flex items-center gap-1.5 cursor-pointer shadow-xs ${alteracoesPendentes
+                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-500/25 border border-emerald-400/30 animate-pulse'
+                        : 'bg-slate-100 dark:bg-[#1c2b4a] text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-[#2b3954] cursor-not-allowed'
+                      }`}
+                  >
+                    <Save size={13} />
+                    <span>{salvandoNotas ? 'Salvando...' : alteracoesPendentes ? 'Salvar' : 'Salvo'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* SE NÃO HOUVER DISCIPLINAS CADASTRADAS */}
+              {disciplinas.length === 0 ? (
+                <div className="p-8 text-center border-2 border-dashed border-slate-200 dark:border-[#24334f] rounded-2xl bg-white dark:bg-[#131d31] space-y-2">
+                  <div className="w-10 h-10 mx-auto rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                    <BookOpen size={20} />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-800 dark:text-white">Nenhuma disciplina/módulo vinculado a esta turma</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    Adicione os módulos da turma para registrar e organizar as avaliações na caderneta.
+                  </p>
+                  <div className="pt-1">
+                    <button
+                      onClick={onAddDisciplina}
+                      className="px-4 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer border border-indigo-400/30"
+                    >
+                      + Incluir Módulo / Disciplina
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* TABELA / MATRIZ DE NOTAS COM SUPORTE A MÚLTIPLAS AVALIAÇÕES POR MÓDULO */
+                <div className="bg-white dark:bg-[#131d31] rounded-xl border border-slate-200 dark:border-[#24334f] overflow-hidden shadow-2xs w-full">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        {/* LINHA 1 DO CABEÇALHO: MÓDULOS AGRUPADOS */}
+                        <tr className="bg-slate-50/95 dark:bg-[#0b1329] border-b border-slate-200 dark:border-[#24334f] text-slate-500 dark:text-slate-400 font-black uppercase text-[10px]">
+                          {/* Coluna Aluno */}
+                          <th rowSpan={2} className="sticky left-0 bg-slate-50 dark:bg-[#0b1329] text-slate-700 dark:text-slate-300 z-20 w-[170px] sm:w-[200px] min-w-[140px] max-w-[200px] p-2 border-r border-slate-150 dark:border-[#24334f] align-middle">
+                            Aluno ({alunosFiltradosCaderneta.length})
+                          </th>
+
+                          {/* Agrupamento por Módulo / Disciplina */}
+                          {disciplinas.map(disc => {
+                            const items = getItemsDoModulo(disc.id);
+                            const colSpan = items.length > 0 ? items.length + (items.length > 1 ? 1 : 0) : 1;
+                            const mediaTurmaMod = calcularMediaDisciplinaTurma(disc.id);
+
                             return (
-                              <td key={dia} className="text-center p-0">
-                                <span className={`inline-block w-full py-2 text-[10px] font-semibold ${status === 'P' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/40' :
-                                  status === 'F' ? 'text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/40' :
-                                    'text-slate-300 dark:text-slate-600'
-                                  }`}>
-                                  {status || '-'}
-                                </span>
-                              </td>
+                              <th
+                                key={disc.id}
+                                colSpan={colSpan}
+                                className="text-center p-1.5 border-r border-slate-200 dark:border-[#24334f] bg-slate-50/80 dark:bg-[#0e172a]"
+                              >
+                                <div className="flex items-center justify-between gap-1 px-1">
+                                  <div className="text-left truncate min-w-0 flex-1">
+                                    <span className="font-extrabold text-slate-800 dark:text-white text-[11px] block truncate" title={disc.disciplinas?.nome}>
+                                      {disc.disciplinas?.nome}
+                                    </span>
+                                    {disc.professores?.pessoas?.nome && (
+                                      <span className="text-[8px] font-semibold text-slate-400 dark:text-slate-400 block truncate">
+                                        Prof: {disc.professores.pessoas.nome.split(' ')[0]}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {mediaTurmaMod !== null && (
+                                      <span className="text-[8px] font-black px-1 py-0.2 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300" title={`Média da Turma no Módulo: ${mediaTurmaMod}`}>
+                                        Méd: {mediaTurmaMod}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setModuloAlvoNovaAvaliacao(disc.id);
+                                        setIsModalNovaAvaliacaoAberto(true);
+                                      }}
+                                      className="w-4 h-4 rounded-full bg-violet-100 dark:bg-violet-900/50 hover:bg-violet-200 dark:hover:bg-violet-800/60 text-violet-700 dark:text-violet-300 flex items-center justify-center text-[10px] font-black transition cursor-pointer"
+                                      title={`Adicionar nova avaliação para ${disc.disciplinas?.nome}`}
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                </div>
+                              </th>
+                            );
+                          })}
+
+                          <th rowSpan={2} className="text-center w-14 min-w-[50px] p-1.5 bg-slate-100/80 dark:bg-[#17223b] text-slate-800 dark:text-slate-200 font-black border-r border-slate-150 dark:border-[#24334f] align-middle">
+                            Média Final
+                          </th>
+                          <th rowSpan={2} className="text-center w-12 min-w-[45px] p-1.5 text-slate-700 dark:text-slate-300 font-black border-r border-slate-100 dark:border-[#24334f] align-middle">
+                            Freq
+                          </th>
+                          <th rowSpan={2} className="text-center w-20 min-w-[65px] p-1.5 text-slate-700 dark:text-slate-300 align-middle">
+                            Status
+                          </th>
+                          <th rowSpan={2} className="text-center w-8 min-w-[32px] p-1 pr-2 align-middle">
+                            <FileSpreadsheet size={13} className="mx-auto text-slate-400 dark:text-slate-400" />
+                          </th>
+                        </tr>
+
+                        {/* LINHA 2 DO CABEÇALHO: SUBCATEGORIAS DE CADA AVALIAÇÃO */}
+                        <tr className="bg-slate-100/70 dark:bg-[#0b1329]/90 border-b border-slate-200 dark:border-[#24334f] text-[9px] font-extrabold text-slate-600 dark:text-slate-300">
+                          {disciplinas.map(disc => {
+                            const items = getItemsDoModulo(disc.id);
+
+                            if (items.length === 0) {
+                              return (
+                                <th key={`single_${disc.id}`} className="text-center py-1 px-1 border-r border-slate-150 dark:border-[#24334f] w-20 min-w-[68px] max-w-[95px]">
+                                  <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold">Nota Única</span>
+                                </th>
+                              );
+                            }
+
+                            return (
+                              <React.Fragment key={`sub_${disc.id}`}>
+                                {items.map((it, idx) => {
+                                  const mediaItem = calcularMediaItemTurma(it.id);
+                                  return (
+                                    <th
+                                      key={it.id}
+                                      className="text-center py-1 px-1 border-r border-slate-150 dark:border-[#24334f] min-w-[55px] max-w-[85px] group/itemhead relative"
+                                    >
+                                      <div className="flex flex-col items-center">
+                                        <span className="font-bold text-slate-700 dark:text-slate-200 truncate max-w-[75px]" title={`${it.nome} ${it.peso && it.peso !== 1 ? `(Peso ${it.peso})` : ''}`}>
+                                          {it.nome}
+                                        </span>
+                                        {it.peso && it.peso !== 1 && (
+                                          <span className="text-[7px] text-violet-600 dark:text-violet-400 font-bold leading-none">
+                                            p:{it.peso}
+                                          </span>
+                                        )}
+                                        {mediaItem !== null && (
+                                          <span className="text-[7px] text-slate-400 dark:text-slate-500 font-bold leading-none mt-0.5">
+                                            x̄:{mediaItem}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </th>
+                                  );
+                                })}
+                                {items.length > 1 && (
+                                  <th className="text-center py-1 px-1 border-r border-slate-200 dark:border-[#24334f] bg-violet-50/60 dark:bg-violet-950/40 text-violet-900 dark:text-violet-300 font-black min-w-[48px] max-w-[60px]">
+                                    Méd. Mód
+                                  </th>
+                                )}
+                              </React.Fragment>
                             );
                           })}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            ) : (
-              <div className="p-12 text-center border-2 border-dashed border-slate-200 dark:border-[#24334f] rounded-3xl text-slate-400 dark:text-slate-500 italic text-sm">
-                Selecione o período e clique em "Gerar Frequência" para visualizar o mapa de presença.
-              </div>
-            )}
-          </div>
-        )}
+                      </thead>
 
-        {/* ── ABA: CADERNETA DE NOTAS & RESULTADOS DAS AVALIAÇÕES ── */}
-        {abaAtiva === 'avaliacoes' && (
-          <div className="space-y-3.5 animate-in fade-in duration-200 w-full min-w-0">
-            {/* TOPO: INDICADORES E RESUMO DA CADERNETA */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-950/40 border border-violet-100 dark:border-violet-800/50 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
-                  <Award size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Média Geral</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
-                      {metricasCaderneta.mediaGeral !== null ? metricasCaderneta.mediaGeral : '---'}
-                    </span>
-                    {metricasCaderneta.mediaGeral !== null && (
-                      <span className={`text-[8px] font-bold px-1 rounded ${
-                        metricasCaderneta.mediaGeral >= 7
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
-                      }`}>
-                        {metricasCaderneta.mediaGeral >= 7 ? 'Bom' : 'Atenção'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
+                      <tbody className="divide-y divide-slate-100 dark:divide-[#24334f]">
+                        {alunosFiltradosCaderneta.length === 0 ? (
+                          <tr>
+                            <td colSpan={50} className="p-8 text-center text-slate-400 dark:text-slate-500 italic">
+                              Nenhum aluno encontrado para os filtros selecionados.
+                            </td>
+                          </tr>
+                        ) : (
+                          alunosFiltradosCaderneta.map(a => {
+                            const mediaGeralAluno = calcularMediaAluno(a.aluno_id);
+                            const freq = calcularFrequenciaAluno(a.aluno_id, a.alunos?.pessoa_id, a.id);
+                            const desistente = isAlunoDesistente(a);
 
-              <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <CheckCircle2 size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Aprovados (≥ 7.0)</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
-                      {metricasCaderneta.aprovados}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-bold">alunos</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-800/50 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-                  <AlertCircle size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Abaixo da Média</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
-                      {metricasCaderneta.atencao}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-bold">alunos</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white dark:bg-[#131d31] p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-2xs flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-                  <FileSpreadsheet size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block truncate">Lançamentos</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
-                      {metricasCaderneta.totalNotasPreenchidas}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-bold">/ {metricasCaderneta.totalNotasPossiveis}</span>
-                    <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 ml-0.5">({metricasCaderneta.pctPreenchimento}%)</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* FEEDBACK DE NOTIFICAÇÃO */}
-            {msgFeedback && (
-              <div className={`p-2.5 rounded-xl flex items-center justify-between gap-3 text-xs font-bold animate-in fade-in duration-200 ${
-                msgFeedback.tipo === 'sucesso' ? 'bg-emerald-500 text-white shadow-2xs' : 'bg-rose-500 text-white shadow-2xs'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <span>{msgFeedback.tipo === 'sucesso' ? '✓' : '⚠️'}</span>
-                  <span>{msgFeedback.texto}</span>
-                </div>
-                <button onClick={() => setMsgFeedback(null)} className="opacity-80 hover:opacity-100 text-sm cursor-pointer">✕</button>
-              </div>
-            )}
-
-            {/* BARRA DE FERRAMENTAS E CONTROLES DA CADERNETA */}
-            <div className="p-2.5 bg-white dark:bg-[#131d31] border border-slate-200 dark:border-[#24334f] rounded-xl shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
-              {/* Filtros e Busca */}
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                <div className="relative flex-1 min-w-[150px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Buscar aluno..."
-                    value={filtroBuscaCaderneta}
-                    onChange={e => setFiltroBuscaCaderneta(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1 text-xs bg-slate-50 dark:bg-[#0b1329] border border-slate-200 dark:border-[#2b3954] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 rounded-lg outline-none focus:ring-1 focus:ring-violet-400 focus:bg-white dark:focus:bg-[#0b1329]"
-                  />
-                  {filtroBuscaCaderneta && (
-                    <button onClick={() => setFiltroBuscaCaderneta('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs">✕</button>
-                  )}
-                </div>
-
-                <div className="flex items-center bg-slate-100 dark:bg-[#0b1329] border border-slate-200 dark:border-[#2b3954] rounded-lg p-0.5">
-                  {[
-                    { id: 'ativos', label: 'Ativos' },
-                    { id: 'todos', label: 'Todos' },
-                    { id: 'desistentes', label: 'Desistentes' }
-                  ].map(f => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setFiltroStatusCaderneta(f.id)}
-                      className={`px-2.5 py-0.5 text-[10px] font-bold rounded-md transition cursor-pointer ${
-                        filtroStatusCaderneta === f.id
-                          ? 'bg-white dark:bg-[#1c2b4a] text-blue-600 dark:text-white shadow-2xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Botões de Ação na Caderneta */}
-              <div className="flex items-center gap-1.5 self-end md:self-auto flex-wrap">
-                {/* Botão para Nova Avaliação */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModuloAlvoNovaAvaliacao(disciplinas[0]?.id || '');
-                    setIsModalNovaAvaliacaoAberto(true);
-                  }}
-                  disabled={disciplinas.length === 0}
-                  className="px-2.5 py-1 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50 shadow-md shadow-violet-500/25 border border-violet-400/30"
-                  title="Criar nova prova, trabalho ou avaliação para um módulo"
-                >
-                  <Sparkles size={13} />
-                  <span>+ Nova Avaliação</span>
-                </button>
-
-                {/* Botão para Gerenciar / Organizar Avaliações */}
-                <button
-                  type="button"
-                  onClick={() => setIsModalGerenciarAvaliacoesAberto(true)}
-                  disabled={disciplinas.length === 0}
-                  className="px-2.5 py-1 bg-white dark:bg-[#1c2b4a] hover:bg-slate-50 dark:hover:bg-[#24334f] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#2b3954] rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  title="Gerenciar, editar pesos ou excluir avaliações da turma"
-                >
-                  <BookOpen size={13} className="text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Gerenciar</span>
-                </button>
-
-                {/* Botão de Lançamento em Lote */}
-                <button
-                  type="button"
-                  onClick={() => setIsModalLoteAberto(true)}
-                  disabled={disciplinas.length === 0}
-                  className="px-2.5 py-1 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  title="Lançamento Rápido em Lote por Módulo/Avaliação"
-                >
-                  <span>⚡ Lançar Notas</span>
-                </button>
-
-                {/* Imprimir Boletim */}
-                <button
-                  type="button"
-                  onClick={() => setIsModalImprimirAberto(true)}
-                  className="px-2.5 py-1 bg-white dark:bg-[#1c2b4a] hover:bg-slate-50 dark:hover:bg-[#24334f] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#2b3954] rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                  title="Visualizar e Imprimir Boletim Geral da Turma"
-                >
-                  <Printer size={13} className="text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Imprimir</span>
-                </button>
-
-                {/* Salvar Notas */}
-                <button
-                  type="button"
-                  onClick={handleSalvarCaderneta}
-                  disabled={salvandoNotas || !alteracoesPendentes}
-                  className={`px-3 py-1 rounded-lg text-xs font-black uppercase transition flex items-center gap-1.5 cursor-pointer shadow-xs ${
-                    alteracoesPendentes
-                      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-500/25 border border-emerald-400/30 animate-pulse'
-                      : 'bg-slate-100 dark:bg-[#1c2b4a] text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-[#2b3954] cursor-not-allowed'
-                  }`}
-                >
-                  <Save size={13} />
-                  <span>{salvandoNotas ? 'Salvando...' : alteracoesPendentes ? 'Salvar' : 'Salvo'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* SE NÃO HOUVER DISCIPLINAS CADASTRADAS */}
-            {disciplinas.length === 0 ? (
-              <div className="p-8 text-center border-2 border-dashed border-slate-200 dark:border-[#24334f] rounded-2xl bg-white dark:bg-[#131d31] space-y-2">
-                <div className="w-10 h-10 mx-auto rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                  <BookOpen size={20} />
-                </div>
-                <h4 className="text-sm font-bold text-slate-800 dark:text-white">Nenhuma disciplina/módulo vinculado a esta turma</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  Adicione os módulos da turma para registrar e organizar as avaliações na caderneta.
-                </p>
-                <div className="pt-1">
-                  <button
-                    onClick={onAddDisciplina}
-                    className="px-4 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer border border-indigo-400/30"
-                  >
-                    + Incluir Módulo / Disciplina
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* TABELA / MATRIZ DE NOTAS COM SUPORTE A MÚLTIPLAS AVALIAÇÕES POR MÓDULO */
-              <div className="bg-white dark:bg-[#131d31] rounded-xl border border-slate-200 dark:border-[#24334f] overflow-hidden shadow-2xs w-full">
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      {/* LINHA 1 DO CABEÇALHO: MÓDULOS AGRUPADOS */}
-                      <tr className="bg-slate-50/95 dark:bg-[#0b1329] border-b border-slate-200 dark:border-[#24334f] text-slate-500 dark:text-slate-400 font-black uppercase text-[10px]">
-                        {/* Coluna Aluno */}
-                        <th rowSpan={2} className="sticky left-0 bg-slate-50 dark:bg-[#0b1329] text-slate-700 dark:text-slate-300 z-20 w-[170px] sm:w-[200px] min-w-[140px] max-w-[200px] p-2 border-r border-slate-150 dark:border-[#24334f] align-middle">
-                          Aluno ({alunosFiltradosCaderneta.length})
-                        </th>
-
-                        {/* Agrupamento por Módulo / Disciplina */}
-                        {disciplinas.map(disc => {
-                          const items = getItemsDoModulo(disc.id);
-                          const colSpan = items.length > 0 ? items.length + (items.length > 1 ? 1 : 0) : 1;
-                          const mediaTurmaMod = calcularMediaDisciplinaTurma(disc.id);
-
-                          return (
-                            <th
-                              key={disc.id}
-                              colSpan={colSpan}
-                              className="text-center p-1.5 border-r border-slate-200 dark:border-[#24334f] bg-slate-50/80 dark:bg-[#0e172a]"
-                            >
-                              <div className="flex items-center justify-between gap-1 px-1">
-                                <div className="text-left truncate min-w-0 flex-1">
-                                  <span className="font-extrabold text-slate-800 dark:text-white text-[11px] block truncate" title={disc.disciplinas?.nome}>
-                                    {disc.disciplinas?.nome}
-                                  </span>
-                                  {disc.professores?.pessoas?.nome && (
-                                    <span className="text-[8px] font-semibold text-slate-400 dark:text-slate-400 block truncate">
-                                      Prof: {disc.professores.pessoas.nome.split(' ')[0]}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {mediaTurmaMod !== null && (
-                                    <span className="text-[8px] font-black px-1 py-0.2 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300" title={`Média da Turma no Módulo: ${mediaTurmaMod}`}>
-                                      Méd: {mediaTurmaMod}
-                                    </span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setModuloAlvoNovaAvaliacao(disc.id);
-                                      setIsModalNovaAvaliacaoAberto(true);
-                                    }}
-                                    className="w-4 h-4 rounded-full bg-violet-100 dark:bg-violet-900/50 hover:bg-violet-200 dark:hover:bg-violet-800/60 text-violet-700 dark:text-violet-300 flex items-center justify-center text-[10px] font-black transition cursor-pointer"
-                                    title={`Adicionar nova avaliação para ${disc.disciplinas?.nome}`}
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              </div>
-                            </th>
-                          );
-                        })}
-
-                        <th rowSpan={2} className="text-center w-14 min-w-[50px] p-1.5 bg-slate-100/80 dark:bg-[#17223b] text-slate-800 dark:text-slate-200 font-black border-r border-slate-150 dark:border-[#24334f] align-middle">
-                          Média Final
-                        </th>
-                        <th rowSpan={2} className="text-center w-12 min-w-[45px] p-1.5 text-slate-700 dark:text-slate-300 font-black border-r border-slate-100 dark:border-[#24334f] align-middle">
-                          Freq
-                        </th>
-                        <th rowSpan={2} className="text-center w-20 min-w-[65px] p-1.5 text-slate-700 dark:text-slate-300 align-middle">
-                          Status
-                        </th>
-                        <th rowSpan={2} className="text-center w-8 min-w-[32px] p-1 pr-2 align-middle">
-                          <FileSpreadsheet size={13} className="mx-auto text-slate-400 dark:text-slate-400" />
-                        </th>
-                      </tr>
-
-                      {/* LINHA 2 DO CABEÇALHO: SUBCATEGORIAS DE CADA AVALIAÇÃO */}
-                      <tr className="bg-slate-100/70 dark:bg-[#0b1329]/90 border-b border-slate-200 dark:border-[#24334f] text-[9px] font-extrabold text-slate-600 dark:text-slate-300">
-                        {disciplinas.map(disc => {
-                          const items = getItemsDoModulo(disc.id);
-
-                          if (items.length === 0) {
                             return (
-                              <th key={`single_${disc.id}`} className="text-center py-1 px-1 border-r border-slate-150 dark:border-[#24334f] w-20 min-w-[68px] max-w-[95px]">
-                                <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold">Nota Única</span>
-                              </th>
-                            );
-                          }
-
-                          return (
-                            <React.Fragment key={`sub_${disc.id}`}>
-                              {items.map((it, idx) => {
-                                const mediaItem = calcularMediaItemTurma(it.id);
-                                return (
-                                  <th
-                                    key={it.id}
-                                    className="text-center py-1 px-1 border-r border-slate-150 dark:border-[#24334f] min-w-[55px] max-w-[85px] group/itemhead relative"
-                                  >
-                                    <div className="flex flex-col items-center">
-                                      <span className="font-bold text-slate-700 dark:text-slate-200 truncate max-w-[75px]" title={`${it.nome} ${it.peso && it.peso !== 1 ? `(Peso ${it.peso})` : ''}`}>
-                                        {it.nome}
+                              <tr key={a.id} className="hover:bg-slate-50/80 dark:hover:bg-[#1c2b4a]/40 transition">
+                                {/* Célula do Aluno */}
+                                <td className="sticky left-0 bg-white dark:bg-[#131d31] z-10 border-r border-slate-150 dark:border-[#24334f] w-[170px] sm:w-[200px] min-w-[140px] max-w-[200px] p-1.5 sm:p-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <Avatar pessoa={a.alunos?.pessoas} tamanho="w-6 h-6 shrink-0" />
+                                    <div className="min-w-0 pr-0.5 truncate">
+                                      <span
+                                        onClick={() => onVerAluno(a.alunos?.pessoa_id)}
+                                        className="font-bold text-xs text-slate-800 dark:text-slate-200 hover:text-blue-500 dark:hover:text-blue-400 cursor-pointer block truncate"
+                                        title={a.alunos?.pessoas?.nome}
+                                      >
+                                        {a.alunos?.pessoas?.nome}
                                       </span>
-                                      {it.peso && it.peso !== 1 && (
-                                        <span className="text-[7px] text-violet-600 dark:text-violet-400 font-bold leading-none">
-                                          p:{it.peso}
-                                        </span>
-                                      )}
-                                      {mediaItem !== null && (
-                                        <span className="text-[7px] text-slate-400 dark:text-slate-500 font-bold leading-none mt-0.5">
-                                          x̄:{mediaItem}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </th>
-                                );
-                              })}
-                              {items.length > 1 && (
-                                <th className="text-center py-1 px-1 border-r border-slate-200 dark:border-[#24334f] bg-violet-50/60 dark:bg-violet-950/40 text-violet-900 dark:text-violet-300 font-black min-w-[48px] max-w-[60px]">
-                                  Méd. Mód
-                                </th>
-                              )}
-                            </React.Fragment>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-slate-100 dark:divide-[#24334f]">
-                      {alunosFiltradosCaderneta.length === 0 ? (
-                        <tr>
-                          <td colSpan={50} className="p-8 text-center text-slate-400 dark:text-slate-500 italic">
-                            Nenhum aluno encontrado para os filtros selecionados.
-                          </td>
-                        </tr>
-                      ) : (
-                        alunosFiltradosCaderneta.map(a => {
-                          const mediaGeralAluno = calcularMediaAluno(a.aluno_id);
-                          const freq = calcularFrequenciaAluno(a.aluno_id, a.alunos?.pessoa_id, a.id);
-                          const desistente = isAlunoDesistente(a);
-
-                          return (
-                            <tr key={a.id} className="hover:bg-slate-50/80 dark:hover:bg-[#1c2b4a]/40 transition">
-                              {/* Célula do Aluno */}
-                              <td className="sticky left-0 bg-white dark:bg-[#131d31] z-10 border-r border-slate-150 dark:border-[#24334f] w-[170px] sm:w-[200px] min-w-[140px] max-w-[200px] p-1.5 sm:p-2">
-                                <div className="flex items-center gap-1.5">
-                                  <Avatar pessoa={a.alunos?.pessoas} tamanho="w-6 h-6 shrink-0" />
-                                  <div className="min-w-0 pr-0.5 truncate">
-                                    <span
-                                      onClick={() => onVerAluno(a.alunos?.pessoa_id)}
-                                      className="font-bold text-xs text-slate-800 dark:text-slate-200 hover:text-blue-500 dark:hover:text-blue-400 cursor-pointer block truncate"
-                                      title={a.alunos?.pessoas?.nome}
-                                    >
-                                      {a.alunos?.pessoas?.nome}
-                                    </span>
-                                    <div className="flex items-center gap-1 leading-none mt-0.5">
-                                      {desistente ? (
-                                        <span className="text-[7px] font-black text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 px-1 py-0.2 rounded shrink-0">
-                                          Desistente
-                                        </span>
-                                      ) : a.alunos?.matricula ? (
-                                        <span className="font-mono text-[8px] text-slate-400 dark:text-slate-500 truncate">{a.alunos?.matricula}</span>
-                                      ) : null}
+                                      <div className="flex items-center gap-1 leading-none mt-0.5">
+                                        {desistente ? (
+                                          <span className="text-[7px] font-black text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 px-1 py-0.2 rounded shrink-0">
+                                            Desistente
+                                          </span>
+                                        ) : a.alunos?.matricula ? (
+                                          <span className="font-mono text-[8px] text-slate-400 dark:text-slate-500 truncate">{a.alunos?.matricula}</span>
+                                        ) : null}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                              </td>
+                                </td>
 
-                              {/* Células de Notas de cada Módulo e suas Avaliações */}
-                              {disciplinas.map(disc => {
-                                const items = getItemsDoModulo(disc.id);
-                                const mediaMod = calcularMediaModuloAluno(disc.id, a.aluno_id);
+                                {/* Células de Notas de cada Módulo e suas Avaliações */}
+                                {disciplinas.map(disc => {
+                                  const items = getItemsDoModulo(disc.id);
+                                  const mediaMod = calcularMediaModuloAluno(disc.id, a.aluno_id);
 
-                                // Se não houver itens cadastrados no módulo, exibe a entrada única
-                                if (items.length === 0) {
-                                  const key = `${disc.id}_${a.aluno_id}`;
-                                  const notaRaw = notasLocais[key] ?? '';
-                                  const obs = observacoesLocais[key] || '';
-                                  const notaNum = notaRaw !== '' ? parseFloat(String(notaRaw).replace(',', '.')) : null;
+                                  // Se não houver itens cadastrados no módulo, exibe a entrada única
+                                  if (items.length === 0) {
+                                    const key = `${disc.id}_${a.aluno_id}`;
+                                    const notaRaw = notasLocais[key] ?? '';
+                                    const obs = observacoesLocais[key] || '';
+                                    const notaNum = notaRaw !== '' ? parseFloat(String(notaRaw).replace(',', '.')) : null;
 
-                                  let estiloNota = 'bg-white dark:bg-[#0b1329] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 focus:border-violet-500';
-                                  if (notaNum !== null && !isNaN(notaNum)) {
-                                    if (notaNum >= 7.0) estiloNota = 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 font-extrabold focus:border-emerald-500';
-                                    else if (notaNum >= 5.0) estiloNota = 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-extrabold focus:border-amber-500';
-                                    else estiloNota = 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-300 font-extrabold focus:border-rose-500';
+                                    let estiloNota = 'bg-white dark:bg-[#0b1329] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 focus:border-violet-500';
+                                    if (notaNum !== null && !isNaN(notaNum)) {
+                                      if (notaNum >= 7.0) estiloNota = 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 font-extrabold focus:border-emerald-500';
+                                      else if (notaNum >= 5.0) estiloNota = 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-extrabold focus:border-amber-500';
+                                      else estiloNota = 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-300 font-extrabold focus:border-rose-500';
+                                    }
+
+                                    return (
+                                      <td key={disc.id} className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
+                                        <div className="relative inline-flex items-center justify-center">
+                                          <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder="-"
+                                            value={notaRaw}
+                                            onChange={e => handleNotaChange(disc.id, a.aluno_id, e.target.value)}
+                                            onBlur={() => {
+                                              if (notaRaw !== '') {
+                                                const num = parseFloat(String(notaRaw).replace(',', '.'));
+                                                if (!isNaN(num)) {
+                                                  const clamped = Math.min(10, Math.max(0, num));
+                                                  handleNotaChange(disc.id, a.aluno_id, String(clamped));
+                                                }
+                                              }
+                                            }}
+                                            className={`w-11 sm:w-12 h-7 sm:h-7.5 text-center text-xs font-bold rounded-md border outline-none transition-all shadow-2xs ${estiloNota}`}
+                                            title={`Nota em ${disc.disciplinas?.nome} para ${a.alunos?.pessoas?.nome}`}
+                                          />
+
+                                          {/* Botão de Observação */}
+                                          <button
+                                            type="button"
+                                            onClick={() => setModalObs({
+                                              aberto: true,
+                                              alunoId: a.aluno_id,
+                                              targetId: disc.id,
+                                              alunoNome: a.alunos?.pessoas?.nome || 'Aluno',
+                                              titulo: disc.disciplinas?.nome || 'Disciplina',
+                                              obs: obs
+                                            })}
+                                            className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[7px] transition cursor-pointer ${obs ? 'bg-violet-600 text-white shadow-2xs' : 'opacity-0 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'
+                                              }`}
+                                            title={obs ? `Observação: "${obs}"` : 'Adicionar observação'}
+                                          >
+                                            <MessageSquare size={7} />
+                                          </button>
+                                        </div>
+                                      </td>
+                                    );
                                   }
 
+                                  // Se houver múltiplos itens de avaliação no módulo
                                   return (
-                                    <td key={disc.id} className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
-                                      <div className="relative inline-flex items-center justify-center">
-                                        <input
-                                          type="text"
-                                          inputMode="decimal"
-                                          placeholder="-"
-                                          value={notaRaw}
-                                          onChange={e => handleNotaChange(disc.id, a.aluno_id, e.target.value)}
-                                          onBlur={() => {
-                                            if (notaRaw !== '') {
-                                              const num = parseFloat(String(notaRaw).replace(',', '.'));
-                                              if (!isNaN(num)) {
-                                                const clamped = Math.min(10, Math.max(0, num));
-                                                handleNotaChange(disc.id, a.aluno_id, String(clamped));
-                                              }
-                                            }
-                                          }}
-                                          className={`w-11 sm:w-12 h-7 sm:h-7.5 text-center text-xs font-bold rounded-md border outline-none transition-all shadow-2xs ${estiloNota}`}
-                                          title={`Nota em ${disc.disciplinas?.nome} para ${a.alunos?.pessoas?.nome}`}
-                                        />
+                                    <React.Fragment key={disc.id}>
+                                      {items.map(it => {
+                                        const key = `${it.id}_${a.aluno_id}`;
+                                        const notaRaw = notasLocais[key] ?? '';
+                                        const obs = observacoesLocais[key] || '';
+                                        const notaNum = notaRaw !== '' ? parseFloat(String(notaRaw).replace(',', '.')) : null;
 
-                                        {/* Botão de Observação */}
-                                        <button
-                                          type="button"
-                                          onClick={() => setModalObs({
-                                            aberto: true,
-                                            alunoId: a.aluno_id,
-                                            targetId: disc.id,
-                                            alunoNome: a.alunos?.pessoas?.nome || 'Aluno',
-                                            titulo: disc.disciplinas?.nome || 'Disciplina',
-                                            obs: obs
-                                          })}
-                                          className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[7px] transition cursor-pointer ${
-                                            obs ? 'bg-violet-600 text-white shadow-2xs' : 'opacity-0 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'
-                                          }`}
-                                          title={obs ? `Observação: "${obs}"` : 'Adicionar observação'}
-                                        >
-                                          <MessageSquare size={7} />
-                                        </button>
-                                      </div>
-                                    </td>
-                                  );
-                                }
+                                        let estiloNota = 'bg-white dark:bg-[#0b1329] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 focus:border-violet-500';
+                                        if (notaNum !== null && !isNaN(notaNum)) {
+                                          if (notaNum >= 7.0) estiloNota = 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 font-extrabold focus:border-emerald-500';
+                                          else if (notaNum >= 5.0) estiloNota = 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-extrabold focus:border-amber-500';
+                                          else estiloNota = 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-300 font-extrabold focus:border-rose-500';
+                                        }
 
-                                // Se houver múltiplos itens de avaliação no módulo
-                                return (
-                                  <React.Fragment key={disc.id}>
-                                    {items.map(it => {
-                                      const key = `${it.id}_${a.aluno_id}`;
-                                      const notaRaw = notasLocais[key] ?? '';
-                                      const obs = observacoesLocais[key] || '';
-                                      const notaNum = notaRaw !== '' ? parseFloat(String(notaRaw).replace(',', '.')) : null;
-
-                                      let estiloNota = 'bg-white dark:bg-[#0b1329] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 focus:border-violet-500';
-                                      if (notaNum !== null && !isNaN(notaNum)) {
-                                        if (notaNum >= 7.0) estiloNota = 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-300 font-extrabold focus:border-emerald-500';
-                                        else if (notaNum >= 5.0) estiloNota = 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-extrabold focus:border-amber-500';
-                                        else estiloNota = 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-300 font-extrabold focus:border-rose-500';
-                                      }
-
-                                      return (
-                                        <td key={it.id} className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
-                                          <div className="relative inline-flex items-center justify-center">
-                                            <input
-                                              type="text"
-                                              inputMode="decimal"
-                                              placeholder="-"
-                                              value={notaRaw}
-                                              onChange={e => handleNotaChange(it.id, a.aluno_id, e.target.value)}
-                                              onBlur={() => {
-                                                if (notaRaw !== '') {
-                                                  const num = parseFloat(String(notaRaw).replace(',', '.'));
-                                                  if (!isNaN(num)) {
-                                                    const clamped = Math.min(10, Math.max(0, num));
-                                                    handleNotaChange(it.id, a.aluno_id, String(clamped));
+                                        return (
+                                          <td key={it.id} className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
+                                            <div className="relative inline-flex items-center justify-center">
+                                              <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="-"
+                                                value={notaRaw}
+                                                onChange={e => handleNotaChange(it.id, a.aluno_id, e.target.value)}
+                                                onBlur={() => {
+                                                  if (notaRaw !== '') {
+                                                    const num = parseFloat(String(notaRaw).replace(',', '.'));
+                                                    if (!isNaN(num)) {
+                                                      const clamped = Math.min(10, Math.max(0, num));
+                                                      handleNotaChange(it.id, a.aluno_id, String(clamped));
+                                                    }
                                                   }
-                                                }
-                                              }}
-                                              className={`w-11 sm:w-12 h-7 sm:h-7.5 text-center text-xs font-bold rounded-md border outline-none transition-all shadow-2xs ${estiloNota}`}
-                                              title={`${it.nome} (${disc.disciplinas?.nome}) para ${a.alunos?.pessoas?.nome}`}
-                                            />
+                                                }}
+                                                className={`w-11 sm:w-12 h-7 sm:h-7.5 text-center text-xs font-bold rounded-md border outline-none transition-all shadow-2xs ${estiloNota}`}
+                                                title={`${it.nome} (${disc.disciplinas?.nome}) para ${a.alunos?.pessoas?.nome}`}
+                                              />
 
-                                            <button
-                                              type="button"
-                                              onClick={() => setModalObs({
-                                                aberto: true,
-                                                alunoId: a.aluno_id,
-                                                targetId: it.id,
-                                                alunoNome: a.alunos?.pessoas?.nome || 'Aluno',
-                                                titulo: `${disc.disciplinas?.nome} - ${it.nome}`,
-                                                obs: obs
-                                              })}
-                                              className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[7px] transition cursor-pointer ${
-                                                obs ? 'bg-violet-600 text-white shadow-2xs' : 'opacity-0 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'
-                                              }`}
-                                              title={obs ? `Observação: "${obs}"` : 'Adicionar observação'}
-                                            >
-                                              <MessageSquare size={7} />
-                                            </button>
-                                          </div>
+                                              <button
+                                                type="button"
+                                                onClick={() => setModalObs({
+                                                  aberto: true,
+                                                  alunoId: a.aluno_id,
+                                                  targetId: it.id,
+                                                  alunoNome: a.alunos?.pessoas?.nome || 'Aluno',
+                                                  titulo: `${disc.disciplinas?.nome} - ${it.nome}`,
+                                                  obs: obs
+                                                })}
+                                                className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[7px] transition cursor-pointer ${obs ? 'bg-violet-600 text-white shadow-2xs' : 'opacity-0 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400'
+                                                  }`}
+                                                title={obs ? `Observação: "${obs}"` : 'Adicionar observação'}
+                                              >
+                                                <MessageSquare size={7} />
+                                              </button>
+                                            </div>
+                                          </td>
+                                        );
+                                      })}
+
+                                      {/* Média do Módulo */}
+                                      {items.length > 1 && (
+                                        <td className="text-center bg-violet-50/30 dark:bg-violet-950/20 p-1 border-r border-slate-200 dark:border-[#24334f] font-bold">
+                                          {mediaMod !== null ? (
+                                            <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-black ${mediaMod >= 7.0 ? 'bg-emerald-100/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' :
+                                                mediaMod >= 5.0 ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' :
+                                                  'bg-rose-100/90 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                                              }`}>
+                                              {mediaMod.toFixed(1)}
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] text-slate-300 dark:text-slate-600 font-bold">---</span>
+                                          )}
                                         </td>
-                                      );
-                                    })}
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
 
-                                    {/* Média do Módulo */}
-                                    {items.length > 1 && (
-                                      <td className="text-center bg-violet-50/30 dark:bg-violet-950/20 p-1 border-r border-slate-200 dark:border-[#24334f] font-bold">
-                                        {mediaMod !== null ? (
-                                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-black ${
-                                            mediaMod >= 7.0 ? 'bg-emerald-100/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' :
-                                            mediaMod >= 5.0 ? 'bg-amber-100/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' :
-                                            'bg-rose-100/90 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
-                                          }`}>
-                                            {mediaMod.toFixed(1)}
-                                          </span>
-                                        ) : (
-                                          <span className="text-[10px] text-slate-300 dark:text-slate-600 font-bold">---</span>
-                                        )}
-                                      </td>
-                                    )}
-                                  </React.Fragment>
-                                );
-                              })}
+                                {/* Média Geral Final */}
+                                <td className="text-center bg-slate-50/70 dark:bg-[#17223b] p-1 border-r border-slate-150 dark:border-[#24334f]">
+                                  {mediaGeralAluno !== null ? (
+                                    <span className={`inline-block px-1.5 py-0.5 rounded-md text-[11px] font-black ${mediaGeralAluno >= 7.0 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 shadow-2xs' :
+                                        mediaGeralAluno >= 5.0 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 shadow-2xs' :
+                                          'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 shadow-2xs'
+                                      }`}>
+                                      {mediaGeralAluno.toFixed(1)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-300 dark:text-slate-600 font-bold">---</span>
+                                  )}
+                                </td>
 
-                              {/* Média Geral Final */}
-                              <td className="text-center bg-slate-50/70 dark:bg-[#17223b] p-1 border-r border-slate-150 dark:border-[#24334f]">
-                                {mediaGeralAluno !== null ? (
-                                  <span className={`inline-block px-1.5 py-0.5 rounded-md text-[11px] font-black ${
-                                    mediaGeralAluno >= 7.0 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 shadow-2xs' :
-                                    mediaGeralAluno >= 5.0 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 shadow-2xs' :
-                                    'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 shadow-2xs'
-                                  }`}>
-                                    {mediaGeralAluno.toFixed(1)}
+                                {/* Frequência */}
+                                <td className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
+                                  <span className={`text-[11px] font-black ${freq >= 75 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                                    }`}>
+                                    {freq}%
                                   </span>
-                                ) : (
-                                  <span className="text-[10px] text-slate-300 dark:text-slate-600 font-bold">---</span>
-                                )}
-                              </td>
+                                </td>
 
-                              {/* Frequência */}
-                              <td className="text-center p-1 border-r border-slate-100 dark:border-[#24334f]">
-                                <span className={`text-[11px] font-black ${
-                                  freq >= 75 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                                }`}>
-                                  {freq}%
-                                </span>
-                              </td>
+                                {/* Situação */}
+                                <td className="text-center p-1">
+                                  {desistente ? (
+                                    <span className="px-1.5 py-0.2 text-[8px] font-bold rounded bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
+                                      Desistente
+                                    </span>
+                                  ) : mediaGeralAluno === null ? (
+                                    <span className="px-1.5 py-0.2 text-[8px] font-bold rounded bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400">
+                                      Pendente
+                                    </span>
+                                  ) : mediaGeralAluno >= 7.0 ? (
+                                    <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                                      ✓ Aprovado
+                                    </span>
+                                  ) : mediaGeralAluno >= 5.0 ? (
+                                    <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+                                      Atenção
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
+                                      Reprovado
+                                    </span>
+                                  )}
+                                </td>
 
-                              {/* Situação */}
-                              <td className="text-center p-1">
-                                {desistente ? (
-                                  <span className="px-1.5 py-0.2 text-[8px] font-bold rounded bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
-                                    Desistente
-                                  </span>
-                                ) : mediaGeralAluno === null ? (
-                                  <span className="px-1.5 py-0.2 text-[8px] font-bold rounded bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400">
-                                    Pendente
-                                  </span>
-                                ) : mediaGeralAluno >= 7.0 ? (
-                                  <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                                    ✓ Aprovado
-                                  </span>
-                                ) : mediaGeralAluno >= 5.0 ? (
-                                  <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
-                                    Atenção
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.2 text-[8px] font-black rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
-                                    Reprovado
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* Ação: Ver Ficha Individual */}
-                              <td className="text-center p-1 pr-2">
-                                <button
-                                  type="button"
-                                  onClick={() => onVerAluno(a.alunos?.pessoa_id)}
-                                  className="p-1 text-slate-400 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded transition cursor-pointer"
-                                  title="Abrir Ficha Individual do Aluno"
-                                >
-                                  <FileSpreadsheet size={14} />
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Rodapé da tabela com orientações rápidas */}
-                <div className="px-3 py-2 bg-slate-50 dark:bg-[#0b1329] border-t border-slate-200 dark:border-[#24334f] flex flex-col sm:flex-row items-center justify-between gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ≥ 7.0 (Aprovado)</span>
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 5.0 - 6.9 (Atenção)</span>
-                    <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> &lt; 5.0 (Reprovado)</span>
+                                {/* Ação: Ver Ficha Individual */}
+                                <td className="text-center p-1 pr-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => onVerAluno(a.alunos?.pessoa_id)}
+                                    className="p-1 text-slate-400 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded transition cursor-pointer"
+                                    title="Abrir Ficha Individual do Aluno"
+                                  >
+                                    <FileSpreadsheet size={14} />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
                   </div>
-                  <span className="font-bold text-slate-400 dark:text-slate-500">
-                    * Cada avaliação calcula a média do seu módulo ponderada pelo peso e gera a média geral da turma.
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
 
-      </div>
+                  {/* Rodapé da tabela com orientações rápidas */}
+                  <div className="px-3 py-2 bg-slate-50 dark:bg-[#0b1329] border-t border-slate-200 dark:border-[#24334f] flex flex-col sm:flex-row items-center justify-between gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ≥ 7.0 (Aprovado)</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 5.0 - 6.9 (Atenção)</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> &lt; 5.0 (Reprovado)</span>
+                    </div>
+                    <span className="font-bold text-slate-400 dark:text-slate-500">
+                      * Cada avaliação calcula a média do seu módulo ponderada pelo peso e gera a média geral da turma.
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
       </div>
 
       {/* ── MODAL DE NOVA AVALIAÇÃO ── */}
@@ -4186,9 +4152,8 @@ function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas,
                       <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#1c2b4a] px-2 py-0.5 rounded-md">
                         {t.horario || 'Horário Geral'}
                       </span>
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md ${
-                        t.status === 'Em andamento' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400' : 'bg-slate-100 dark:bg-[#1c2b4a] text-slate-500 dark:text-slate-400'
-                      }`}>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md ${t.status === 'Em andamento' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400' : 'bg-slate-100 dark:bg-[#1c2b4a] text-slate-500 dark:text-slate-400'
+                        }`}>
                         {t.status}
                       </span>
                     </div>
@@ -4576,15 +4541,18 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
       {/* CABEÇALHO DO DASHBOARD COM O INTERRUPTOR DE MODO DEMO */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-[#131d31] p-4 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-3xs !rounded-t-none">
         <div>
-          <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-base flex items-center gap-2">
+          <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-base flex items-center gap-2 flex-wrap">
             <span>Painel de Inteligência Acadêmica MIB</span>
+            <InfoTooltipButton
+              texto="Acompanhe a frequência, notas, destaques e tendências vocacionais dos alunos."
+              size={15}
+            />
             {modoDemo && (
               <span className="px-2 py-0.5 text-[8px] font-black uppercase tracking-wider bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800/40 rounded-md">
                 Demonstração
               </span>
             )}
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Acompanhe a frequência, notas, destaques e tendências vocacionais dos alunos.</p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-center bg-slate-50 dark:bg-[#0b1329] border border-slate-200/60 dark:border-[#2b3954] px-3 py-1.5 rounded-lg">
           <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-tight">Modo Demo</span>
@@ -4598,25 +4566,42 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
       </div>
 
       {/* MENU DE ABAS INTERNAS DO DASHBOARD */}
-      <div className="grid grid-cols-2 md:flex bg-white/80 dark:bg-[#131d31]/80 backdrop-blur-md p-1 rounded-xl shadow-3xs border border-slate-200/80 dark:border-[#24334f] gap-1 w-full !rounded-t-none">
+      <div
+        role="tablist"
+        aria-label="Seções do Painel de Inteligência Acadêmica"
+        className="grid grid-cols-4 gap-1 sm:gap-1.5 w-full bg-white dark:bg-[#17223b] p-1 rounded-2xl border border-slate-200/90 dark:border-[#2b3954] shadow-2xs"
+      >
         {[
-          { id: 'geral', label: 'Indicadores Gerais', icon: <Activity size={14} /> },
-          { id: 'faltas', label: 'Frequência & Faltas', icon: <AlertCircle size={14} /> },
-          { id: 'destaques', label: 'Destaques & Notas', icon: <Trophy size={14} /> },
-          { id: 'tendencias', label: 'Aptidões & Envio', icon: <Sparkles size={14} /> }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setAbaAtivaDashboard(tab.id)}
-            className={`flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-205 cursor-pointer whitespace-nowrap md:flex-1 ${abaAtivaDashboard === tab.id
-              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/50 dark:hover:bg-[#1c2b4a]/50'
-              }`}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
+          { id: 'geral', label: 'Indicadores Gerais', shortLabel: 'Geral', Icon: Activity },
+          { id: 'faltas', label: 'Frequência & Faltas', shortLabel: 'Frequência', Icon: AlertCircle },
+          { id: 'destaques', label: 'Destaques & Notas', shortLabel: 'Notas', Icon: Trophy },
+          { id: 'tendencias', label: 'Aptidões & Envio', shortLabel: 'Aptidões', Icon: Sparkles }
+        ].map((tab) => {
+          const Icon = tab.Icon;
+          const ativo = abaAtivaDashboard === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={ativo}
+              onClick={() => setAbaAtivaDashboard(tab.id)}
+              title={tab.label}
+              className={`flex flex-col md:flex-row items-center justify-center md:gap-2 py-2 md:py-2.5 px-1 md:px-3 rounded-xl transition-all duration-200 cursor-pointer active:scale-95 text-center min-w-0 ${ativo
+                  ? 'bg-gradient-to-tr from-blue-700 via-indigo-700 to-blue-800 text-white shadow-md shadow-blue-700/25'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-[#1c2b4a]'
+                }`}
+            >
+              <Icon size={18} strokeWidth={ativo ? 2.5 : 2} className="shrink-0 mb-1 md:mb-0" />
+              <span className={`md:hidden text-[9px] uppercase tracking-tight leading-tight truncate w-full text-center px-0.5 ${ativo ? 'font-black text-white' : 'font-bold text-slate-700 dark:text-slate-300'}`}>
+                {tab.shortLabel}
+              </span>
+              <span className={`hidden md:inline text-xs uppercase tracking-wider truncate ${ativo ? 'font-black text-white' : 'font-bold'}`}>
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* ── CONTEÚDO DA ABA 1: INDICADORES GERAIS ── */}
@@ -4629,7 +4614,6 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               valor={activeStats.totalAlunos}
               detalhe="Alunos matriculados"
               icone={<span className="text-3xl">🎓</span>}
-              className="!rounded-t-none"
             />
             <div
               onClick={() => onNavigate('cursos')}
@@ -4641,7 +4625,6 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
                 valor={escolas.length || 4}
                 detalhe="Escolas ativas"
                 icone={<span className="text-3xl">🏫</span>}
-                className="!rounded-t-none"
               />
             </div>
             <div
@@ -4654,7 +4637,6 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
                 valor={turmas.filter(t => t.status === 'Em andamento').length || 3}
                 detalhe="Em andamento"
                 icone={<span className="text-3xl">👥</span>}
-                className="!rounded-t-none"
               />
             </div>
             <StatCard
@@ -4662,7 +4644,6 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               valor={`${activeStats.frequenciaGeral}%`}
               detalhe="Presenças em aula"
               icone={<span className="text-3xl">📈</span>}
-              className="!rounded-t-none"
             />
           </div>
 
@@ -4680,8 +4661,8 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
 
           {/* LINHA 4: RANKING DE CURSOS */}
           <div className="grid grid-cols-1 xl:grid-cols-[1fr_350px] gap-6">
-            <Card className="p-0 !rounded-t-none">
-              <div className="hidden md:block"><CardHeader titulo="Ranking de Cursos por Engajamento" subtitulo="Baseado no volume de matrículas ativas." className="!rounded-t-none" /></div>
+            <Card className="p-0">
+              <div className="hidden md:block"><CardHeader titulo="Ranking de Cursos por Engajamento" subtitulo="Baseado no volume de matrículas ativas." /></div>
               <div className="overflow-x-auto">
                 <table className="table-mib">
                   <thead>
@@ -4704,7 +4685,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               </div>
             </Card>
 
-            <Card className="p-6 bg-gradient-to-br from-[#1a233b] to-[#0e7490] text-white !rounded-t-none border border-[#24334f]">
+            <Card className="p-6 bg-gradient-to-br from-[#1a233b] to-[#0e7490] text-white border border-[#24334f]">
               <h4 className="font-black uppercase tracking-widest text-[10px] opacity-70 mb-4">Dica de Gestão Escolar</h4>
               <p className="text-xs leading-relaxed font-medium">
                 Acompanhe com atenção as abas de <strong>Frequência & Faltas</strong> e de <strong>Aptidões</strong> para atuar precocemente em alunos ausentes ou indicar aqueles que estão maduros para assumir papéis ministeriais ativos.
@@ -4720,7 +4701,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
             {/* CARD DE MEDIDOR DE FREQUÊNCIA */}
-            <Card className="p-6 text-center flex flex-col items-center justify-center !rounded-t-none">
+            <Card className="p-6 text-center flex flex-col items-center justify-center">
               <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-4">Frequência Escolar Geral</span>
               <div className="relative w-36 h-36 flex items-center justify-center">
                 {/* SVG simplificado de Progresso Circular */}
@@ -4744,7 +4725,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
             </Card>
 
             {/* LISTA DE ALUNOS EM RISCO */}
-            <Card className="p-0 !rounded-t-none">
+            <Card className="p-0">
               <div className="p-5 border-b border-slate-100 dark:border-[#24334f] flex items-center justify-between">
                 <div>
                   <h4 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm">Alunos em Alerta de Evasão</h4>
@@ -4793,7 +4774,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
             {/* PAINEL DE ALUNOS DESTAQUE */}
-            <Card className="p-0 !rounded-t-none">
+            <Card className="p-0">
               <div className="p-5 border-b border-slate-100 dark:border-[#24334f]">
                 <h4 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm">Quadro de Honra (Destaques Acadêmicos)</h4>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Alunos com as melhores médias acumuladas em avaliações e frequência exemplar.</p>
@@ -4832,11 +4813,11 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
             </Card>
 
             {/* CHART DE DISTRIBUIÇÃO DE NOTAS */}
-            <DoughnutCard titulo="Distribuição de Desempenho" dados={activeStats.distribuicaoNotas} className="!rounded-t-none" />
+            <DoughnutCard titulo="Distribuição de Desempenho" dados={activeStats.distribuicaoNotas} />
           </div>
 
           {/* MELHORES AVALIAÇÕES RECENTES */}
-          <Card className="p-0 !rounded-t-none">
+          <Card className="p-0">
             <div className="p-5 border-b border-slate-100 dark:border-[#24334f]">
               <h4 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm">Melhores Resultados em Avaliações Recentes</h4>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Notas máximas ou de destaque nas provas e trabalhos de disciplinas ativas.</p>
@@ -4878,7 +4859,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {activeStats.tendenciasMinisterio.map((tendencia, idx) => (
-              <Card key={idx} className="p-0 border border-slate-200 dark:border-[#24334f] !rounded-t-none flex flex-col justify-between">
+              <Card key={idx} className="p-0 border border-slate-200 dark:border-[#24334f] flex flex-col justify-between">
                 <div>
                   <div className="p-4 border-b border-slate-100 dark:border-[#24334f] flex items-center gap-2">
                     <div className={`p-2 rounded-xl bg-slate-50 dark:bg-[#0b1329] border border-slate-200/50 dark:border-[#2b3954]`}>
@@ -4918,7 +4899,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
           </div>
 
           {/* PAINEL VOCACIONAL DE ENVIADOS */}
-          <Card className="p-6 bg-slate-900 dark:bg-[#0b1329] border border-slate-800 dark:border-[#24334f] text-white !rounded-t-none">
+          <Card className="p-6 bg-slate-900 dark:bg-[#0b1329] border border-slate-800 dark:border-[#24334f] text-white">
             <div className="flex flex-col md:flex-row items-center justify-between gap-6">
               <div className="space-y-2">
                 <span className="text-[#0891b2] dark:text-cyan-400 text-[10px] font-black uppercase tracking-widest block">Direcionamento Vocacional</span>

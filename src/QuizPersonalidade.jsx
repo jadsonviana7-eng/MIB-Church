@@ -452,6 +452,12 @@ export default function QuizPersonalidade({ usuarioLogado }) {
   if (showResult) {
     return (
       <div className="quiz-temperamento-container w-full pt-0 pb-12 animate-in fade-in duration-300">
+        {/* Card de Título no Mobile descendo do topo */}
+        <div className="md:hidden w-full mb-4 bg-white dark:bg-slate-900 px-4 py-3.5 rounded-b-2xl sm:rounded-b-3xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-center">
+          <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">
+            Teste de Temperamento
+          </h1>
+        </div>
         {/* Header */}
         <div className="p-6 sm:p-7 rounded-[22px] mb-5 text-white relative overflow-hidden bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 dark:from-slate-900 dark:via-blue-950 dark:to-slate-900 border border-blue-700/40 dark:border-blue-900/50 shadow-md">
           <div className="absolute -right-5 -top-5 opacity-10 pointer-events-none">
@@ -555,6 +561,12 @@ export default function QuizPersonalidade({ usuarioLogado }) {
   // ── QUIZ VIEW ──────────────────────────────────────────────────────────
   return (
     <div className="quiz-temperamento-container w-full pt-0 pb-12 animate-in fade-in duration-300">
+      {/* Card de Título no Mobile descendo do topo */}
+      <div className="md:hidden w-full mb-4 bg-white dark:bg-slate-900 px-4 py-3.5 rounded-b-2xl sm:rounded-b-3xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-center">
+        <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">
+          Teste de Temperamento
+        </h1>
+      </div>
       {/* Header Card */}
       <div className="p-6 sm:p-7 rounded-[22px] mb-6 text-white bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 dark:from-slate-900 dark:via-blue-950 dark:to-slate-900 border border-blue-700/40 dark:border-blue-900/50 shadow-md">
         <div className="flex items-center gap-3 mb-2.5">

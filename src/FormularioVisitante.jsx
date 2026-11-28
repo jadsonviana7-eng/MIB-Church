@@ -231,19 +231,12 @@ export default function FormularioVisitante({ onVoltar }) {
     <div className="w-full pt-0 pb-12 space-y-6 animate-in fade-in duration-300">
       
       {/* Cabeçalho */}
-      <div className="flex justify-between items-center">
+      <div>
         <PageHeader 
           titulo="Ficha de Visitante" 
-          breadcrumb={['Utilitários', 'Recepção']} 
+          breadcrumb={['Utilitários', 'Recepção']}
+          onNavigate={onVoltar}
         />
-        {onVoltar && (
-          <button
-            onClick={onVoltar}
-            className="lg:hidden shrink-0 px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-extrabold hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            ← Voltar
-          </button>
-        )}
       </div>
 
       {/* Banner de Boas Vindas */}
@@ -262,7 +255,7 @@ export default function FormularioVisitante({ onVoltar }) {
             />
           </div>
         </div>
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 shrink-0 text-center md:text-right max-w-[260px] hidden sm:block">
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 md:p-4 shrink-0 text-center md:text-right w-full md:w-auto md:max-w-[260px] hidden sm:block">
           <p className="text-xs italic text-rose-200 font-medium leading-relaxed">
             "Não vos esqueçais da hospitalidade, porque por ela alguns, não o sabendo, hospedaram anjos."
           </p>

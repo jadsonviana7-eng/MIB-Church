@@ -133,7 +133,12 @@ export default function ModuloUtilitarios(props) {
   if (submenu === 'resumo' || !submenu) {
     conteudo = (
       <div className="space-y-6 animate-in fade-in duration-300 mx-[-3px] sm:mx-0">
-
+        {/* Card de Título no Mobile descendo do topo */}
+        <div className="md:hidden w-full bg-white dark:bg-slate-900 px-4 py-3.5 rounded-b-2xl sm:rounded-b-3xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-center">
+          <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">
+            Utilitários
+          </h1>
+        </div>
 
         {/* ── BANNER PREMIUM DE INTRODUÇÃO ── */}
         <div className="relative rounded-[24px] p-6 md:p-8 bg-gradient-to-r from-[#1e3a8a] via-[#14296b] to-[#1e3a8a] text-white shadow-lg border border-white/10 flex flex-col md:flex-row items-center justify-between gap-6">
@@ -151,7 +156,7 @@ export default function ModuloUtilitarios(props) {
               />
             </div>
           </div>
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-4 shrink-0 text-center md:text-right max-w-[240px]">
+          <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 md:p-4 shrink-0 text-center md:text-right w-full md:w-auto md:max-w-[260px]">
             <p className="text-xs italic text-blue-100 font-medium leading-relaxed">
               "Servi uns aos outros, cada um conforme o dom que recebeu, como bons despenseiros da multiforme graça de Deus."
             </p>
@@ -347,13 +352,13 @@ function CardBotton({ id, label, desc, icon, gradient, onNavigate }) {
       />
 
       <div
-        className={`relative w-16 h-16 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-3xl sm:text-2xl mb-4 shrink-0 bg-gradient-to-br ${gradient} text-white shadow-lg shadow-slate-200 dark:shadow-slate-950/40 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300`}
+        className={`relative w-16 h-16 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-3xl sm:text-2xl [&>svg]:w-8 [&>svg]:h-8 sm:[&>svg]:w-7 sm:[&>svg]:h-7 mb-4 shrink-0 bg-gradient-to-br ${gradient} text-white shadow-lg shadow-slate-200 dark:shadow-slate-950/40 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300`}
       >
         {icon}
       </div>
 
       <div className="relative flex-1 min-w-0 flex flex-col items-center">
-        <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg leading-tight whitespace-normal sm:truncate">{label}</h3>
+        <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base leading-tight whitespace-normal sm:truncate">{label}</h3>
         <p className="text-slate-500 dark:text-slate-400 text-sm mt-2 leading-relaxed line-clamp-3 hidden sm:block">{desc}</p>
       </div>
 
@@ -363,3 +368,4 @@ function CardBotton({ id, label, desc, icon, gradient, onNavigate }) {
     </button>
   );
 }
+

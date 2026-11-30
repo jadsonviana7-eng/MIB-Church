@@ -646,6 +646,86 @@ export async function consultarNFCe(urlOuChave) {
 
   throw new Error(
     'Não foi possível consultar a SEFAZ automaticamente neste momento. ' +
-    'Você pode colar os 44 dígitos da chave ou fazer upload do arquivo .XML na aba "Arquivo XML".'
+    'Você pode colar os 44 dígitos da chave, enviar a foto do cupom na aba "Foto do Cupom (IA)" ou fazer upload do arquivo .XML.'
   );
+}
+
+/**
+ * Envia a foto do cupom fiscal (em base64) para a rota /api/ler-cupom-ia (Gemini Vision)
+ * e converte a resposta no formato padrão de nota processada do MIB Church.
+ */
+export async function lerCupomPorFotoIA(imageBase64, mimeType = 'image/jpeg') {
+  const resp = await fetch('/api/ler-cupom-ia', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64, mimeType })
+  });
+
+  const contentType = resp.headers.get('content-type') || '';
+  const data = contentType.includes('application/json') ? await resp.json().catch(() => null) : null;
+
+  if (!resp.ok) {
+    throw new Error(data?.error || `Erro ao analisar foto do cupom (HTTP ${resp.status}).`);
+  }
+
+  const nota = data?.nota;
+  if (!nota || !Array.isArray(nota.itens) || nota.itens.length === 0) {
+    throw new Error('Não foi possível extrair os itens desta foto. Tente tirar uma foto mais nítida e de frente para o cupom.');
+  }
+
+  const emitente = nota.emitente || 'Estabelecimento';
+  const cnpj = nota.cnpj || '';
+  const numeroNota = nota.numeroNota || '';
+  const chaveAcesso = nota.chaveAcesso || '';
+  const dataFormatada = nota.data || new Date().toISOString().split('T')[0];
+
+  const itens = nota.itens.map((item, idx) => ({
+    codigo: item.codigo || String(idx + 1),
+    descricao: item.descricao,
+    quantidade: item.quantidade || 1,
+    unidade: item.unidade || 'UN',
+    valorUnitario: item.valorUnitario || 0,
+    desconto: item.desconto || 0,
+    valorTotal: item.valorTotal || 0,
+    categoriaSugerida: sugerirCategoriaItem(item.descricao)
+  }));
+
+  const descontoTotal = nota.descontoTotal || itens.reduce((acc, i) => acc + (i.desconto || 0), 0);
+  const valorTotal = nota.valorTotal || Math.round(itens.reduce((acc, i) => acc + (i.valorTotal || 0), 0) * 100) / 100;
+
+  const { textoAnotacoes, categoriaSugerida } = montarResumoAnotacoes({
+    xNome: emitente,
+    xFant: '',
+    cnpj,
+    nNF: numeroNota,
+    serie: '',
+    chaveAcesso,
+    itens,
+    descontoTotal
+  });
+
+  return {
+    chaveAcesso,
+    data: dataFormatada,
+    numeroNota,
+    serie: '',
+    naturezaOperacao: 'VENDA AO CONSUMIDOR (FOTO IA)',
+    fornecedor: {
+      razaoSocial: emitente,
+      nomeFantasia: emitente,
+      cnpj,
+      cidade: '',
+      uf: '',
+      nomeExibicao: emitente
+    },
+    descricaoSugerida: `${emitente}${numeroNota ? ` - NF ${numeroNota}` : ''}`,
+    valorTotal,
+    descontoTotal,
+    quantidadeItens: itens.reduce((acc, i) => acc + (i.quantidade || 1), 0),
+    itens,
+    textoAnotacoes,
+    categoriaSugerida,
+    modoParcial: false,
+    viaFotoIA: true
+  };
 }

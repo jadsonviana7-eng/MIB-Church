@@ -1185,6 +1185,14 @@ export function ModalLancarTransacao({ tipo, onFechar, contas, categorias, pesso
     return new Date().getDate();
   });
   const [anotacoes, setAnotacoes] = useState(transacaoParaEditar?.anotacoes || '');
+  const anotacoesRef = useRef(null);
+
+  useEffect(() => {
+    const el = anotacoesRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 68), 240)}px`;
+  }, [anotacoes]);
   const [viaPix, setViaPix] = useState(() => {
     if (transacaoParaEditar?.via_pix != null) return Boolean(transacaoParaEditar.via_pix);
     if (transacaoParaEditar?.forma_pagamento) return transacaoParaEditar.forma_pagamento.toUpperCase() === 'PIX';
@@ -1636,14 +1644,15 @@ export function ModalLancarTransacao({ tipo, onFechar, contas, categorias, pesso
           )}
 
           {/* Anotações Internas e Tipo de Lançamento */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
             <div className={!transacaoParaEditar ? "sm:col-span-7" : "sm:col-span-12"}>
               <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">Anotações Internas</label>
               <textarea
-                rows="1"
+                ref={anotacoesRef}
+                rows={2}
                 value={anotacoes}
                 onChange={e => setAnotacoes(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-xl text-sm font-normal focus:ring-2 focus:ring-[#2563eb]/20 outline-none resize-none"
+                className="w-full min-h-[68px] max-h-[240px] px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-xl text-sm font-normal leading-relaxed focus:ring-2 focus:ring-[#2563eb]/20 outline-none resize-y overflow-y-auto"
                 placeholder="Detalhes adicionais sobre este lançamento..."
               />
             </div>

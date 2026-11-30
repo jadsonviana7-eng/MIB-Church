@@ -13,6 +13,7 @@ import EscolasModulo from './EscolasModulo';
 import { ConfirmModal, ModalWrapper, ModalDuplicidadeCadastro, ModalLinkCopiado } from './ui';
 import GestaoMinisterial from './GestaoMinisterial';
 import AgendaModulo from './AgendaModulo';
+import ModuloSocial from './social/ModuloSocial';
 import PublicEventRegistration from './PublicEventRegistration';
 import DetalhesMembro from './DetalhesMembro';
 import HomePage from './HomePage'; // Novo componente HomePage
@@ -167,6 +168,7 @@ export default function App() {
   const [gestaoMinisterialSubmenu, setGestaoMinisterialSubmenu] = useState('dashboard');
   const [agendaSubmenu, setAgendaSubmenu] = useState('calendario');
   const [utilitariosSubmenu, setUtilitariosSubmenu] = useState('resumo');
+  const [socialSubmenu, setSocialSubmenu] = useState('resumo');
 
   // ── Busca Global ─────────────────────────────────────────────────────────
   const [buscaGlobal, setBuscaGlobal] = useState('');
@@ -1021,6 +1023,15 @@ export default function App() {
     ['escalas', 'Escalas Ministerial']
   ].filter(([id, label]) => hasAccess('Utilitários', label)), [hasAccess]);
 
+  const submenusSocial = useMemo(() => [
+    ['resumo', 'Visão Geral'],
+    ['vaquinhas', 'Vaquinhas'],
+    ['alimentos', 'Lista de Alimentos'],
+    ['beneficiarios', 'Beneficiários'],
+    ['acoes', 'Ações & Tipos'],
+    ['doacoes', 'Doações'],
+  ].filter(([id, label]) => hasAccess('Social', label)), [hasAccess]);
+
   const obterDados = useCallback(async () => {
     setCarregando(true);
     try {
@@ -1333,6 +1344,7 @@ export default function App() {
     let gSub = gestaoMinisterialSubmenu;
     let aSub = agendaSubmenu;
     let uSub = utilitariosSubmenu;
+    let sSub = socialSubmenu;
 
     if (submenu) {
       if (modulo === 'pessoas') { setPessoasSubmenu(submenu); pSub = submenu; }
@@ -1342,6 +1354,7 @@ export default function App() {
       if (modulo === 'gestao') { setGestaoMinisterialSubmenu(submenu); gSub = submenu; }
       if (modulo === 'agenda') { setAgendaSubmenu(submenu); aSub = submenu; }
       if (modulo === 'utilitarios') { setUtilitariosSubmenu(submenu); uSub = submenu; }
+      if (modulo === 'social') { setSocialSubmenu(submenu); sSub = submenu; }
     }
 
     // Registra o passo no histórico do navegador para permitir o botão voltar no celular
@@ -1355,6 +1368,7 @@ export default function App() {
         gestaoMinisterialSubmenu: gSub,
         agendaSubmenu: aSub,
         utilitariosSubmenu: uSub,
+        socialSubmenu: sSub,
         membroSelecionadoId: null,
         celulaSelecionadaId: null,
         reuniaoSelecionadaId: null
@@ -1381,6 +1395,7 @@ export default function App() {
       gestao: 'Gestão Ministerial',
       agenda: 'Agenda',
       utilitarios: 'Utilitários',
+      social: 'Social',
       configuracoes: 'Configurações',
     };
 
@@ -1463,6 +1478,7 @@ export default function App() {
       }
       case 'agenda': return 'Agenda';
       case 'utilitarios': return 'Utilitários';
+      case 'social': return 'Ação Social';
       case 'configuracoes': return 'Configurações';
       default: return 'MIB Church';
     }
@@ -1519,6 +1535,12 @@ export default function App() {
     } else if (moduloAtual === 'utilitarios') {
       if (utilitariosSubmenu !== 'resumo') {
         setUtilitariosSubmenu('resumo');
+      } else {
+        navegar('dashboard');
+      }
+    } else if (moduloAtual === 'social') {
+      if (socialSubmenu !== 'resumo') {
+        setSocialSubmenu('resumo');
       } else {
         navegar('dashboard');
       }
@@ -1729,6 +1751,19 @@ export default function App() {
               onSubmenuClick={(id) => navegar('utilitarios', id)}
               moduloAtual={moduloAtual}
               moduloKey="utilitarios"
+            />
+          )}
+          {hasAccess('Social') && (
+            <SideNavBtn
+              ativo={moduloAtual === 'social'}
+              onClick={() => navegar('social', 'resumo')}
+              icon={MenuIcons.social}
+              label="Social"
+              submenu={submenusSocial}
+              submenuAtivo={socialSubmenu}
+              onSubmenuClick={(id) => navegar('social', id)}
+              moduloAtual={moduloAtual}
+              moduloKey="social"
             />
           )}
         </nav>
@@ -2060,6 +2095,31 @@ export default function App() {
               )}
             </div>
           )}
+
+          {hasAccess('Social') && (
+            <div>
+              <MenuButton
+                ativo={moduloAtual === 'social'}
+                onClick={() => navegar('social', 'resumo')}
+                icon={MenuIcons.social}
+                hasSubmenu={submenusSocial.length > 0}
+                expanded={mobileDropdownAberto === 'social'}
+                onToggle={() => toggleMobileDropdown('social')}
+              >
+                Ação Social
+              </MenuButton>
+              {mobileDropdownAberto === 'social' && (
+                <div className="bg-white/5 dark:bg-slate-950/60 py-2 px-6 space-y-1 animate-in slide-in-from-top-1 duration-200">
+                  {submenusSocial.map(([id, label]) => (
+                    <button key={id} type="button" onClick={() => navegar('social', id)}
+                      className={`block w-full text-left px-3 py-2 text-sm font-bold transition flex items-center gap-2 ${moduloAtual === 'social' && socialSubmenu === id ? 'bg-white/15 dark:bg-emerald-600 text-white rounded-lg' : 'text-slate-300 hover:text-white hover:bg-white/10 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800/80 rounded-lg'}`}>
+                      {MenuIcons[submenuIconKey.social[id]]} {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
         <div className="p-4 border-t border-white/10 dark:border-slate-800 dark:bg-slate-900/50">
           <div className="flex items-center gap-3 mb-3">
@@ -2363,6 +2423,16 @@ export default function App() {
             onDadosAtualizados={obterDados}
             hasAccess={hasAccess}
             temVinculoEscala={temVinculoEscala}
+          />
+        )}
+
+        {moduloAtual === 'social' && (
+          <ModuloSocial
+            submenu={socialSubmenu}
+            onNavigate={(sub) => navegar('social', sub)}
+            usuarioLogado={usuarioLogado}
+            membroLogado={membroLogado}
+            pessoas={pessoas}
           />
         )}
 

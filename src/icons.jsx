@@ -34,6 +34,9 @@ import {
   Calculator,
   Brain,
   Heart,
+  HeartHandshake,
+  Package,
+  ShoppingBasket,
   MessageSquare,
   Music
 } from 'lucide-react';
@@ -49,6 +52,7 @@ export const MenuIcons = {
   utilitarios: <Compass className="w-7 h-7 shrink-0" strokeWidth={1.5} />,
   configuracoes: <Settings className="w-7 h-7 shrink-0" strokeWidth={1.5} />,
   gestaoMinisterial: <ShieldAlert className="w-7 h-7 shrink-0" strokeWidth={1.5} />,
+  social: <HeartHandshake className="w-7 h-7 shrink-0" strokeWidth={1.5} />,
 
   // Submenus Pessoas
   'p-todos': <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
@@ -109,6 +113,14 @@ export const MenuIcons = {
   'a-calendario': <Calendar className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'a-eventos': <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'a-mural': <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+
+  // Submenus Social
+  's-resumo': <LayoutDashboard className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  's-vaquinhas': <HeartHandshake className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  's-alimentos': <ShoppingBasket className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  's-beneficiarios': <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  's-acoes': <Package className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  's-doacoes': <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
 };
 
 // Mapa de submenus → chave de ícone
@@ -119,6 +131,7 @@ export const submenuIconKey = {
   escolas: { resumo: 'e-resumo', cursos: 'e-cursos', turmas: 'e-turmas', disciplinas: 'e-disciplinas', professores: 'e-professores', alunos: 'e-alunos', aulas: 'e-aulas', avaliacoes: 'e-avaliacoes', 'ficha-aluno': 'e-ficha-aluno', inscricoes: 'e-inscricoes' },
   gestao: { dashboard: 'e-resumo', config: 'p-todos', escalas: 'a-calendario', relatorios: 'e-avaliacoes', historico: 'f-historico' },
   agenda: { calendario: 'a-calendario', eventos: 'a-eventos', mural: 'a-mural' },
+  social: { resumo: 's-resumo', vaquinhas: 's-vaquinhas', alimentos: 's-alimentos', beneficiarios: 's-beneficiarios', acoes: 's-acoes', doacoes: 's-doacoes' },
   utilitarios: { 
     resumo: 'u-resumo', escalas: 'u-escalas', 'relatorio-semanal': 'u-relatorio-semanal', calculadora: 'u-calculadora',
     quiz: 'u-quiz', 'perfil-comportamental': 'u-perfil-comportamental', 'gerador-documentos': 'u-gerador-documentos', certificados: 'u-certificados', 'pedido-oracao': 'u-pedido-oracao', 'mural-oracao': 'u-mural-oracao',

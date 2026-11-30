@@ -390,6 +390,7 @@ export default function HomePage({
       { id: 'escolas', label: 'Escolas', accessLabel: 'Escolas', icon: MenuIcons.escolas, submenu: 'resumo', desc: 'Ensino bíblico e turmas' },
       { id: 'agenda', label: 'Agenda', accessLabel: 'Agenda', icon: MenuIcons.agenda, submenu: 'calendario', desc: 'Eventos e compromissos' },
       { id: 'utilitarios', label: 'Utilitários', accessLabel: 'Utilitários', icon: MenuIcons.utilitarios, submenu: 'resumo', desc: 'Ferramentas e testes' },
+      { id: 'social', label: 'Ação Social', accessLabel: 'Social', icon: MenuIcons.social, submenu: 'resumo', desc: 'Vaquinhas e doações' },
       { id: 'gestao', label: 'Gestor Ministerial', accessLabel: 'Gestão Ministerial', icon: MenuIcons.gestaoMinisterial, submenu: 'escalas', desc: 'Equipes e escalas' },
     ];
     return rawModules.filter(mod => hasAccess(mod.accessLabel));

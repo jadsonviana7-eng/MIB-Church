@@ -3,6 +3,8 @@ import App from './App.jsx';
 import PublicConfirmarEscala from './PublicConfirmarEscala.jsx';
 import PublicRegistrationForm from './PublicRegistrationForm.jsx';
 import PublicEventRegistration from './PublicEventRegistration.jsx';
+import PublicSocialPage from './social/PublicSocialPage.jsx';
+import PublicListaAlimentos from './social/PublicListaAlimentos.jsx';
 
 /**
  * Identifica o tipo de rota pública com base na URL (pathname, search ou hash).
@@ -42,6 +44,40 @@ export function getRouteType(loc = (typeof window !== 'undefined' ? window.locat
     (hash && hash.includes('inscricao-evento'))
   ) {
     return 'inscricao-evento';
+  }
+
+  // 4. Módulo Social — Vaquinha Pública
+  if (
+    pathname === '/vaquinha' ||
+    pathname.startsWith('/vaquinha/') ||
+    search.includes('vaquinha=')
+  ) {
+    return 'vaquinha';
+  }
+
+  // 5. Módulo Social — Portal Público de Doações
+  if (
+    pathname === '/doar-social' ||
+    pathname.startsWith('/doar-social/') ||
+    pathname === '/doar'
+  ) {
+    return 'doar-social';
+  }
+
+  // 6. Módulo Social — Confirmação de Entrega / Comprovante de Doação
+  if (
+    pathname === '/confirmar-social' ||
+    pathname.startsWith('/confirmar-social/')
+  ) {
+    return 'confirmar-social';
+  }
+
+  // 7. Módulo Social — Lista Digital Pública de Alimentos
+  if (
+    pathname === '/lista-alimentos' ||
+    pathname.startsWith('/lista-alimentos/')
+  ) {
+    return 'lista-alimentos';
   }
 
   return 'app';
@@ -146,6 +182,14 @@ export default function RootRouter() {
 
   if (routeInfo.type === 'inscricao-evento') {
     return <PublicEventRegistration key={routeInfo.key} />;
+  }
+
+  if (routeInfo.type === 'vaquinha' || routeInfo.type === 'doar-social' || routeInfo.type === 'confirmar-social') {
+    return <PublicSocialPage key={routeInfo.key} mode={routeInfo.type} />;
+  }
+
+  if (routeInfo.type === 'lista-alimentos') {
+    return <PublicListaAlimentos key={routeInfo.key} />;
   }
 
   return <App />;

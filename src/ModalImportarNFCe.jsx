@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { consultarNFCe, parseNFeXML, formatarCNPJ, sugerirCategoriaItem } from './nfceUtils';
+import { consultarNFCe, parseNFeXML, lerCupomPorFotoIA, formatarCNPJ, sugerirCategoriaItem } from './nfceUtils';
 import { InfoTooltipButton } from './ui';
 import {
   QrCode,
@@ -14,8 +14,48 @@ import {
   Plus,
   Trash2,
   Layers,
-  ListChecks
+  ListChecks,
+  Sparkles,
+  Image as ImageIcon
 } from 'lucide-react';
+
+function comprimirImagemParaBase64(file, maxDim = 1600, quality = 0.86) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagem inválido ou corrompido.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve({
+          base64: dataUrl.split(',')[1] || '',
+          mimeType: 'image/jpeg',
+          previewUrl: dataUrl
+        });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function encontrarCategoriaId(categorias, palavraChave) {
   if (!palavraChave || !Array.isArray(categorias) || categorias.length === 0) return '';
@@ -47,13 +87,14 @@ export default function ModalImportarNFCe({
   categorias = [],
   contas = []
 }) {
-  const [abaAtiva, setAbaAtiva] = useState('link'); // 'link', 'camera', 'xml'
+  const [abaAtiva, setAbaAtiva] = useState('link'); // 'link', 'camera', 'foto', 'xml'
   const [urlLink, setUrlLink] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [importandoLote, setImportandoLote] = useState(false);
   const [erro, setErro] = useState('');
   const [notaProcessada, setNotaProcessada] = useState(null);
   const [cameraIniciada, setCameraIniciada] = useState(false);
+  const [fotoPreview, setFotoPreview] = useState('');
 
   // Modo de importação: 'itens' (1 despesa por produto) ou 'consolidado' (1 única despesa)
   const [modoImportacao, setModoImportacao] = useState('itens');
@@ -224,6 +265,26 @@ export default function ModalImportarNFCe({
     reader.readAsText(file);
   }
 
+  async function handleFotoUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    setCarregando(true);
+    setErro('');
+
+    try {
+      const { base64, mimeType, previewUrl } = await comprimirImagemParaBase64(file);
+      setFotoPreview(previewUrl);
+      const dados = await lerCupomPorFotoIA(base64, mimeType);
+      setNotaProcessada(dados);
+    } catch (err) {
+      setErro(err?.message || 'Erro ao analisar a foto do cupom com IA.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
   const atualizarItem = (uid, campo, valor) => {
     setItensRevisao((prev) =>
       prev.map((it) => {
@@ -333,10 +394,10 @@ export default function ModalImportarNFCe({
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/75 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/75 backdrop-blur-xs p-2 pb-4 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[85dvh] sm:max-h-[90vh]">
         {/* Header */}
-        <div className="p-4 bg-slate-900 dark:bg-[#1c2b4a] text-white flex items-center justify-between border-b border-transparent dark:border-[#2b3954]">
+        <div className="shrink-0 p-3.5 sm:p-4 bg-slate-900 dark:bg-[#1c2b4a] text-white flex items-center justify-between border-b border-transparent dark:border-[#2b3954]">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-blue-600/30 text-blue-400 rounded-xl border border-blue-500/30">
               <QrCode size={20} />
@@ -364,7 +425,7 @@ export default function ModalImportarNFCe({
 
         {/* Abas */}
         {!notaProcessada && (
-          <div className="flex border-b border-slate-100 dark:border-[#2b3954] bg-slate-50/70 dark:bg-slate-900/60 px-4 pt-3 gap-2 overflow-x-auto">
+          <div className="shrink-0 flex border-b border-slate-100 dark:border-[#2b3954] bg-slate-50/70 dark:bg-slate-900/60 px-4 pt-3 gap-2 overflow-x-auto">
             <button
               type="button"
               onClick={() => mudarAba('link')}
@@ -386,6 +447,17 @@ export default function ModalImportarNFCe({
               }`}
             >
               <Camera size={16} /> Escanear QR Code
+            </button>
+            <button
+              type="button"
+              onClick={() => mudarAba('foto')}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 whitespace-nowrap cursor-pointer ${
+                abaAtiva === 'foto'
+                  ? 'bg-white dark:bg-[#17223b] border-blue-600 text-blue-700 dark:text-blue-400 shadow-xs'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <Sparkles size={16} /> Foto do Cupom (IA)
             </button>
             <button
               type="button"
@@ -420,7 +492,7 @@ export default function ModalImportarNFCe({
                     <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                     {notaProcessada.modoParcial
                       ? (notaProcessada.emContingencia ? 'Nota em Contingência Identificada!' : 'Chave de Acesso Identificada!')
-                      : 'Nota Fiscal Identificada com Sucesso!'}
+                      : (notaProcessada.viaFotoIA ? 'Cupom Lido com Sucesso via IA!' : 'Nota Fiscal Identificada com Sucesso!')}
                   </div>
                   <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-900/60 px-2.5 py-1 rounded-full">
                     {itensRevisao.length > 0 ? `${itensRevisao.length} itens` : 'Chave 44 Dígitos'}
@@ -542,13 +614,24 @@ export default function ModalImportarNFCe({
 
                   {/* Aviso se nota em contingência não retornou itens da SEFAZ */}
                   {notaProcessada.modoParcial && itensRevisao.length === 0 && (
-                    <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                    <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 space-y-2">
                       <p className="font-bold">
                         {notaProcessada.motivoParcial || 'A SEFAZ não disponibilizou a lista de produtos automaticamente (nota em contingência ou protegida).'}
                       </p>
                       <p className="text-[11px] opacity-90">
-                        Você pode clicar em <strong>+ Adicionar Item</strong> abaixo para lançar os produtos separados já vinculados a esta nota, ou importar o arquivo <strong>.XML</strong>.
+                        Você pode ler todos os itens automaticamente pela <strong>Foto do Cupom (IA)</strong>, clicar em <strong>+ Adicionar Item</strong> abaixo, ou importar o arquivo <strong>.XML</strong>.
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotaProcessada(null);
+                          mudarAba('foto');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition shadow-xs cursor-pointer"
+                      >
+                        <Sparkles size={13} />
+                        <span>Ler itens pela Foto do Cupom (IA)</span>
+                      </button>
                     </div>
                   )}
 
@@ -687,41 +770,6 @@ export default function ModalImportarNFCe({
                   )}
                 </div>
               )}
-
-              {/* Rodapé de Ações */}
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={importandoLote}
-                  onClick={() => setNotaProcessada(null)}
-                  className="flex-1 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  ← Ler Outra Nota
-                </button>
-                <button
-                  type="button"
-                  disabled={importandoLote || (modoImportacao === 'itens' && onImportarLote && itensSelecionados.length === 0)}
-                  onClick={handleConfirmarImportacao}
-                  className="flex-[2] py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider transition shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {importandoLote ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" />
-                      <span>Importando...</span>
-                    </>
-                  ) : modoImportacao === 'itens' && onImportarLote ? (
-                    <>
-                      <span>Importar {itensSelecionados.length} {itensSelecionados.length === 1 ? 'Despesa' : 'Despesas'}</span>
-                      <ArrowRight size={16} />
-                    </>
-                  ) : (
-                    <>
-                      <span>Preencher no Lançamento</span>
-                      <ArrowRight size={16} />
-                    </>
-                  )}
-                </button>
-              </div>
             </div>
           ) : (
             <>
@@ -780,6 +828,81 @@ export default function ModalImportarNFCe({
                 </div>
               )}
 
+              {/* ABA: FOTO DO CUPOM (IA) */}
+              {abaAtiva === 'foto' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/50 text-xs text-blue-800 dark:text-blue-200 flex items-start gap-2.5">
+                    <Sparkles size={16} className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+                    <div>
+                      <p className="font-bold">Ideal para notas em contingência ou cupons sem QR Code</p>
+                      <p className="text-[11px] opacity-90 mt-0.5">
+                        Tire uma foto nítida de frente para o cupom fiscal. A IA identifica cada produto, quantidade, valor unitário e descontos automaticamente.
+                      </p>
+                    </div>
+                  </div>
+
+                  {carregando ? (
+                    <div className="flex flex-col items-center justify-center py-8 px-4 rounded-2xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-slate-900/50 gap-3 text-center">
+                      {fotoPreview && (
+                        <img
+                          src={fotoPreview}
+                          alt="Cupom sendo analisado"
+                          className="h-32 w-auto rounded-xl object-contain border border-slate-200 dark:border-slate-700 opacity-80"
+                        />
+                      )}
+                      <Loader2 size={26} className="animate-spin text-blue-600 dark:text-blue-400" />
+                      <div>
+                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Analisando cupom fiscal com IA...
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Extraindo itens, quantidades, valores unitários e descontos
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-blue-300 dark:border-blue-700/70 rounded-2xl cursor-pointer bg-blue-50/50 dark:bg-blue-950/20 hover:bg-blue-100/60 dark:hover:bg-blue-950/40 transition text-center gap-2">
+                        <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/25">
+                          <Camera size={24} />
+                        </div>
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                          Tirar Foto do Cupom
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Abre a câmera traseira no celular
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={handleFotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl cursor-pointer bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition text-center gap-2">
+                        <div className="w-12 h-12 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center">
+                          <ImageIcon size={24} />
+                        </div>
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                          Escolher Foto da Galeria
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          JPG, PNG ou WEBP do cupom
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* ABA: ARQUIVO XML */}
               {abaAtiva === 'xml' && (
                 <div className="space-y-3">
@@ -805,6 +928,43 @@ export default function ModalImportarNFCe({
             </>
           )}
         </div>
+
+        {/* Rodapé de Ações fixo fora da área de rolagem */}
+        {notaProcessada && (
+          <div className="shrink-0 p-3.5 sm:p-4 border-t border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] flex items-center gap-2">
+            <button
+              type="button"
+              disabled={importandoLote}
+              onClick={() => setNotaProcessada(null)}
+              className="flex-1 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              ← Ler Outra Nota
+            </button>
+            <button
+              type="button"
+              disabled={importandoLote || (modoImportacao === 'itens' && onImportarLote && itensSelecionados.length === 0)}
+              onClick={handleConfirmarImportacao}
+              className="flex-[2] py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider transition shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {importandoLote ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Importando...</span>
+                </>
+              ) : modoImportacao === 'itens' && onImportarLote ? (
+                <>
+                  <span>Importar {itensSelecionados.length} {itensSelecionados.length === 1 ? 'Despesa' : 'Despesas'}</span>
+                  <ArrowRight size={16} />
+                </>
+              ) : (
+                <>
+                  <span>Preencher no Lançamento</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,578 @@
+import { useState, useEffect, useMemo } from 'react';
+import { supabase } from '../supabaseClient';
+import {
+  getLinkPublicoListaAlimentos,
+  abrirWhatsAppCompartilhar
+} from './socialUtils';
+import {
+  ShoppingBasket,
+  ShieldCheck,
+  Check,
+  Plus,
+  Minus,
+  Calendar,
+  MapPin,
+  Phone,
+  User,
+  CheckCircle2,
+  Loader2,
+  Share2,
+  AlertCircle,
+  HeartHandshake
+} from 'lucide-react';
+
+function obterProximoDomingoISO() {
+  const hoje = new Date();
+  const dia = hoje.getDay(); // 0 = Domingo
+  const diff = dia === 0 ? 0 : 7 - dia;
+  const prox = new Date(hoje);
+  prox.setDate(hoje.getDate() + diff);
+  return prox.toISOString().split('T')[0];
+}
+
+export default function PublicListaAlimentos() {
+  const [itens, setItens] = useState([]);
+  const [compromissos, setCompromissos] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+
+  // Seleção do doador: { [itemId]: quantidade }
+  const [selecionados, setSelecionados] = useState({});
+
+  // Formulário do doador
+  const [doadorNome, setDoadorNome] = useState('');
+  const [doadorTelefone, setDoadorTelefone] = useState('');
+  const [dataEntrega, setDataEntrega] = useState(obterProximoDomingoISO);
+  const [modoLocal, setModoLocal] = useState('templo'); // 'templo' | 'outro'
+  const [localPersonalizado, setLocalPersonalizado] = useState('');
+  const [observacoes, setObservacoes] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [confirmacao, setConfirmacao] = useState(null);
+
+  const carregarLista = async () => {
+    setCarregando(true);
+    setErro('');
+    try {
+      const [resItens, resComp] = await Promise.all([
+        supabase
+          .from('social_lista_alimentos_itens')
+          .select('*')
+          .eq('ativo', true)
+          .order('ordem', { ascending: true })
+          .order('nome', { ascending: true }),
+        supabase
+          .from('social_lista_alimentos_compromissos')
+          .select('item_id, quantidade, status')
+          .in('status', ['comprometido', 'entregue'])
+      ]);
+      if (resItens.error) throw resItens.error;
+      setItens(resItens.data || []);
+      setCompromissos(resComp.data || []);
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível carregar a lista de alimentos.');
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  useEffect(() => {
+    carregarLista();
+  }, []);
+
+  // Soma comprometida por item
+  const comprometidoPorItem = useMemo(() => {
+    const mapa = {};
+    for (const c of compromissos) {
+      if (!c.item_id) continue;
+      mapa[c.item_id] = (mapa[c.item_id] || 0) + (Number(c.quantidade) || 0);
+    }
+    return mapa;
+  }, [compromissos]);
+
+  const resumoGeral = useMemo(() => {
+    const metaTotal = itens.reduce((acc, i) => acc + (Number(i.quantidade_meta) || 0), 0);
+    const garantidoTotal = itens.reduce((acc, i) => {
+      const comp = comprometidoPorItem[i.id] || 0;
+      return acc + Math.min(comp, Number(i.quantidade_meta) || comp);
+    }, 0);
+    const pct = metaTotal > 0 ? Math.min(100, Math.round((garantidoTotal / metaTotal) * 100)) : 0;
+    return { metaTotal, garantidoTotal, pct };
+  }, [itens, comprometidoPorItem]);
+
+  const itensMarcadosLista = useMemo(() => {
+    return Object.entries(selecionados)
+      .filter(([, qtd]) => qtd > 0)
+      .map(([itemId, qtd]) => {
+        const item = itens.find((i) => i.id === itemId);
+        return item ? { ...item, qtdEscolhida: qtd } : null;
+      })
+      .filter(Boolean);
+  }, [selecionados, itens]);
+
+  const alternarItem = (itemId) => {
+    setSelecionados((prev) => {
+      if (prev[itemId] > 0) {
+        const copia = { ...prev };
+        delete copia[itemId];
+        return copia;
+      }
+      return { ...prev, [itemId]: 1 };
+    });
+  };
+
+  const ajustarQuantidade = (itemId, delta) => {
+    setSelecionados((prev) => {
+      const atual = prev[itemId] || 0;
+      const prox = atual + delta;
+      if (prox <= 0) {
+        const copia = { ...prev };
+        delete copia[itemId];
+        return copia;
+      }
+      return { ...prev, [itemId]: prox };
+    });
+  };
+
+  const handleConfirmarCompromisso = async (e) => {
+    e.preventDefault();
+    setErro('');
+    if (itensMarcadosLista.length === 0) {
+      return setErro('Marque pelo menos 1 alimento na lista antes de confirmar.');
+    }
+    if (!doadorNome.trim()) return setErro('Informe seu nome completo.');
+    if (!doadorTelefone.trim()) return setErro('Informe seu WhatsApp / telefone.');
+    if (!dataEntrega) return setErro('Informe a data prevista de entrega.');
+
+    const localFinal = modoLocal === 'templo'
+      ? 'Templo MIB Church'
+      : (localPersonalizado.trim() || 'Templo MIB Church');
+
+    setEnviando(true);
+    try {
+      const payloads = itensMarcadosLista.map((it) => ({
+        item_id: it.id,
+        item_nome: it.nome,
+        unidade: it.unidade || 'UN',
+        quantidade: it.qtdEscolhida,
+        doador_nome: doadorNome.trim(),
+        doador_telefone: doadorTelefone.trim(),
+        data_entrega: dataEntrega,
+        local_entrega: localFinal,
+        observacoes: observacoes.trim(),
+        status: 'comprometido'
+      }));
+
+      const { error } = await supabase
+        .from('social_lista_alimentos_compromissos')
+        .insert(payloads);
+
+      if (error) throw error;
+
+      setConfirmacao({
+        doador: doadorNome.trim(),
+        dataEntrega,
+        localEntrega: localFinal,
+        itens: itensMarcadosLista
+      });
+      setSelecionados({});
+      setObservacoes('');
+      await carregarLista();
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível registrar sua doação. Tente novamente.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 pb-12">
+      {/* Header Público */}
+      <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#111b33]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-[#233252]">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
+              <ShoppingBasket size={20} />
+            </div>
+            <div>
+              <p className="text-xs font-black text-slate-900 dark:text-white leading-none">
+                Lista Solidária de Alimentos
+              </p>
+              <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
+                <ShieldCheck size={11} /> Ação Social • MIB Church
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="/doar-social"
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1 hover:bg-emerald-100 transition"
+          >
+            <HeartHandshake size={14} /> Vaquinhas PIX
+          </a>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+        {/* Hero Banner + Progresso Geral */}
+        <section className="p-5 sm:p-7 rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-xl space-y-4">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-widest">
+              🥫 Arrecadação de Cestas Básicas
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-black leading-tight">
+              Marque os alimentos que você deseja doar
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-50/90 max-w-2xl">
+              Escolha um ou mais itens na lista abaixo, informe seu nome, WhatsApp e a data em que entregará no templo (ou outro local). Sua ajuda alimenta famílias da nossa comunidade!
+            </p>
+          </div>
+
+          {itens.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-black/20 backdrop-blur-xs space-y-2">
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span>Progresso da Lista</span>
+                <span>{resumoGeral.garantidoTotal} de {resumoGeral.metaTotal} itens garantidos ({resumoGeral.pct}%)</span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-300 transition-all duration-700"
+                  style={{ width: `${resumoGeral.pct}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Tela de Confirmação após Enviar */}
+        {confirmacao && (
+          <section className="p-6 rounded-3xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-4 text-center animate-in fade-in duration-200">
+            <CheckCircle2 size={42} className="mx-auto text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <h2 className="text-lg font-black text-emerald-900 dark:text-emerald-100">
+                Muito obrigado, {confirmacao.doador}!
+              </h2>
+              <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
+                Seu compromisso foi registrado na lista oficial da Ação Social MIB Church.
+              </p>
+            </div>
+
+            <div className="max-w-md mx-auto p-4 rounded-2xl bg-white dark:bg-[#17223b] border border-emerald-200/70 dark:border-emerald-800/50 text-left text-xs space-y-1.5">
+              <p className="font-black text-slate-700 dark:text-slate-200">Itens assumidos:</p>
+              <ul className="space-y-1 text-slate-600 dark:text-slate-300">
+                {confirmacao.itens.map((it) => (
+                  <li key={it.id}>• <strong>{it.qtdEscolhida} {it.unidade}</strong> — {it.nome}</li>
+                ))}
+              </ul>
+              <p className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <strong>Data prevista:</strong> {new Date(`${confirmacao.dataEntrega}T00:00:00`).toLocaleDateString('pt-BR')}
+              </p>
+              <p><strong>Local de entrega:</strong> {confirmacao.localEntrega}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  abrirWhatsAppCompartilhar(
+                    `🥫 Acabei de participar da *Lista Solidária de Alimentos* da MIB Church!\n\nVocê também pode escolher um alimento para doar aqui:\n${getLinkPublicoListaAlimentos()}`
+                  )
+                }
+                className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 size={15} /> Convidar Amigos no WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmacao(null)}
+                className="px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-bold cursor-pointer"
+              >
+                Marcar mais itens
+              </button>
+            </div>
+          </section>
+        )}
+
+        {carregando ? (
+          <div className="py-16 flex flex-col items-center gap-2 text-slate-500">
+            <Loader2 size={28} className="animate-spin text-emerald-600" />
+            <span className="text-xs font-bold">Carregando lista de alimentos...</span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Coluna Esquerda: Checklist de Alimentos */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  1. Escolha os alimentos ({itens.length} itens)
+                </h2>
+                {itensMarcadosLista.length > 0 && (
+                  <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                    {itensMarcadosLista.length} selecionado(s)
+                  </span>
+                )}
+              </div>
+
+              {itens.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] text-center text-xs text-slate-500">
+                  Nenhum item ativo na lista no momento.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {itens.map((item) => {
+                    const qtdComp = comprometidoPorItem[item.id] || 0;
+                    const meta = Number(item.quantidade_meta) || 1;
+                    const faltam = Math.max(0, meta - qtdComp);
+                    const pct = Math.min(100, Math.round((qtdComp / meta) * 100));
+                    const qtdSel = selecionados[item.id] || 0;
+                    const marcado = qtdSel > 0;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-4 rounded-2xl border transition-all ${
+                          marcado
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-500 shadow-sm'
+                            : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] hover:border-emerald-300 dark:hover:border-emerald-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => alternarItem(item.id)}
+                            className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
+                          >
+                            <div
+                              className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${
+                                marcado
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'border-slate-300 dark:border-slate-600'
+                              }`}
+                            >
+                              {marcado && <Check size={14} strokeWidth={3} />}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-extrabold text-sm text-slate-800 dark:text-white truncate">
+                                {item.nome}
+                              </p>
+                              <div className="flex items-center gap-2 text-[11px] mt-0.5 flex-wrap">
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  {qtdComp}/{meta} {item.unidade}
+                                </span>
+                                {faltam === 0 ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+                                    Meta atingida ✓
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+                                    Faltam {faltam}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+
+                          {/* Controle de Quantidade */}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {marcado ? (
+                              <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-xl p-1">
+                                <button
+                                  type="button"
+                                  onClick={() => ajustarQuantidade(item.id, -1)}
+                                  aria-label="Diminuir quantidade"
+                                  className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Minus size={14} />
+                                </button>
+                                <span className="w-7 text-center text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                  {qtdSel}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => ajustarQuantidade(item.id, 1)}
+                                  aria-label="Aumentar quantidade"
+                                  className="w-7 h-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Plus size={14} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => alternarItem(item.id)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-xs font-bold transition cursor-pointer"
+                              >
+                                + Doar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Mini barra de progresso do item */}
+                        <div className="mt-2.5 w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${faltam === 0 ? 'bg-emerald-500' : 'bg-teal-500'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Coluna Direita: Formulário do Doador */}
+            <div className="lg:col-span-5 lg:sticky lg:top-20">
+              <form
+                onSubmit={handleConfirmarCompromisso}
+                className="p-5 rounded-3xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] shadow-lg space-y-4"
+              >
+                <div>
+                  <h2 className="text-sm font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    2. Confirme seus dados de entrega
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Usaremos seu WhatsApp apenas para lembrar da entrega com carinho.
+                  </p>
+                </div>
+
+                {erro && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-start gap-2">
+                    <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                    <span>{erro}</span>
+                  </div>
+                )}
+
+                {/* Resumo dos itens marcados */}
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-[#2b3954]">
+                  <p className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1.5">
+                    Itens Selecionados ({itensMarcadosLista.length})
+                  </p>
+                  {itensMarcadosLista.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">
+                      Clique em "+ Doar" nos alimentos ao lado para montar sua doação.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {itensMarcadosLista.map((it) => (
+                        <li key={it.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{it.nome}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 shrink-0">
+                            {it.qtdEscolhida} {it.unidade}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <User size={13} /> Seu Nome Completo *
+                    </label>
+                    <input
+                      value={doadorNome}
+                      onChange={(e) => setDoadorNome(e.target.value)}
+                      placeholder="Ex: Maria da Silva"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <Phone size={13} /> WhatsApp / Telefone *
+                    </label>
+                    <input
+                      value={doadorTelefone}
+                      onChange={(e) => setDoadorTelefone(e.target.value)}
+                      placeholder="(87) 99999-9999"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <Calendar size={13} /> Data Prevista de Entrega *
+                    </label>
+                    <input
+                      type="date"
+                      value={dataEntrega}
+                      onChange={(e) => setDataEntrega(e.target.value)}
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  {/* Local de Entrega */}
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <MapPin size={13} /> Local de Entrega
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setModoLocal('templo')}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                          modoLocal === 'templo'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        ⛪ Templo (Padrão)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModoLocal('outro')}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                          modoLocal === 'outro'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        📍 Outro Local
+                      </button>
+                    </div>
+                    {modoLocal === 'outro' && (
+                      <input
+                        value={localPersonalizado}
+                        onChange={(e) => setLocalPersonalizado(e.target.value)}
+                        placeholder="Informe o endereço ou ponto de retirada..."
+                        required
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Observação (opcional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={observacoes}
+                      onChange={(e) => setObservacoes(e.target.value)}
+                      placeholder="Ex: Vou entregar no culto da noite..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none resize-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={enviando || itensMarcadosLista.length === 0}
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  {enviando ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                  <span>Confirmar Minha Doação ({itensMarcadosLista.length})</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

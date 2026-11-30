@@ -1,11 +1,52 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { lerCupomComGemini } from './api/ler-cupom-ia.js'
 
-function sefazDevProxyPlugin() {
+function sefazDevProxyPlugin(mode = 'development') {
   return {
     name: 'sefaz-dev-proxy',
     configureServer(server) {
+      server.middlewares.use('/api/ler-cupom-ia', async (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 200;
+          res.end();
+          return;
+        }
+
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Método não permitido.' }));
+          return;
+        }
+
+        try {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+          const envAtual = loadEnv(mode, process.cwd(), '');
+          const apiKey = (envAtual.GEMINI_API_KEY || envAtual.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+          const resultado = await lerCupomComGemini({
+            imageBase64: body?.imageBase64,
+            mimeType: body?.mimeType || 'image/jpeg',
+            apiKey
+          });
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(resultado));
+        } catch (err) {
+          const status = err?.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+          res.statusCode = status;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: err?.message || 'Erro ao analisar foto do cupom.' }));
+        }
+      });
+
       server.middlewares.use('/api/consultar-nfce', async (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -70,10 +111,12 @@ function sefazDevProxyPlugin() {
   };
 }
 
-export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-    sefazDevProxyPlugin(),
-  ],
+export default defineConfig(({ mode }) => {
+  return {
+    plugins: [
+      react(),
+      tailwindcss(),
+      sefazDevProxyPlugin(mode),
+    ],
+  };
 })

@@ -554,6 +554,7 @@ function FormularioCadastro({
                       <option value="lider-celula">Líder de Célula</option>
                       <option value="secretaria">Secretaria</option>
                       <option value="tesouraria">Tesouraria</option>
+                      <option value="assistente-social">Assistente Social</option>
                       <option value="membro">Membro</option>
                     </select>
                   </div>

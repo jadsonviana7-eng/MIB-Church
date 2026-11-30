@@ -46,6 +46,7 @@ const MODULOS_SISTEMA = [
   { modulo: 'Escolas', blocos: ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas'] },
   { modulo: 'Agenda', blocos: ['Calendário', 'Eventos'] },
   { modulo: 'Utilitários', blocos: ['Escalas Ministerial', 'Relatório Semanal', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração', 'Mural de Orações'] },
+  { modulo: 'Social', blocos: ['Visão Geral', 'Vaquinhas', 'Lista de Alimentos', 'Beneficiários', 'Ações & Tipos', 'Doações'] },
   { modulo: 'Gestão Ministerial', blocos: ['Dashboard', 'Equipes', 'Escalas', 'Histórico', 'Relatórios', 'Configurações'] },
   { modulo: 'Configurações', blocos: ['Listas auxiliares', 'Preferências do sistema'] },
 ];
@@ -185,6 +186,13 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('tesouraria') || chave.includes('financeiro')) {
     push('Financeiro', ['Receitas', 'Contribuições', 'Relatórios financeiros']);
     push('Pessoas', ['Ver todos', 'Ficha do membro']);
+    return itens;
+  }
+
+  if (chave.includes('assistente') || chave === 'social') {
+    push('Social', ['Visão Geral', 'Vaquinhas', 'Lista de Alimentos', 'Beneficiários', 'Ações & Tipos', 'Doações (Acesso Total)']);
+    push('Pessoas', ['Ver todos', 'Ficha do membro', 'Aniversariantes']);
+    push('Agenda', ['Calendário', 'Mural de Avisos']);
     return itens;
   }
 
@@ -4432,6 +4440,7 @@ function AcessoSistemaPanel({
           <option value="lider-celula">Líder de Célula</option>
           <option value="secretaria">Secretaria</option>
           <option value="tesouraria">Tesouraria</option>
+          <option value="assistente-social">Assistente Social</option>
           <option value="pastor">Pastor</option>
           <option value="admin">Admin</option>
         </select>

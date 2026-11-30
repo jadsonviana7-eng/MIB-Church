@@ -40,6 +40,7 @@ export function normalizarPermissao(perm) {
   const p = String(perm).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (p === 'secretaria' || p === 'secretario') return 'secretaria';
   if (p === 'tesouraria' || p === 'tesoureiro' || p === 'tesoureira' || p === 'financeiro') return 'tesouraria';
+  if (p.includes('assistente') || p === 'social' || p === 'assistente-social' || p === 'assistente_social') return 'assistente-social';
   if (p === 'pastor' || p === 'pastora') return 'pastor';
   if (p === 'admin' || p === 'administrador') return 'admin';
   if (p.includes('lider') || p.includes('celula') || p.includes('supervisor')) return 'lider-celula';
@@ -798,6 +799,19 @@ export default function App() {
         return bloco !== 'Gerador de Carnê';
       }
       return true;
+    }
+    if (p === 'assistente-social') {
+      if (modulo === 'Social') return true;
+      if (modulo === 'Visão Geral') return true;
+      if (modulo === 'Pessoas') {
+        if (acao && (acao === 'editar' || acao === 'excluir' || acao === 'adicionar')) return false;
+        return !bloco || ['Ver todos', 'Ficha do membro', 'Aniversariantes'].includes(bloco);
+      }
+      if (modulo === 'Agenda') {
+        if (acao && (acao === 'editar' || acao === 'excluir' || acao === 'adicionar')) return false;
+        return !bloco || ['Mural de Avisos', 'Calendário'].includes(bloco);
+      }
+      return false;
     }
     if (p === 'lider-celula' || p === 'lider' || p === 'supervisor') {
       if (modulo === 'Agenda') {

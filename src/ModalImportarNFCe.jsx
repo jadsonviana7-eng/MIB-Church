@@ -543,7 +543,9 @@ export default function ModalImportarNFCe({
                   {/* Aviso se nota em contingência não retornou itens da SEFAZ */}
                   {notaProcessada.modoParcial && itensRevisao.length === 0 && (
                     <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 space-y-1">
-                      <p className="font-bold">A SEFAZ não disponibilizou a lista de produtos automaticamente (nota em contingência ou protegida).</p>
+                      <p className="font-bold">
+                        {notaProcessada.motivoParcial || 'A SEFAZ não disponibilizou a lista de produtos automaticamente (nota em contingência ou protegida).'}
+                      </p>
                       <p className="text-[11px] opacity-90">
                         Você pode clicar em <strong>+ Adicionar Item</strong> abaixo para lançar os produtos separados já vinculados a esta nota, ou importar o arquivo <strong>.XML</strong>.
                       </p>

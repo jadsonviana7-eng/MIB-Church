@@ -151,11 +151,15 @@ export function extrairParametrosContingenciaQR(textoOuUrl) {
   if (!matchP || !matchP[1]) return { dia: null, valorTotal: 0, emContingencia: false };
 
   const partes = matchP[1].split('|');
-  // QR Code v2 offline/contingência tem >= 7 campos: [chave, versao, tpAmb, dia, vNF, digVal, cIdToken, cHashQRCode]
+  // QR Code v2 offline/contingência tem >= 6 campos: [chave, versao, tpAmb, dia, vNF, digVal, cIdToken, cHashQRCode]
   if (partes.length >= 6 && /^\d{44}$/.test(partes[0])) {
     const diaNum = parseInt(partes[3], 10);
     const dia = !isNaN(diaNum) && diaNum >= 1 && diaNum <= 31 ? String(diaNum).padStart(2, '0') : null;
-    const valorTotal = parseNumeroBR(partes[4]);
+    const rawValor = String(partes[4] || '').trim();
+    // Alguns PDVs gravam vNF em centavos sem ponto decimal (ex: "20906" = R$ 209,06)
+    const valorTotal = /^\d+$/.test(rawValor)
+      ? Math.round((Number(rawValor) / 100) * 100) / 100
+      : parseNumeroBR(rawValor);
     return { dia, valorTotal, emContingencia: true };
   }
 
@@ -573,7 +577,48 @@ export async function consultarNFCe(urlOuChave) {
     }
   }
 
-  // 1. Tenta consulta direta via Edge Function do Supabase
+  let motivoParcial = '';
+
+  const tentarParseResposta = (conteudo) => {
+    if (!conteudo || typeof conteudo !== 'string') return null;
+    if (conteudo.includes('<infNFe')) {
+      return parseNFeXML(conteudo);
+    }
+    const matchErroXml = conteudo.match(/<erro>([^<]+)<\/erro>/i);
+    if (matchErroXml) {
+      motivoParcial = `SEFAZ retornou código de erro ${matchErroXml[1]} (nota em contingência pendente de transmissão ou QR Code expirado).`;
+      return null;
+    }
+    if (conteudo.includes('tabResult') || conteudo.includes('txtTit')) {
+      return parseNFCeHTML(conteudo, urlConsulta);
+    }
+    return null;
+  };
+
+  // 1. Tenta consulta via proxy same-origin (/api/consultar-nfce — Vite Dev e Vercel)
+  try {
+    const respApi = await fetch('/api/consultar-nfce', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: urlConsulta, chave })
+    });
+    const contentType = respApi.headers.get('content-type') || '';
+    if (respApi.ok && contentType.includes('application/json')) {
+      const jsonApi = await respApi.json().catch(() => null);
+      const conteudoApi = jsonApi?.xml || jsonApi?.html || '';
+      const resultadoApi = tentarParseResposta(conteudoApi);
+      if (resultadoApi) return resultadoApi;
+      if (!motivoParcial) {
+        motivoParcial = jsonApi?.error || 'A SEFAZ não retornou os itens desta nota (pode exigir CAPTCHA ou ainda estar pendente).';
+      }
+    } else if (!respApi.ok) {
+      motivoParcial = `Proxy /api/consultar-nfce indisponível (HTTP ${respApi.status}).`;
+    }
+  } catch (err) {
+    console.warn('Proxy /api/consultar-nfce indisponível:', err);
+  }
+
+  // 2. Tenta consulta direta via Edge Function do Supabase (se implantada)
   try {
     const { data: resFunc, error: errFunc } = await supabase.functions.invoke('consultar-nfce', {
       body: { url: urlConsulta, chave }
@@ -581,22 +626,21 @@ export async function consultarNFCe(urlOuChave) {
 
     const conteudo = resFunc?.xml || resFunc?.html || '';
     if (!errFunc && conteudo) {
-      if (conteudo.includes('<infNFe') || conteudo.includes('<nfeProc')) {
-        return parseNFeXML(conteudo);
-      }
-      if (conteudo.includes('<html') || conteudo.includes('tabResult') || conteudo.includes('txtTit')) {
-        return parseNFCeHTML(conteudo, urlConsulta);
-      }
+      const resultadoFunc = tentarParseResposta(conteudo);
+      if (resultadoFunc) return resultadoFunc;
     }
   } catch (err) {
-    console.warn('Edge Function consultar-nfce ou parser SEFAZ indisponível:', err);
+    console.warn('Edge Function consultar-nfce indisponível:', err);
   }
 
-  // 2. Fallback: extração estruturada dos 44 dígitos + dados de contingência (data/valor) do QR Code
+  // 3. Fallback: extração estruturada dos 44 dígitos + dados de contingência (data/valor) do QR Code
   if (chave && chave.length === 44) {
     const dadosChave = extrairDadosChaveAcesso(urlConsulta);
     if (dadosChave) {
-      return dadosChave;
+      return {
+        ...dadosChave,
+        motivoParcial: motivoParcial || 'A SEFAZ não disponibilizou a lista de produtos automaticamente.'
+      };
     }
   }
 

@@ -1248,11 +1248,13 @@ export default function App() {
       window.location.pathname.startsWith('/validar-credencial') ||
       window.location.pathname === '/vaquinha' ||
       window.location.pathname.startsWith('/vaquinha/') ||
+      window.location.pathname === '/api/share-vaquinha' ||
       window.location.pathname === '/doar-social' ||
       window.location.pathname === '/doar' ||
       window.location.pathname === '/confirmar-social' ||
       window.location.pathname === '/lista-alimentos' ||
       window.location.pathname.startsWith('/lista-alimentos/') ||
+      window.location.pathname === '/api/share-lista-alimentos' ||
       window.location.search.includes('confirmar-escala') ||
       window.location.search.includes('escala=') ||
       window.location.search.includes('escala_id=');
@@ -1450,11 +1452,11 @@ export default function App() {
     return <PublicValidarCredencial />;
   }
 
-  if (window.location.pathname === '/lista-alimentos' || window.location.pathname.startsWith('/lista-alimentos/')) {
+  if (window.location.pathname === '/lista-alimentos' || window.location.pathname.startsWith('/lista-alimentos/') || window.location.pathname === '/api/share-lista-alimentos') {
     return <PublicListaAlimentos />;
   }
 
-  if (window.location.pathname === '/vaquinha' || window.location.pathname.startsWith('/vaquinha/')) {
+  if (window.location.pathname === '/vaquinha' || window.location.pathname.startsWith('/vaquinha/') || window.location.pathname === '/api/share-vaquinha') {
     return <PublicSocialPage mode="vaquinha" />;
   }
 

@@ -79,7 +79,6 @@ export default async function handler(req, res) {
   <meta name="twitter:description" content="${escapeHtml(descricao)}" />
   <meta name="twitter:image" content="${escapeHtml(imagem)}" />
 
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(destino)}" />
   <script>window.location.replace(${JSON.stringify(destino)});</script>
 </head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0b1329;color:#fff;margin:0;padding:24px;text-align:center;">

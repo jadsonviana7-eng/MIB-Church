@@ -50,6 +50,7 @@ export function getRouteType(loc = (typeof window !== 'undefined' ? window.locat
   if (
     pathname === '/vaquinha' ||
     pathname.startsWith('/vaquinha/') ||
+    pathname === '/api/share-vaquinha' ||
     search.includes('vaquinha=')
   ) {
     return 'vaquinha';
@@ -75,7 +76,8 @@ export function getRouteType(loc = (typeof window !== 'undefined' ? window.locat
   // 7. Módulo Social — Lista Digital Pública de Alimentos
   if (
     pathname === '/lista-alimentos' ||
-    pathname.startsWith('/lista-alimentos/')
+    pathname.startsWith('/lista-alimentos/') ||
+    pathname === '/api/share-lista-alimentos'
   ) {
     return 'lista-alimentos';
   }

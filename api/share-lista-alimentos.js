@@ -15,7 +15,7 @@ export default async function handler(req, res) {
 
   let titulo = '🥫 Lista Solidária de Alimentos — MIB Church';
   let descricao = 'Acesse a lista digital, marque os alimentos que deseja doar e informe a data de entrega. Sua generosidade alimenta famílias!';
-  const imagem = `${origin}/capa-lista-alimentos.jpg`;
+  const imagem = `${origin}/og-lista-alimentos.jpg`;
 
   try {
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -96,7 +96,6 @@ export default async function handler(req, res) {
   <meta name="twitter:description" content="${escapeHtml(descricao)}" />
   <meta name="twitter:image" content="${escapeHtml(imagem)}" />
 
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(destino)}" />
   <script>window.location.replace(${JSON.stringify(destino)});</script>
 </head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0b1329;color:#fff;margin:0;padding:24px;text-align:center;">

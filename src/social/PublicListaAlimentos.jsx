@@ -33,6 +33,13 @@ function obterProximoDomingoISO() {
 export default function PublicListaAlimentos() {
   const [itens, setItens] = useState([]);
   const [compromissos, setCompromissos] = useState([]);
+  const [configLista, setConfigLista] = useState({
+    titulo: 'Lista Solidária de Alimentos',
+    descricao_data: 'Domingo, Culto de Santa Ceia',
+    data_evento: '',
+    local_padrao: 'Templo MIB Church',
+    observacao_publica: ''
+  });
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
 
@@ -53,7 +60,7 @@ export default function PublicListaAlimentos() {
     setCarregando(true);
     setErro('');
     try {
-      const [resItens, resComp] = await Promise.all([
+      const [resItens, resComp, resCfg] = await Promise.all([
         supabase
           .from('social_lista_alimentos_itens')
           .select('*')
@@ -63,11 +70,28 @@ export default function PublicListaAlimentos() {
         supabase
           .from('social_lista_alimentos_compromissos')
           .select('item_id, quantidade, status')
-          .in('status', ['comprometido', 'entregue'])
+          .in('status', ['comprometido', 'entregue']),
+        supabase
+          .from('social_lista_alimentos_config')
+          .select('*')
+          .eq('id', 'padrao')
+          .maybeSingle()
       ]);
       if (resItens.error) throw resItens.error;
       setItens(resItens.data || []);
       setCompromissos(resComp.data || []);
+      if (!resCfg.error && resCfg.data) {
+        setConfigLista({
+          titulo: resCfg.data.titulo || 'Lista Solidária de Alimentos',
+          descricao_data: resCfg.data.descricao_data || '',
+          data_evento: resCfg.data.data_evento || '',
+          local_padrao: resCfg.data.local_padrao || 'Templo MIB Church',
+          observacao_publica: resCfg.data.observacao_publica || ''
+        });
+        if (resCfg.data.data_evento) {
+          setDataEntrega(resCfg.data.data_evento);
+        }
+      }
     } catch (err) {
       setErro(err?.message || 'Não foi possível carregar a lista de alimentos.');
     } finally {
@@ -144,8 +168,8 @@ export default function PublicListaAlimentos() {
     if (!dataEntrega) return setErro('Informe a data prevista de entrega.');
 
     const localFinal = modoLocal === 'templo'
-      ? 'Templo MIB Church'
-      : (localPersonalizado.trim() || 'Templo MIB Church');
+      ? (configLista.local_padrao || 'Templo MIB Church')
+      : (localPersonalizado.trim() || configLista.local_padrao || 'Templo MIB Church');
 
     setEnviando(true);
     try {
@@ -222,16 +246,34 @@ export default function PublicListaAlimentos() {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-emerald-950/55 to-emerald-900/35" />
           <div className="relative p-5 sm:p-8 space-y-4">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[10px] font-black uppercase tracking-widest">
-                🥫 Arrecadação de Cestas Básicas • MIB Social
+                🥫 {configLista.titulo} • MIB Social
               </span>
               <h1 className="text-2xl sm:text-3xl font-black leading-tight drop-shadow-xs">
                 Marque os alimentos que você deseja doar
               </h1>
-              <p className="text-xs sm:text-sm text-emerald-50/95 max-w-2xl">
-                Escolha um ou mais itens na lista abaixo, informe seu nome, WhatsApp e a data em que entregará no templo (ou outro local). Sua ajuda alimenta famílias da nossa comunidade!
-              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs font-extrabold">
+                {(configLista.descricao_data || configLista.data_evento) && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/35 backdrop-blur-sm border border-white/15 text-emerald-200">
+                    <Calendar size={14} />
+                    {configLista.descricao_data}
+                    {configLista.data_evento
+                      ? `${configLista.descricao_data ? ' • ' : ''}${new Date(`${configLista.data_evento}T00:00:00`).toLocaleDateString('pt-BR')}`
+                      : ''}
+                  </span>
+                )}
+                {configLista.local_padrao && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/35 backdrop-blur-sm border border-white/15 text-white">
+                    <MapPin size={14} /> {configLista.local_padrao}
+                  </span>
+                )}
+              </div>
+              {configLista.observacao_publica && (
+                <p className="text-xs sm:text-sm text-emerald-50/95 max-w-2xl">
+                  {configLista.observacao_publica}
+                </p>
+              )}
             </div>
 
             {itens.length > 0 && (
@@ -529,7 +571,7 @@ export default function PublicListaAlimentos() {
                             : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        ⛪ Templo (Padrão)
+                        ⛪ {configLista.local_padrao || 'Templo (Padrão)'}
                       </button>
                       <button
                         type="button"

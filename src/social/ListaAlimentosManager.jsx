@@ -69,6 +69,22 @@ function identificarMembro(comp, pessoas = []) {
 export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   const [itens, setItens] = useState([]);
   const [compromissos, setCompromissos] = useState([]);
+  const [configLista, setConfigLista] = useState({
+    titulo: 'Lista Solidária de Alimentos',
+    descricao_data: 'Domingo, Culto de Santa Ceia',
+    data_evento: '',
+    local_padrao: 'Templo MIB Church',
+    observacao_publica: ''
+  });
+  const [modalConfigAberto, setModalConfigAberto] = useState(false);
+  const [formConfig, setFormConfig] = useState({
+    titulo: 'Lista Solidária de Alimentos',
+    descricao_data: 'Domingo, Culto de Santa Ceia',
+    data_evento: '',
+    local_padrao: 'Templo MIB Church',
+    observacao_publica: ''
+  });
+  const [salvandoConfig, setSalvandoConfig] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [tabelaAusente, setTabelaAusente] = useState(false);
 
@@ -97,7 +113,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   const carregar = useCallback(async (silencioso = false) => {
     if (!silencioso) setCarregando(true);
     try {
-      const [resItens, resComp] = await Promise.all([
+      const [resItens, resComp, resCfg] = await Promise.all([
         supabase
           .from('social_lista_alimentos_itens')
           .select('*')
@@ -107,7 +123,12 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
           .from('social_lista_alimentos_compromissos')
           .select('*')
           .order('data_entrega', { ascending: true })
-          .order('criado_em', { ascending: false })
+          .order('criado_em', { ascending: false }),
+        supabase
+          .from('social_lista_alimentos_config')
+          .select('*')
+          .eq('id', 'padrao')
+          .maybeSingle()
       ]);
 
       const err = resItens.error || resComp.error;
@@ -124,6 +145,15 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
       setTabelaAusente(false);
       setItens(resItens.data || []);
       setCompromissos(resComp.data || []);
+      if (!resCfg.error && resCfg.data) {
+        setConfigLista({
+          titulo: resCfg.data.titulo || 'Lista Solidária de Alimentos',
+          descricao_data: resCfg.data.descricao_data || '',
+          data_evento: resCfg.data.data_evento || '',
+          local_padrao: resCfg.data.local_padrao || 'Templo MIB Church',
+          observacao_publica: resCfg.data.observacao_publica || ''
+        });
+      }
     } catch (e) {
       console.error('Erro ao carregar lista de alimentos:', e);
     } finally {
@@ -429,25 +459,89 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
     );
   }
 
+  const salvarConfigLista = async (e) => {
+    e.preventDefault();
+    setSalvandoConfig(true);
+    try {
+      const payload = {
+        id: 'padrao',
+        titulo: formConfig.titulo.trim() || 'Lista Solidária de Alimentos',
+        descricao_data: formConfig.descricao_data.trim(),
+        data_evento: formConfig.data_evento || null,
+        local_padrao: formConfig.local_padrao.trim() || 'Templo MIB Church',
+        observacao_publica: formConfig.observacao_publica.trim(),
+        atualizado_em: new Date().toISOString()
+      };
+      const { error } = await supabase
+        .from('social_lista_alimentos_config')
+        .upsert([payload], { onConflict: 'id' });
+      if (error) {
+        if (String(error.message || '').includes('does not exist') || error.code === '42P01') {
+          onToast?.('Execute o SQL atualizado (supabase_modulo_social.sql) para criar social_lista_alimentos_config.');
+        } else {
+          onToast?.(error.message || 'Erro ao salvar configurações da lista.');
+        }
+        return;
+      }
+      setConfigLista({
+        titulo: payload.titulo,
+        descricao_data: payload.descricao_data,
+        data_evento: payload.data_evento || '',
+        local_padrao: payload.local_padrao,
+        observacao_publica: payload.observacao_publica
+      });
+      setModalConfigAberto(false);
+      onToast?.('Informações da lista atualizadas!');
+    } finally {
+      setSalvandoConfig(false);
+    }
+  };
+
   const hojeISO = new Date().toISOString().split('T')[0];
 
   return (
     <div className="space-y-4">
       {/* Banner do Link Público da Lista de Alimentos */}
       <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full">
             <ShoppingBasket size={12} /> Lista Digital Pública de Alimentos
           </div>
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-black">Envie o link nos grupos para a igreja marcar os alimentos</h3>
+            <h3 className="text-base font-black">{configLista.titulo}</h3>
             <InfoTooltipButton
               texto="Cada item marcado na lista pública é agrupado automaticamente por doador aqui, com identificação de membros da igreja, edição de itens e lembrete unificado no WhatsApp."
               variant="onDark"
             />
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-emerald-50">
+            {(configLista.descricao_data || configLista.data_evento) && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/20">
+                <Calendar size={12} />
+                {configLista.descricao_data}
+                {configLista.data_evento
+                  ? `${configLista.descricao_data ? ' • ' : ''}${new Date(`${configLista.data_evento}T00:00:00`).toLocaleDateString('pt-BR')}`
+                  : ''}
+              </span>
+            )}
+            {configLista.local_padrao && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/20">
+                <MapPin size={12} /> {configLista.local_padrao}
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setFormConfig(configLista);
+              setModalConfigAberto(true);
+            }}
+            className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Edit3 size={14} /> Editar Data / Local
+          </button>
           <button
             type="button"
             onClick={copiarLink}
@@ -457,11 +551,18 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const dtStr = configLista.data_evento
+                ? new Date(`${configLista.data_evento}T00:00:00`).toLocaleDateString('pt-BR')
+                : '';
+              const ocasiao = [configLista.descricao_data, dtStr].filter(Boolean).join(' • ');
               abrirWhatsAppCompartilhar(
-                `🥫 *Lista Solidária de Alimentos — MIB Church*\n\nAcesse o link, marque os alimentos que deseja doar e informe a data de entrega no templo:\n${linkCompartilhar}`
-              )
-            }
+                `🥫 *${configLista.titulo} — MIB Church*\n` +
+                  (ocasiao ? `📅 *Quando:* ${ocasiao}\n` : '') +
+                  (configLista.local_padrao ? `📍 *Local:* ${configLista.local_padrao}\n` : '') +
+                  `\nAcesse o link e marque os alimentos que deseja doar:\n${linkCompartilhar}`
+              );
+            }}
             className="px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
           >
             <Share2 size={14} /> WhatsApp
@@ -977,6 +1078,92 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                   <CheckCircle2 size={15} /> Marcar Todos Entregues
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDITAR INFORMAÇÕES DA LISTA (DATA / OCASIÃO / LOCAL) */}
+      {modalConfigAberto && (
+        <div
+          className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 pb-4 sm:p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[86dvh]">
+            <div className="shrink-0 p-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar size={18} />
+                <h3 className="font-black text-sm">Informações da Lista de Alimentos</h3>
+              </div>
+              <button type="button" onClick={() => setModalConfigAberto(false)} className="p-1.5 rounded-xl hover:bg-white/15 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={salvarConfigLista} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Título da Lista</label>
+                <input
+                  value={formConfig.titulo}
+                  onChange={(e) => setFormConfig((prev) => ({ ...prev, titulo: e.target.value }))}
+                  placeholder="Ex: Lista Solidária de Alimentos"
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-7">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Ocasião / Descrição da Data</label>
+                  <input
+                    value={formConfig.descricao_data}
+                    onChange={(e) => setFormConfig((prev) => ({ ...prev, descricao_data: e.target.value }))}
+                    placeholder="Ex: Domingo, Culto de Santa Ceia"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Data Oficial (Calendário)</label>
+                  <input
+                    type="date"
+                    value={formConfig.data_evento}
+                    onChange={(e) => setFormConfig((prev) => ({ ...prev, data_evento: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Local Padrão de Entrega</label>
+                <input
+                  value={formConfig.local_padrao}
+                  onChange={(e) => setFormConfig((prev) => ({ ...prev, local_padrao: e.target.value }))}
+                  placeholder="Ex: Templo MIB Church — Recepção"
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Aviso / Observação na Capa (opcional)</label>
+                <textarea
+                  rows={2}
+                  value={formConfig.observacao_publica}
+                  onChange={(e) => setFormConfig((prev) => ({ ...prev, observacao_publica: e.target.value }))}
+                  placeholder="Ex: Entregar na mesa da Ação Social antes do culto das 18h."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none resize-none"
+                />
+              </div>
+            </form>
+
+            <div className="shrink-0 p-4 border-t border-slate-200 dark:border-[#2b3954] flex justify-end gap-2">
+              <button type="button" onClick={() => setModalConfigAberto(false)} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                Cancelar
+              </button>
+              <button type="button" disabled={salvandoConfig} onClick={salvarConfigLista} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                <Save size={14} /> Salvar Informações
+              </button>
             </div>
           </div>
         </div>

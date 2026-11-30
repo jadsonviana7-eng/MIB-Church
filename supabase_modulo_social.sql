@@ -250,3 +250,26 @@ FROM (VALUES
   ('Sal Refinado (1kg)', 'Básicos', 'Pct', 15, 12)
 ) AS v(nome, categoria, unidade, quantidade_meta, ordem)
 WHERE NOT EXISTS (SELECT 1 FROM public.social_lista_alimentos_itens LIMIT 1);
+
+-- 8. Configurações da Lista Digital de Alimentos (título, data/ocasião e local padrão)
+CREATE TABLE IF NOT EXISTS public.social_lista_alimentos_config (
+  id TEXT PRIMARY KEY DEFAULT 'padrao',
+  titulo TEXT NOT NULL DEFAULT 'Lista Solidária de Alimentos',
+  descricao_data TEXT DEFAULT 'Domingo, Culto de Santa Ceia',
+  data_evento DATE,
+  local_padrao TEXT NOT NULL DEFAULT 'Templo MIB Church',
+  observacao_publica TEXT DEFAULT '',
+  atualizado_em TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.social_lista_alimentos_config ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "auth_all_social_alimentos_config" ON public.social_lista_alimentos_config;
+CREATE POLICY "auth_all_social_alimentos_config" ON public.social_lista_alimentos_config FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "anon_read_social_alimentos_config" ON public.social_lista_alimentos_config;
+CREATE POLICY "anon_read_social_alimentos_config" ON public.social_lista_alimentos_config FOR SELECT TO anon USING (true);
+
+INSERT INTO public.social_lista_alimentos_config (id, titulo, descricao_data, local_padrao)
+VALUES ('padrao', 'Lista Solidária de Alimentos', 'Domingo, Culto de Santa Ceia', 'Templo MIB Church')
+ON CONFLICT (id) DO NOTHING;

@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   const origin = `${proto}://${host}`;
   const destino = `${origin}/lista-alimentos`;
 
-  const titulo = '🥫 Lista Solidária de Alimentos — MIB Church';
+  let titulo = '🥫 Lista Solidária de Alimentos — MIB Church';
   let descricao = 'Acesse a lista digital, marque os alimentos que deseja doar e informe a data de entrega. Sua generosidade alimenta famílias!';
   const imagem = `${origin}/capa-lista-alimentos.jpg`;
 
@@ -28,10 +28,23 @@ export default async function handler(req, res) {
         Accept: 'application/json'
       };
       const base = supabaseUrl.replace(/\/$/, '');
-      const [resItens, resComp] = await Promise.all([
+      const [resItens, resComp, resCfg] = await Promise.all([
         fetch(`${base}/rest/v1/social_lista_alimentos_itens?ativo=eq.true&select=id,quantidade_meta`, { headers }),
-        fetch(`${base}/rest/v1/social_lista_alimentos_compromissos?status=in.(comprometido,entregue)&select=item_id,quantidade`, { headers })
+        fetch(`${base}/rest/v1/social_lista_alimentos_compromissos?status=in.(comprometido,entregue)&select=item_id,quantidade`, { headers }),
+        fetch(`${base}/rest/v1/social_lista_alimentos_config?id=eq.padrao&select=titulo,descricao_data,data_evento,local_padrao&limit=1`, { headers })
       ]);
+
+      let infoEvento = '';
+      if (resCfg.ok) {
+        const cfgRows = await resCfg.json();
+        const cfg = Array.isArray(cfgRows) ? cfgRows[0] : null;
+        if (cfg) {
+          if (cfg.titulo) titulo = `🥫 ${cfg.titulo} — MIB Church`;
+          const dt = cfg.data_evento ? cfg.data_evento.split('-').reverse().join('/') : '';
+          const partes = [cfg.descricao_data, dt, cfg.local_padrao].filter(Boolean);
+          if (partes.length > 0) infoEvento = `${partes.join(' • ')} | `;
+        }
+      }
 
       if (resItens.ok && resComp.ok) {
         const itens = await resItens.json();
@@ -48,7 +61,9 @@ export default async function handler(req, res) {
             return acc + Math.min(comp, Number(i.quantidade_meta) || comp);
           }, 0);
           const pct = metaTotal > 0 ? Math.min(100, Math.round((garantidos / metaTotal) * 100)) : 0;
-          descricao = `Já garantimos ${garantidos} de ${metaTotal} itens (${pct}% da meta)! Marque os alimentos que você deseja doar e escolha a data de entrega.`;
+          descricao = `${infoEvento}Já garantimos ${garantidos} de ${metaTotal} itens (${pct}% da meta)! Marque os alimentos que você deseja doar.`;
+        } else if (infoEvento) {
+          descricao = `${infoEvento}${descricao}`;
         }
       }
     }

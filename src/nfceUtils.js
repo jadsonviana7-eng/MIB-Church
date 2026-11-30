@@ -11,25 +11,155 @@ const UF_IBGE = {
 };
 
 /**
+ * Converte string numérica brasileira ou internacional (ex: "1.234,56" ou "209.06") em número
+ */
+function parseNumeroBR(str) {
+  if (typeof str === 'number') return isNaN(str) ? 0 : str;
+  if (!str) return 0;
+  let limpo = String(str)
+    .replace(/R\$/gi, '')
+    .replace(/[^\d,.-]/g, '')
+    .trim();
+  if (!limpo) return 0;
+  if (limpo.includes(',') && limpo.includes('.')) {
+    if (limpo.lastIndexOf(',') > limpo.lastIndexOf('.')) {
+      limpo = limpo.replace(/\./g, '').replace(',', '.');
+    } else {
+      limpo = limpo.replace(/,/g, '');
+    }
+  } else if (limpo.includes(',')) {
+    limpo = limpo.replace(',', '.');
+  }
+  const num = parseFloat(limpo);
+  return isNaN(num) ? 0 : num;
+}
+
+/**
+ * Sugere uma palavra-chave de categoria com base na descrição de um produto
+ */
+export function sugerirCategoriaItem(descricao) {
+  const txt = String(descricao || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (
+    txt.includes('limp') ||
+    txt.includes('deterg') ||
+    txt.includes('det.po') ||
+    txt.includes('det po') ||
+    txt.includes('desinf') ||
+    txt.includes('sabao') ||
+    txt.includes('agua sanit') ||
+    txt.includes('esponja') ||
+    txt.includes('la de aco') ||
+    txt.includes('saco lixo') ||
+    txt.includes('alcool') ||
+    txt.includes('pano') ||
+    txt.includes('vassoura') ||
+    txt.includes('rodo') ||
+    txt.includes('amaciante') ||
+    txt.includes('alvejante') ||
+    txt.includes('papel higien')
+  ) {
+    return 'limpeza';
+  }
+
+  if (
+    txt.includes('copo') ||
+    txt.includes('cafe') ||
+    txt.includes('acucar') ||
+    txt.includes('suco') ||
+    txt.includes('agua mineral') ||
+    txt.includes('biscoito') ||
+    txt.includes('guardanapo') ||
+    txt.includes('papel toalha') ||
+    txt.includes('pao') ||
+    txt.includes('leite') ||
+    txt.includes('refri') ||
+    txt.includes('cha ')
+  ) {
+    return 'consumo';
+  }
+
+  if (
+    txt.includes('lampada') ||
+    txt.includes('tomada') ||
+    txt.includes('fio ') ||
+    txt.includes('cabo ') ||
+    txt.includes('tinta') ||
+    txt.includes('parafuso') ||
+    txt.includes('pilha') ||
+    txt.includes('bateria')
+  ) {
+    return 'manutencao';
+  }
+
+  return null;
+}
+
+/**
  * Extrai a chave de acesso de 44 dígitos a partir de uma URL de QR Code ou texto puro
+ * (aceita espaços, pontos, hífens, quebras de linha e URL codificada com %7C)
  */
 export function extrairChaveAcesso(textoOuUrl) {
   if (!textoOuUrl) return null;
-  const texto = String(textoOuUrl).trim();
+  let texto = String(textoOuUrl).trim();
 
-  // Caso seja URL contendo o parâmetro 'p=' (ex: https://.../consulta?p=2626...|3|1)
-  const matchParamP = texto.match(/[?&]p=([0-9]{44})/i);
-  if (matchParamP && matchParamP[1]) {
-    return matchParamP[1];
+  try {
+    texto = decodeURIComponent(texto);
+  } catch {
+    // mantém texto original se não for URI válida
   }
 
-  // Caso o texto contenha uma sequência direta de 44 dígitos
+  // 1. Parâmetro de query p=, chNFe=, chave=
+  const matchParam = texto.match(/[?&](?:p|chNFe|chave)=([0-9]{44})/i);
+  if (matchParam && matchParam[1]) {
+    return matchParam[1];
+  }
+
+  // 2. Sequência contígua de 44 dígitos
   const match44 = texto.match(/(\d{44})/);
   if (match44 && match44[1]) {
     return match44[1];
   }
 
+  // 3. Chave colada com espaços, pontos ou hífens (ex: "2626 1175 3153 3302 ...")
+  const somenteAlfanum = texto.replace(/[\s.\-\r\n]/g, '');
+  const match44Limpo = somenteAlfanum.match(/(\d{44})/);
+  if (match44Limpo && match44Limpo[1]) {
+    return match44Limpo[1];
+  }
+
   return null;
+}
+
+/**
+ * Extrai dia e valor total de QR Codes NFC-e v2 emitidos em contingência
+ * Formato: ...?p=CHAVE|2|1|DIA|VALOR|DIGVAL|CSCID|HASH
+ */
+export function extrairParametrosContingenciaQR(textoOuUrl) {
+  if (!textoOuUrl) return { dia: null, valorTotal: 0, emContingencia: false };
+  let texto = String(textoOuUrl).trim();
+  try {
+    texto = decodeURIComponent(texto);
+  } catch {
+    // ignore
+  }
+
+  const matchP = texto.match(/[?&]p=([^&\s]+)/i);
+  if (!matchP || !matchP[1]) return { dia: null, valorTotal: 0, emContingencia: false };
+
+  const partes = matchP[1].split('|');
+  // QR Code v2 offline/contingência tem >= 7 campos: [chave, versao, tpAmb, dia, vNF, digVal, cIdToken, cHashQRCode]
+  if (partes.length >= 6 && /^\d{44}$/.test(partes[0])) {
+    const diaNum = parseInt(partes[3], 10);
+    const dia = !isNaN(diaNum) && diaNum >= 1 && diaNum <= 31 ? String(diaNum).padStart(2, '0') : null;
+    const valorTotal = parseNumeroBR(partes[4]);
+    return { dia, valorTotal, emContingencia: true };
+  }
+
+  return { dia: null, valorTotal: 0, emContingencia: false };
 }
 
 /**
@@ -42,11 +172,13 @@ export function formatarCNPJ(cnpj) {
 }
 
 /**
- * Extrai dados estruturados a partir da Chave de Acesso de 44 dígitos
+ * Extrai dados estruturados a partir da Chave de Acesso de 44 dígitos (e parâmetros de contingência, se houver)
  */
 export function extrairDadosChaveAcesso(chaveOuUrl) {
   const chave = extrairChaveAcesso(chaveOuUrl);
   if (!chave || chave.length !== 44) return null;
+
+  const contingencia = extrairParametrosContingenciaQR(chaveOuUrl);
 
   const codUf = chave.slice(0, 2);
   const uf = UF_IBGE[codUf] || 'PE';
@@ -59,21 +191,23 @@ export function extrairDadosChaveAcesso(chaveOuUrl) {
 
   const tipoDocumento = modelo === '65' ? 'NFC-e' : modelo === '55' ? 'NF-e' : 'Nota Fiscal';
   const cnpjFmt = formatarCNPJ(cnpj);
-  const dataEstimada = `${ano}-${mes}-01`;
+  const diaFinal = contingencia.dia || '01';
+  const dataEstimada = `${ano}-${mes}-${diaFinal}`;
 
   const textoAnotacoes = `🧾 CHAVE DE ACESSO IMPORTADA\n` +
     `Documento: ${tipoDocumento} nº ${numeroNota} (Série ${serie})\n` +
     `Emitente (CNPJ): ${cnpjFmt}\n` +
     `Estado (UF): ${uf}\n` +
-    `Emissão: ${mes}/${ano}\n` +
+    `Emissão: ${diaFinal}/${mes}/${ano}${contingencia.emContingencia ? ' (Contingência)' : ''}\n` +
     `Chave: ${chave}\n` +
-    `Link SEFAZ: https://nfce.sefaz.pe.gov.br/nfce/consulta?p=${chave}|3|1`;
+    `Link SEFAZ: http://nfce.sefaz.pe.gov.br/nfce-web/consultarNFCe?p=${chave}|2|1`;
 
   return {
     chaveAcesso: chave,
     data: dataEstimada,
     numeroNota: String(numeroNota),
     serie: String(serie),
+    emContingencia: contingencia.emContingencia,
     fornecedor: {
       razaoSocial: `Fornecedor CNPJ ${cnpjFmt}`,
       nomeFantasia: '',
@@ -83,13 +217,43 @@ export function extrairDadosChaveAcesso(chaveOuUrl) {
       nomeExibicao: `Fornecedor (${cnpjFmt})`
     },
     descricaoSugerida: `Compra ${tipoDocumento} ${numeroNota} - CNPJ ${cnpjFmt}`,
-    valorTotal: 0,
-    quantidadeItens: 1,
+    valorTotal: contingencia.valorTotal || 0,
+    descontoTotal: 0,
+    quantidadeItens: 0,
     itens: [],
     textoAnotacoes,
     categoriaSugerida: null,
     modoParcial: true
   };
+}
+
+/**
+ * Monta o texto padronizado de anotações e categoria sugerida geral a partir dos itens
+ */
+function montarResumoAnotacoes({ xNome, xFant, cnpj, nNF, serie, chaveAcesso, itens, descontoTotal }) {
+  let textoAnotacoes = `🧾 NOTA FISCAL IMPORTADA\n`;
+  textoAnotacoes += `Estabelecimento: ${xNome}${xFant && xFant !== xNome ? ` (${xFant})` : ''}\n`;
+  if (cnpj) textoAnotacoes += `CNPJ: ${formatarCNPJ(cnpj)}\n`;
+  if (nNF) textoAnotacoes += `Nº Nota: ${nNF} (Série ${serie || '1'})\n`;
+  if (chaveAcesso) textoAnotacoes += `Chave: ${chaveAcesso}\n`;
+  if (descontoTotal > 0) {
+    textoAnotacoes += `Desconto total: ${descontoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}\n`;
+  }
+  textoAnotacoes += `\n📦 ITENS COMPRADOS (${itens.length} itens):\n`;
+
+  itens.forEach((item) => {
+    const vUnFmt = item.valorUnitario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const vTotFmt = item.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const descTxt = item.desconto > 0
+      ? ` (desc. -${item.desconto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
+      : '';
+    textoAnotacoes += `• ${item.quantidade} ${item.unidade} × ${item.descricao} (${vUnFmt})${descTxt} = ${vTotFmt}\n`;
+  });
+
+  const textoTodosProdutos = itens.map((i) => i.descricao).join(' ');
+  const categoriaSugerida = sugerirCategoriaItem(textoTodosProdutos);
+
+  return { textoAnotacoes, categoriaSugerida };
 }
 
 /**
@@ -101,19 +265,16 @@ export function parseNFeXML(xmlString) {
   const parser = new DOMParser();
   const xmlDoc = parser.parseFromString(xmlString, 'text/xml');
 
-  // Verifica erros de parsing no XML
   const parserError = xmlDoc.querySelector('parsererror');
   if (parserError) {
     throw new Error('Formato XML inválido ou corrompido.');
   }
 
-  // Tags principais
   const infNFe = xmlDoc.querySelector('infNFe');
   if (!infNFe) {
     throw new Error('Estrutura da Nota Fiscal (infNFe) não encontrada no documento.');
   }
 
-  // Chave de acesso
   let chaveAcesso = infNFe.getAttribute('Id') || '';
   chaveAcesso = chaveAcesso.replace(/^NFe/i, '');
   if (!chaveAcesso) {
@@ -121,7 +282,6 @@ export function parseNFeXML(xmlString) {
     if (chNFeTag) chaveAcesso = chNFeTag.textContent.trim();
   }
 
-  // Dados da Emissão e Identificação
   const ide = xmlDoc.querySelector('ide');
   const dhEmi = ide?.querySelector('dhEmi')?.textContent?.trim() || ide?.querySelector('dEmi')?.textContent?.trim() || '';
   const dataFormatada = dhEmi ? dhEmi.split('T')[0] : new Date().toISOString().split('T')[0];
@@ -129,7 +289,6 @@ export function parseNFeXML(xmlString) {
   const serie = ide?.querySelector('serie')?.textContent?.trim() || '';
   const natOp = ide?.querySelector('natOp')?.textContent?.trim() || '';
 
-  // Dados do Emitente (Fornecedor)
   const emit = xmlDoc.querySelector('emit');
   const xNome = emit?.querySelector('xNome')?.textContent?.trim() || '';
   const xFant = emit?.querySelector('xFant')?.textContent?.trim() || '';
@@ -140,14 +299,14 @@ export function parseNFeXML(xmlString) {
   const fornecedorNome = xFant || xNome || 'Fornecedor';
   const fornecedorCompleto = `${fornecedorNome}${xMun ? ` (${xMun}/${uf})` : ''}`;
 
-  // Totais da Nota
   const total = xmlDoc.querySelector('total');
-  const vNFStr = total?.querySelector('vNF')?.textContent?.trim() || 
-                 total?.querySelector('vNFTot')?.textContent?.trim() || 
+  const vNFStr = total?.querySelector('vNF')?.textContent?.trim() ||
+                 total?.querySelector('vNFTot')?.textContent?.trim() ||
                  xmlDoc.querySelector('vNFTot')?.textContent?.trim() || '0';
+  const vDescTotStr = total?.querySelector('vDesc')?.textContent?.trim() || '0';
   const valorTotal = parseFloat(vNFStr) || 0;
+  const descontoTotal = parseFloat(vDescTotStr) || 0;
 
-  // Itens / Produtos
   const detElements = xmlDoc.querySelectorAll('det');
   const itens = [];
   let totalQuantidadeItens = 0;
@@ -161,13 +320,16 @@ export function parseNFeXML(xmlString) {
     const xProd = prod.querySelector('xProd')?.textContent?.trim() || `Item ${nItem}`;
     const qComStr = prod.querySelector('qCom')?.textContent?.trim() || '1';
     const vUnComStr = prod.querySelector('vUnCom')?.textContent?.trim() || '0';
-    const vProdStr = prod.querySelector('vProd')?.textContent?.trim() || 
+    const vProdStr = prod.querySelector('vProd')?.textContent?.trim() ||
                      det.querySelector('vItem')?.textContent?.trim() || '0';
-    const uCom = prod.querySelector('uCom')?.textContent?.trim() || 'un';
+    const vDescStr = prod.querySelector('vDesc')?.textContent?.trim() || '0';
+    const uCom = prod.querySelector('uCom')?.textContent?.trim() || 'UN';
 
     const quantidade = parseFloat(qComStr) || 1;
     const valorUnitario = parseFloat(vUnComStr) || 0;
-    const valorItem = parseFloat(vProdStr) || (quantidade * valorUnitario);
+    const valorBruto = parseFloat(vProdStr) || (quantidade * valorUnitario);
+    const desconto = parseFloat(vDescStr) || 0;
+    const valorLiquido = Math.max(0, Math.round((valorBruto - desconto) * 100) / 100);
 
     totalQuantidadeItens += quantidade;
 
@@ -178,32 +340,23 @@ export function parseNFeXML(xmlString) {
       quantidade,
       unidade: uCom,
       valorUnitario,
-      valorTotal: valorItem
+      valorBruto: Math.round(valorBruto * 100) / 100,
+      desconto: Math.round(desconto * 100) / 100,
+      valorTotal: valorLiquido,
+      categoriaSugerida: sugerirCategoriaItem(xProd)
     });
   });
 
-  // Gera texto formatado para anotações
-  let textoAnotacoes = `🧾 NOTA FISCAL IMPORTADA\n`;
-  textoAnotacoes += `Estabelecimento: ${xNome} ${xFant ? `(${xFant})` : ''}\n`;
-  if (cnpj) textoAnotacoes += `CNPJ: ${formatarCNPJ(cnpj)}\n`;
-  if (nNF) textoAnotacoes += `Nº Nota: ${nNF} (Série ${serie || '1'})\n`;
-  if (chaveAcesso) textoAnotacoes += `Chave: ${chaveAcesso}\n`;
-  textoAnotacoes += `\n📦 ITENS COMPRADOS (${itens.length} itens):\n`;
-
-  itens.forEach(item => {
-    const vUnFmt = item.valorUnitario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    const vTotFmt = item.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    textoAnotacoes += `• ${item.quantidade} ${item.unidade} × ${item.descricao} (${vUnFmt}) = ${vTotFmt}\n`;
+  const { textoAnotacoes, categoriaSugerida } = montarResumoAnotacoes({
+    xNome,
+    xFant,
+    cnpj,
+    nNF,
+    serie,
+    chaveAcesso,
+    itens,
+    descontoTotal
   });
-
-  // Sugestão de categoria com base nos produtos
-  let categoriaSugerida = null;
-  const textoTodosProdutos = itens.map(i => i.descricao.toLowerCase()).join(' ');
-  if (textoTodosProdutos.includes('limp') || textoTodosProdutos.includes('deterg') || textoTodosProdutos.includes('desinf') || textoTodosProdutos.includes('sabao') || textoTodosProdutos.includes('agua sanit') || textoTodosProdutos.includes('pano')) {
-    categoriaSugerida = 'limpeza';
-  } else if (textoTodosProdutos.includes('copo') || textoTodosProdutos.includes('cafe') || textoTodosProdutos.includes('acucar') || textoTodosProdutos.includes('suco') || textoTodosProdutos.includes('agua') || textoTodosProdutos.includes('biscoito')) {
-    categoriaSugerida = 'consumo';
-  }
 
   return {
     chaveAcesso,
@@ -221,6 +374,7 @@ export function parseNFeXML(xmlString) {
     },
     descricaoSugerida: `${fornecedorNome} - NF ${nNF || chaveAcesso.slice(-8)}`,
     valorTotal,
+    descontoTotal,
     quantidadeItens: totalQuantidadeItens,
     itens,
     textoAnotacoes,
@@ -230,7 +384,174 @@ export function parseNFeXML(xmlString) {
 }
 
 /**
- * Consulta a NFC-e via Edge Function do Supabase ou realiza extração inteligente da Chave de Acesso
+ * Analisa e extrai dados e itens do HTML retornado pelos portais da SEFAZ (ex: SEFAZ-PE, SVRS)
+ */
+export function parseNFCeHTML(htmlString, urlOuChave = '') {
+  if (!htmlString) throw new Error('HTML da SEFAZ vazio.');
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlString, 'text/html');
+  const textoCompleto = doc.body?.textContent || '';
+
+  // Chave de acesso
+  const chaveAcesso = extrairChaveAcesso(textoCompleto) || extrairChaveAcesso(urlOuChave) || '';
+
+  // Nome do estabelecimento
+  const xNome =
+    doc.querySelector('#u20')?.textContent?.trim() ||
+    doc.querySelector('.txtTopo')?.textContent?.trim() ||
+    doc.querySelector('#conteudo .txtTopo')?.textContent?.trim() ||
+    'Estabelecimento';
+
+  // CNPJ
+  const matchCnpj = textoCompleto.match(/CNPJ\s*:\s*([\d.\-\/]{14,18})/i);
+  const cnpj = matchCnpj ? matchCnpj[1].replace(/\D/g, '') : (chaveAcesso.length === 44 ? chaveAcesso.slice(6, 20) : '');
+
+  // Data de emissão (DD/MM/YYYY)
+  let dataFormatada = new Date().toISOString().split('T')[0];
+  const matchData = textoCompleto.match(/Emiss[aã]o\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/i) ||
+                    textoCompleto.match(/(\d{2})\/(\d{2})\/(20\d{2})\s+\d{2}:\d{2}/);
+  if (matchData) {
+    dataFormatada = `${matchData[3]}-${matchData[2]}-${matchData[1]}`;
+  }
+
+  // Número e Série
+  const matchNum = textoCompleto.match(/N[úu]mero\s*:\s*(\d+)/i);
+  const matchSerie = textoCompleto.match(/S[ée]rie\s*:\s*(\d+)/i);
+  const nNF = matchNum ? matchNum[1] : (chaveAcesso.length === 44 ? String(parseInt(chaveAcesso.slice(25, 34), 10)) : '');
+  const serie = matchSerie ? matchSerie[1] : (chaveAcesso.length === 44 ? String(parseInt(chaveAcesso.slice(22, 25), 10)) : '1');
+
+  // Itens na tabela padrão SEFAZ (#tabResult tr)
+  const itens = [];
+  const linhas = doc.querySelectorAll('#tabResult tr, table[id*="tabResult"] tr, tr[id^="Item"]');
+
+  linhas.forEach((tr, idx) => {
+    const titEl = tr.querySelector('.txtTit, .txtTit2');
+    if (!titEl) return;
+
+    const descricao = titEl.textContent.replace(/\s+/g, ' ').trim();
+    if (!descricao) return;
+
+    const codEl = tr.querySelector('.RCod');
+    const cProd = codEl ? codEl.textContent.replace(/[^\dA-Za-z]/g, '').replace(/^C[oó]digo/i, '') : '';
+
+    const qtdEl = tr.querySelector('.Rqtd');
+    const unEl = tr.querySelector('.RUN');
+    const unitEl = tr.querySelector('.RvlUnit');
+    const valEl = tr.querySelector('.valor');
+
+    const quantidade = qtdEl ? (parseNumeroBR(qtdEl.textContent) || 1) : 1;
+    const unidade = unEl
+      ? unEl.textContent.replace(/UN\s*:/i, '').trim() || 'UN'
+      : 'UN';
+    const valorUnitario = unitEl ? parseNumeroBR(unitEl.textContent) : 0;
+    const valorBruto = valEl ? parseNumeroBR(valEl.textContent) : Math.round(quantidade * valorUnitario * 100) / 100;
+
+    // Alguns portais exibem desconto inline na linha
+    const textoLinha = tr.textContent || '';
+    const matchDescItem = textoLinha.match(/desconto[^0-9]*([\d.,]+)/i);
+    const descontoItem = matchDescItem ? parseNumeroBR(matchDescItem[1]) : 0;
+    const valorLiquido = Math.max(0, Math.round((valorBruto - descontoItem) * 100) / 100);
+
+    itens.push({
+      nItem: String(idx + 1),
+      cProd,
+      descricao,
+      quantidade,
+      unidade,
+      valorUnitario: valorUnitario || (quantidade > 0 ? Math.round((valorBruto / quantidade) * 100) / 100 : 0),
+      valorBruto: Math.round(valorBruto * 100) / 100,
+      desconto: Math.round(descontoItem * 100) / 100,
+      valorTotal: valorLiquido,
+      categoriaSugerida: sugerirCategoriaItem(descricao)
+    });
+  });
+
+  if (itens.length === 0) {
+    throw new Error('HTML da SEFAZ não continha tabela de itens (nota pendente de autorização ou protegida por CAPTCHA).');
+  }
+
+  // Totais e descontos globais
+  let valorPagar = 0;
+  let descontoTotal = 0;
+
+  const linhasTotal = doc.querySelectorAll('#totalNota #linhaTotal, .totalNumb');
+  doc.querySelectorAll('#totalNota > div, #totalNota tr').forEach((row) => {
+    const txt = row.textContent || '';
+    const numEl = row.querySelector('.totalNumb');
+    if (!numEl) return;
+    const val = parseNumeroBR(numEl.textContent);
+    if (/valor\s+a\s+pagar/i.test(txt)) valorPagar = val;
+    else if (/desconto/i.test(txt)) descontoTotal = val;
+  });
+
+  if (!valorPagar && linhasTotal.length > 0) {
+    const matchValPagar = textoCompleto.match(/Valor\s+a\s+pagar\s*R?\$?\s*:?\s*([\d.,]+)/i);
+    if (matchValPagar) valorPagar = parseNumeroBR(matchValPagar[1]);
+  }
+  if (!descontoTotal) {
+    const matchDescTot = textoCompleto.match(/Descontos?\s*R?\$?\s*:?\s*([\d.,]+)/i);
+    if (matchDescTot) descontoTotal = parseNumeroBR(matchDescTot[1]);
+  }
+
+  // Se houve desconto total na nota mas o HTML não trouxe desconto individual por item, rateia proporcionalmente
+  const somaDescontosItens = itens.reduce((acc, it) => acc + it.desconto, 0);
+  const somaBrutaItens = itens.reduce((acc, it) => acc + it.valorBruto, 0);
+  if (descontoTotal > 0 && somaDescontosItens === 0 && somaBrutaItens > 0) {
+    let descontoRestante = Math.round(descontoTotal * 100) / 100;
+    itens.forEach((it, idx) => {
+      const descProporcional = idx === itens.length - 1
+        ? descontoRestante
+        : Math.round((it.valorBruto / somaBrutaItens) * descontoTotal * 100) / 100;
+      const descAplicado = Math.min(it.valorBruto, Math.max(0, descProporcional));
+      it.desconto = Math.round(descAplicado * 100) / 100;
+      it.valorTotal = Math.max(0, Math.round((it.valorBruto - it.desconto) * 100) / 100);
+      descontoRestante = Math.round((descontoRestante - it.desconto) * 100) / 100;
+    });
+  }
+
+  const somaFinalItens = Math.round(itens.reduce((acc, it) => acc + it.valorTotal, 0) * 100) / 100;
+  const valorTotal = valorPagar > 0 ? valorPagar : somaFinalItens;
+  const totalQuantidadeItens = itens.reduce((acc, it) => acc + it.quantidade, 0);
+
+  const { textoAnotacoes, categoriaSugerida } = montarResumoAnotacoes({
+    xNome,
+    xFant: '',
+    cnpj,
+    nNF,
+    serie,
+    chaveAcesso,
+    itens,
+    descontoTotal
+  });
+
+  return {
+    chaveAcesso,
+    data: dataFormatada,
+    numeroNota: nNF,
+    serie,
+    fornecedor: {
+      razaoSocial: xNome,
+      nomeFantasia: '',
+      cnpj,
+      cidade: '',
+      uf: chaveAcesso.length === 44 ? (UF_IBGE[chaveAcesso.slice(0, 2)] || 'PE') : 'PE',
+      nomeExibicao: xNome
+    },
+    descricaoSugerida: `${xNome} - NF ${nNF || chaveAcesso.slice(-8)}`,
+    valorTotal,
+    descontoTotal,
+    quantidadeItens: totalQuantidadeItens,
+    itens,
+    textoAnotacoes,
+    categoriaSugerida,
+    modoParcial: false
+  };
+}
+
+/**
+ * Consulta a NFC-e via Edge Function do Supabase (suportando XML e HTML da SEFAZ)
+ * ou realiza extração inteligente da Chave de Acesso / QR Code de contingência
  */
 export async function consultarNFCe(urlOuChave) {
   if (!urlOuChave) throw new Error('Informe o link ou a chave de acesso da nota.');
@@ -246,9 +567,9 @@ export async function consultarNFCe(urlOuChave) {
 
   if (!urlConsulta.startsWith('http://') && !urlConsulta.startsWith('https://')) {
     if (chave) {
-      urlConsulta = `https://nfce.sefaz.pe.gov.br/nfce/consulta?p=${chave}|3|1`;
+      urlConsulta = `http://nfce.sefaz.pe.gov.br/nfce-web/consultarNFCe?p=${chave}|2|1`;
     } else {
-      throw new Error('Chave de acesso de 44 dígitos ou URL inválida.');
+      throw new Error('Chave de acesso de 44 dígitos ou URL da nota fiscal inválida.');
     }
   }
 
@@ -258,16 +579,22 @@ export async function consultarNFCe(urlOuChave) {
       body: { url: urlConsulta, chave }
     });
 
-    if (!errFunc && resFunc?.xml) {
-      return parseNFeXML(resFunc.xml);
+    const conteudo = resFunc?.xml || resFunc?.html || '';
+    if (!errFunc && conteudo) {
+      if (conteudo.includes('<infNFe') || conteudo.includes('<nfeProc')) {
+        return parseNFeXML(conteudo);
+      }
+      if (conteudo.includes('<html') || conteudo.includes('tabResult') || conteudo.includes('txtTit')) {
+        return parseNFCeHTML(conteudo, urlConsulta);
+      }
     }
   } catch (err) {
-    console.warn('Edge Function consultar-nfce indisponível:', err);
+    console.warn('Edge Function consultar-nfce ou parser SEFAZ indisponível:', err);
   }
 
-  // 2. Se a SEFAZ bloquear conexões externas, faz extração estruturada dos 44 dígitos da Chave de Acesso
+  // 2. Fallback: extração estruturada dos 44 dígitos + dados de contingência (data/valor) do QR Code
   if (chave && chave.length === 44) {
-    const dadosChave = extrairDadosChaveAcesso(chave);
+    const dadosChave = extrairDadosChaveAcesso(urlConsulta);
     if (dadosChave) {
       return dadosChave;
     }
@@ -275,6 +602,6 @@ export async function consultarNFCe(urlOuChave) {
 
   throw new Error(
     'Não foi possível consultar a SEFAZ automaticamente neste momento. ' +
-    'Você pode fazer upload direto do arquivo .XML da nota na aba "Arquivo XML".'
+    'Você pode colar os 44 dígitos da chave ou fazer upload do arquivo .XML na aba "Arquivo XML".'
   );
 }

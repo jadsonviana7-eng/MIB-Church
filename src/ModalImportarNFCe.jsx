@@ -1,19 +1,119 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { consultarNFCe, parseNFeXML, formatarCNPJ } from './nfceUtils';
-import { QrCode, Link as LinkIcon, FileText, Camera, CheckCircle2, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { consultarNFCe, parseNFeXML, formatarCNPJ, sugerirCategoriaItem } from './nfceUtils';
+import { InfoTooltipButton } from './ui';
+import {
+  QrCode,
+  Link as LinkIcon,
+  FileText,
+  Camera,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ArrowRight,
+  Plus,
+  Trash2,
+  Layers,
+  ListChecks
+} from 'lucide-react';
 
-export default function ModalImportarNFCe({ onFechar, onImportar }) {
+function encontrarCategoriaId(categorias, palavraChave) {
+  if (!palavraChave || !Array.isArray(categorias) || categorias.length === 0) return '';
+  const alvo = String(palavraChave)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const encontrada = categorias.find((c) =>
+    String(c.nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .includes(alvo)
+  );
+  return encontrada ? String(encontrada.id) : '';
+}
+
+function calcularLiquido(qtd, unit, desc) {
+  const q = parseFloat(String(qtd).replace(',', '.')) || 0;
+  const u = parseFloat(String(unit).replace(',', '.')) || 0;
+  const d = parseFloat(String(desc).replace(',', '.')) || 0;
+  return Math.max(0, Math.round((q * u - d) * 100) / 100);
+}
+
+export default function ModalImportarNFCe({
+  onFechar,
+  onImportar,
+  onImportarLote,
+  categorias = [],
+  contas = []
+}) {
   const [abaAtiva, setAbaAtiva] = useState('link'); // 'link', 'camera', 'xml'
   const [urlLink, setUrlLink] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const [importandoLote, setImportandoLote] = useState(false);
   const [erro, setErro] = useState('');
   const [notaProcessada, setNotaProcessada] = useState(null);
   const [cameraIniciada, setCameraIniciada] = useState(false);
 
+  // Modo de importação: 'itens' (1 despesa por produto) ou 'consolidado' (1 única despesa)
+  const [modoImportacao, setModoImportacao] = useState('itens');
+  const [itensRevisao, setItensRevisao] = useState([]);
+  const [dataLote, setDataLote] = useState(() => new Date().toISOString().split('T')[0]);
+  const [contaIdLote, setContaIdLote] = useState('');
+  const [categoriaPadraoLote, setCategoriaPadraoLote] = useState('');
+  const [statusLote, setStatusLote] = useState('pago');
+
   const html5QrCodeRef = useRef(null);
   const isStartingRef = useRef(false);
   const isStoppingRef = useRef(false);
+
+  const categoriasDespesa = useMemo(() => {
+    return (categorias || []).filter((c) => !c.tipo || c.tipo === 'despesa' || c.tipo === 'ambos');
+  }, [categorias]);
+
+  // Inicializa revisão de itens quando uma nota é processada
+  useEffect(() => {
+    if (!notaProcessada) {
+      setItensRevisao([]);
+      return;
+    }
+
+    if (notaProcessada.data) setDataLote(notaProcessada.data);
+    if (!contaIdLote && contas?.length > 0) {
+      setContaIdLote(String(contas[0].id));
+    }
+
+    const catGeralId = encontrarCategoriaId(categoriasDespesa, notaProcessada.categoriaSugerida);
+    setCategoriaPadraoLote(catGeralId);
+
+    if (notaProcessada.itens?.length > 0) {
+      setModoImportacao(onImportarLote ? 'itens' : 'consolidado');
+      setItensRevisao(
+        notaProcessada.itens.map((item, idx) => {
+          const catItemId = encontrarCategoriaId(
+            categoriasDespesa,
+            item.categoriaSugerida || sugerirCategoriaItem(item.descricao)
+          );
+          return {
+            uid: `${Date.now()}-${idx}`,
+            selecionado: true,
+            descricao: item.descricao || `Item ${idx + 1}`,
+            quantidade: String(item.quantidade ?? 1),
+            unidade: item.unidade || 'UN',
+            valorUnitario: String(item.valorUnitario ?? 0),
+            desconto: String(item.desconto ?? 0),
+            valorTotal: item.valorTotal != null
+              ? Number(item.valorTotal)
+              : calcularLiquido(item.quantidade ?? 1, item.valorUnitario ?? 0, item.desconto ?? 0),
+            categoria_id: catItemId || catGeralId || ''
+          };
+        })
+      );
+    } else {
+      setModoImportacao('consolidado');
+      setItensRevisao([]);
+    }
+  }, [notaProcessada]);
 
   // Parar scanner de forma segura
   const pararScanner = async () => {
@@ -56,7 +156,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
     } catch (err) {
       console.warn('Erro ao iniciar câmera:', err);
       if (!String(err).includes('transition')) {
-        setErro('Não foi possível acessar a câmera do dispositivo. Verifique as permissões ou utilize a aba "Colar Link".');
+        setErro('Não foi possível acessar a câmera do dispositivo. Verifique as permissões ou utilize a aba "Colar Link / Chave".');
       }
     } finally {
       isStartingRef.current = false;
@@ -77,10 +177,9 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
     }
   }, [abaAtiva, notaProcessada]);
 
-  // Processa a URL ou Chave
   async function processarConsulta(urlOuChave) {
     if (!urlOuChave || !urlOuChave.trim()) {
-      setErro('Informe o link ou a chave de acesso da nota.');
+      setErro('Informe o link ou a chave de acesso de 44 dígitos da nota.');
       return;
     }
 
@@ -99,7 +198,6 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
     }
   }
 
-  // Processa arquivo XML local
   function handleFileUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -126,8 +224,102 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
     reader.readAsText(file);
   }
 
-  function handleConfirmarImportacao() {
+  const atualizarItem = (uid, campo, valor) => {
+    setItensRevisao((prev) =>
+      prev.map((it) => {
+        if (it.uid !== uid) return it;
+        const atualizado = { ...it, [campo]: valor };
+        if (campo === 'quantidade' || campo === 'valorUnitario' || campo === 'desconto') {
+          atualizado.valorTotal = calcularLiquido(
+            atualizado.quantidade,
+            atualizado.valorUnitario,
+            atualizado.desconto
+          );
+        }
+        return atualizado;
+      })
+    );
+  };
+
+  const adicionarItemManual = () => {
+    setModoImportacao('itens');
+    setItensRevisao((prev) => [
+      ...prev,
+      {
+        uid: `${Date.now()}-${Math.random()}`,
+        selecionado: true,
+        descricao: '',
+        quantidade: '1',
+        unidade: 'UN',
+        valorUnitario: '0',
+        desconto: '0',
+        valorTotal: 0,
+        categoria_id: categoriaPadraoLote || ''
+      }
+    ]);
+  };
+
+  const removerItem = (uid) => {
+    setItensRevisao((prev) => prev.filter((it) => it.uid !== uid));
+  };
+
+  const aplicarCategoriaPadraoATodos = (novaCatId) => {
+    setCategoriaPadraoLote(novaCatId);
+    if (!novaCatId) return;
+    setItensRevisao((prev) => prev.map((it) => ({ ...it, categoria_id: novaCatId })));
+  };
+
+  const itensSelecionados = useMemo(
+    () => itensRevisao.filter((it) => it.selecionado && String(it.descricao || '').trim()),
+    [itensRevisao]
+  );
+
+  const totalSelecionado = useMemo(
+    () => Math.round(itensSelecionados.reduce((acc, it) => acc + (Number(it.valorTotal) || 0), 0) * 100) / 100,
+    [itensSelecionados]
+  );
+
+  async function handleConfirmarImportacao() {
     if (!notaProcessada) return;
+
+    if (modoImportacao === 'itens' && onImportarLote) {
+      if (itensSelecionados.length === 0) {
+        setErro('Adicione ou selecione pelo menos 1 item com descrição preenchida para importar.');
+        return;
+      }
+
+      setImportandoLote(true);
+      setErro('');
+      try {
+        await onImportarLote(
+          {
+            data: dataLote || notaProcessada.data,
+            conta_id: contaIdLote || null,
+            status: statusLote,
+            fornecedor: notaProcessada.fornecedor,
+            numeroNota: notaProcessada.numeroNota,
+            serie: notaProcessada.serie,
+            chaveAcesso: notaProcessada.chaveAcesso,
+            itens: itensSelecionados.map((it) => ({
+              descricao: String(it.descricao).trim(),
+              quantidade: parseFloat(String(it.quantidade).replace(',', '.')) || 1,
+              unidade: it.unidade || 'UN',
+              valorUnitario: parseFloat(String(it.valorUnitario).replace(',', '.')) || 0,
+              desconto: parseFloat(String(it.desconto).replace(',', '.')) || 0,
+              valorTotal: Math.round((Number(it.valorTotal) || 0) * 100) / 100,
+              categoria_id: it.categoria_id || categoriaPadraoLote || null
+            }))
+          }
+        );
+        onFechar();
+      } catch (err) {
+        setErro(err?.message || 'Erro ao importar despesas em lote.');
+      } finally {
+        setImportandoLote(false);
+      }
+      return;
+    }
+
     onImportar(notaProcessada);
     onFechar();
   }
@@ -141,17 +333,21 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/75 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="p-4 bg-slate-900 dark:bg-[#1c2b4a] text-white flex items-center justify-between border-b border-transparent dark:border-[#2b3954]">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-blue-600/30 text-blue-400 rounded-xl border border-blue-500/30">
               <QrCode size={20} />
             </div>
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="font-bold text-sm sm:text-base leading-tight">Importar Nota Fiscal (NFC-e / NF-e)</h3>
-              <p className="text-xs text-slate-400">Preencha o lançamento automaticamente escaneando o QR Code ou colando o link.</p>
+              <InfoTooltipButton
+                texto="Leia o QR Code, cole o link/chave de 44 dígitos ou envie o XML para importar os itens da nota separados por linha ou consolidados."
+                size={14}
+                variant="onDark"
+              />
             </div>
           </div>
           <button
@@ -160,7 +356,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
               await pararScanner();
               onFechar();
             }}
-            className="text-slate-400 hover:text-white p-2 text-xl font-bold transition"
+            className="text-slate-400 hover:text-white p-2 text-xl font-bold transition cursor-pointer"
           >
             ✕
           </button>
@@ -168,11 +364,11 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
 
         {/* Abas */}
         {!notaProcessada && (
-          <div className="flex border-b border-slate-100 dark:border-[#2b3954] bg-slate-50/70 dark:bg-slate-900/60 px-4 pt-3 gap-2">
+          <div className="flex border-b border-slate-100 dark:border-[#2b3954] bg-slate-50/70 dark:bg-slate-900/60 px-4 pt-3 gap-2 overflow-x-auto">
             <button
               type="button"
               onClick={() => mudarAba('link')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 whitespace-nowrap cursor-pointer ${
                 abaAtiva === 'link'
                   ? 'bg-white dark:bg-[#17223b] border-blue-600 text-blue-700 dark:text-blue-400 shadow-xs'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -183,7 +379,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
             <button
               type="button"
               onClick={() => mudarAba('camera')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 whitespace-nowrap cursor-pointer ${
                 abaAtiva === 'camera'
                   ? 'bg-white dark:bg-[#17223b] border-blue-600 text-blue-700 dark:text-blue-400 shadow-xs'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -194,7 +390,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
             <button
               type="button"
               onClick={() => mudarAba('xml')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-b-2 whitespace-nowrap cursor-pointer ${
                 abaAtiva === 'xml'
                   ? 'bg-white dark:bg-[#17223b] border-blue-600 text-blue-700 dark:text-blue-400 shadow-xs'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -206,7 +402,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
         )}
 
         {/* Conteúdo Principal */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {erro && (
             <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 rounded-2xl text-xs font-semibold flex items-start gap-2.5">
               <AlertCircle size={16} className="shrink-0 mt-0.5" />
@@ -214,94 +410,314 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
             </div>
           )}
 
-          {/* PREVIEW DA NOTA PROCESSADA */}
+          {/* PREVIEW E REVISÃO DA NOTA PROCESSADA */}
           {notaProcessada ? (
             <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              <div className="p-4 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Resumo da Nota */}
+              <div className="p-4 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-extrabold text-sm">
-                    <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                     {notaProcessada.modoParcial
-                      ? 'Chave de Acesso Identificada!'
+                      ? (notaProcessada.emContingencia ? 'Nota em Contingência Identificada!' : 'Chave de Acesso Identificada!')
                       : 'Nota Fiscal Identificada com Sucesso!'}
                   </div>
-                  <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-900/60 px-2.5 py-1 rounded-full">
-                    {notaProcessada.modoParcial ? 'Chave 44 Dígitos' : `${notaProcessada.itens.length} itens`}
+                  <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-900/60 px-2.5 py-1 rounded-full">
+                    {itensRevisao.length > 0 ? `${itensRevisao.length} itens` : 'Chave 44 Dígitos'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1">
                   <div>
-                    <span className="text-slate-400 dark:text-slate-400 block font-bold text-[10px] uppercase">Documento / Fornecedor</span>
+                    <span className="text-slate-400 block font-bold text-[10px] uppercase">Documento / Fornecedor</span>
                     <strong className="text-slate-900 dark:text-slate-100 text-sm block">{notaProcessada.descricaoSugerida}</strong>
-                    {notaProcessada.fornecedor.cnpj && (
-                      <span className="text-slate-500 dark:text-slate-400 block text-[11px]">CNPJ: {formatarCNPJ(notaProcessada.fornecedor.cnpj)}</span>
+                    {notaProcessada.fornecedor?.cnpj && (
+                      <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
+                        CNPJ: {formatarCNPJ(notaProcessada.fornecedor.cnpj)}
+                      </span>
                     )}
                   </div>
                   <div className="sm:text-right">
-                    <span className="text-slate-400 dark:text-slate-400 block font-bold text-[10px] uppercase">Valor Total</span>
+                    <span className="text-slate-400 block font-bold text-[10px] uppercase">Valor da Nota</span>
                     {notaProcessada.valorTotal > 0 ? (
                       <strong className="text-xl font-black text-emerald-600 dark:text-emerald-400">
                         {notaProcessada.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       </strong>
                     ) : (
                       <span className="text-xs text-amber-700 dark:text-amber-300 font-bold bg-amber-100/80 dark:bg-amber-950/60 px-2 py-0.5 rounded">
-                        Informar valor no lançamento
+                        Informar valores abaixo
                       </span>
                     )}
-                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] mt-0.5">
-                      Data: {new Date(notaProcessada.data + 'T00:00:00').toLocaleDateString('pt-BR')}
-                    </span>
+                    {notaProcessada.descontoTotal > 0 && (
+                      <span className="text-amber-600 dark:text-amber-400 block text-[11px] font-bold">
+                        Desconto abatido nos itens: -{notaProcessada.descontoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Lista de Itens (se houver) */}
-              {notaProcessada.itens?.length > 0 ? (
-                <div className="space-y-2">
-                  <h4 className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Itens da Nota ({notaProcessada.itens.length})
-                  </h4>
-                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-[#2b3954] border border-slate-200 dark:border-[#2b3954] rounded-2xl bg-white dark:bg-slate-900 shadow-xs">
-                    {notaProcessada.itens.map((item, i) => (
-                      <div key={i} className="p-2.5 flex items-center justify-between text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                        <div className="flex-1 pr-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-100">{item.descricao}</span>
-                          <div className="text-[11px] text-slate-400 dark:text-slate-400">
-                            {item.quantidade} {item.unidade} × {item.valorUnitario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <strong className="font-bold text-slate-800 dark:text-slate-100">
-                            {item.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                          </strong>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-[#2b3954] rounded-xl text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                  <p className="font-bold text-slate-700 dark:text-slate-200">Chave de acesso vinculada:</p>
-                  <p className="font-mono text-[11px] break-all text-slate-500 dark:text-slate-400">{notaProcessada.chaveAcesso}</p>
+              {/* Seletor de Modo de Importação */}
+              {onImportarLote && (
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-[#0b1329] border border-slate-200 dark:border-[#2b3954]">
+                  <button
+                    type="button"
+                    onClick={() => setModoImportacao('itens')}
+                    className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      modoImportacao === 'itens'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#17223b]'
+                    }`}
+                  >
+                    <ListChecks size={15} />
+                    <span>Item por item ({itensSelecionados.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModoImportacao('consolidado')}
+                    className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      modoImportacao === 'consolidado'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#17223b]'
+                    }`}
+                  >
+                    <Layers size={15} />
+                    <span>Despesa única consolidada</span>
+                  </button>
                 </div>
               )}
 
+              {/* MODO ITEM POR ITEM: CONFIGURAÇÕES DO LOTE + LISTA EDITÁVEL */}
+              {modoImportacao === 'itens' && onImportarLote ? (
+                <div className="space-y-3">
+                  {/* Campos compartilhados pelo lote */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-[#0b1329] border border-slate-200/80 dark:border-[#2b3954]">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Data</label>
+                      <input
+                        type="date"
+                        value={dataLote}
+                        onChange={(e) => setDataLote(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Conta / Caixa</label>
+                      <select
+                        value={contaIdLote}
+                        onChange={(e) => setContaIdLote(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                      >
+                        <option value="">Selecione...</option>
+                        {(contas || []).map((c) => (
+                          <option key={c.id} value={c.id}>{c.nome}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Categoria Padrão</label>
+                      <select
+                        value={categoriaPadraoLote}
+                        onChange={(e) => aplicarCategoriaPadraoATodos(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                      >
+                        <option value="">Por item / Sem cat.</option>
+                        {categoriasDespesa.map((c) => (
+                          <option key={c.id} value={c.id}>{c.nome}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Status</label>
+                      <select
+                        value={statusLote}
+                        onChange={(e) => setStatusLote(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                      >
+                        <option value="pago">✓ Pago</option>
+                        <option value="pendente">⏳ Pendente</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Aviso se nota em contingência não retornou itens da SEFAZ */}
+                  {notaProcessada.modoParcial && itensRevisao.length === 0 && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                      <p className="font-bold">A SEFAZ não disponibilizou a lista de produtos automaticamente (nota em contingência ou protegida).</p>
+                      <p className="text-[11px] opacity-90">
+                        Você pode clicar em <strong>+ Adicionar Item</strong> abaixo para lançar os produtos separados já vinculados a esta nota, ou importar o arquivo <strong>.XML</strong>.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Cabeçalho da lista de itens */}
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      Itens a Importar ({itensSelecionados.length}/{itensRevisao.length})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={adicionarItemManual}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-[11px] font-black hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
+                    >
+                      <Plus size={14} /> Adicionar Item
+                    </button>
+                  </div>
+
+                  {/* Lista editável de itens */}
+                  {itensRevisao.length > 0 && (
+                    <div className="max-h-64 overflow-y-auto space-y-2 pr-0.5">
+                      {itensRevisao.map((item) => (
+                        <div
+                          key={item.uid}
+                          className={`p-3 rounded-2xl border transition space-y-2 ${
+                            item.selecionado
+                              ? 'bg-white dark:bg-[#0b1329] border-slate-200 dark:border-[#2b3954]'
+                              : 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200/50 dark:border-slate-800 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={item.selecionado}
+                              onChange={(e) => atualizarItem(item.uid, 'selecionado', e.target.checked)}
+                              className="w-4 h-4 rounded accent-blue-600 cursor-pointer shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={item.descricao}
+                              onChange={(e) => atualizarItem(item.uid, 'descricao', e.target.value)}
+                              placeholder="Descrição do produto..."
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2b3954] bg-slate-50/50 dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removerItem(item.uid)}
+                              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition cursor-pointer shrink-0"
+                              title="Remover item"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pl-6">
+                            <div>
+                              <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Qtd ({item.unidade})</label>
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={item.quantidade}
+                                onChange={(e) => atualizarItem(item.uid, 'quantidade', e.target.value)}
+                                className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Unit. (R$)</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={item.valorUnitario}
+                                onChange={(e) => atualizarItem(item.uid, 'valorUnitario', e.target.value)}
+                                className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Desc. (R$)</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={item.desconto}
+                                onChange={(e) => atualizarItem(item.uid, 'desconto', e.target.value)}
+                                className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-amber-600 dark:text-amber-400 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Categoria</label>
+                              <select
+                                value={item.categoria_id}
+                                onChange={(e) => atualizarItem(item.uid, 'categoria_id', e.target.value)}
+                                className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-[11px] font-bold text-slate-700 dark:text-slate-200 outline-none"
+                              >
+                                <option value="">Sem categoria</option>
+                                {categoriasDespesa.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.nome}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="col-span-2 sm:col-span-1 flex flex-col justify-center sm:items-end">
+                              <span className="text-[9px] font-bold uppercase text-slate-400">Total Líq.</span>
+                              <strong className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
+                                {(Number(item.valorTotal) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </strong>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Resumo do total líquido selecionado */}
+                  {itensSelecionados.length > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-xs">
+                      <span className="font-bold text-blue-900 dark:text-blue-200">
+                        Total líquido ({itensSelecionados.length} {itensSelecionados.length === 1 ? 'despesa' : 'despesas'})
+                      </span>
+                      <strong className="text-base font-black text-blue-700 dark:text-blue-300">
+                        {totalSelecionado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </strong>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* MODO CONSOLIDADO: PREVIEW SIMPLES */
+                <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-[#2b3954] rounded-xl text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                  <p className="font-bold text-slate-700 dark:text-slate-200">Lançamento consolidado único:</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Os dados da nota e a lista de itens serão preenchidos nas anotações de uma única despesa.
+                  </p>
+                  {notaProcessada.chaveAcesso && (
+                    <p className="font-mono text-[10px] break-all text-slate-400 pt-1">
+                      Chave: {notaProcessada.chaveAcesso}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Rodapé de Ações */}
               <div className="flex items-center gap-2 pt-2">
                 <button
                   type="button"
+                  disabled={importandoLote}
                   onClick={() => setNotaProcessada(null)}
-                  className="flex-1 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  className="flex-1 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 >
                   ← Ler Outra Nota
                 </button>
                 <button
                   type="button"
+                  disabled={importandoLote || (modoImportacao === 'itens' && onImportarLote && itensSelecionados.length === 0)}
                   onClick={handleConfirmarImportacao}
-                  className="flex-[2] py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-200 dark:shadow-none flex items-center justify-center gap-2"
+                  className="flex-[2] py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider transition shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Preencher no Lançamento</span>
-                  <ArrowRight size={16} />
+                  {importandoLote ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      <span>Importando...</span>
+                    </>
+                  ) : modoImportacao === 'itens' && onImportarLote ? (
+                    <>
+                      <span>Importar {itensSelecionados.length} {itensSelecionados.length === 1 ? 'Despesa' : 'Despesas'}</span>
+                      <ArrowRight size={16} />
+                    </>
+                  ) : (
+                    <>
+                      <span>Preencher no Lançamento</span>
+                      <ArrowRight size={16} />
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -312,13 +728,13 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
-                      Link da SEFAZ ou Chave de Acesso (44 dígitos)
+                      Link da SEFAZ ou Chave de Acesso (44 dígitos, com ou sem espaços)
                     </label>
                     <textarea
                       rows={3}
-                      placeholder="Ex: https://nfce.sefaz.pe.gov.br/nfce/consulta?p=262609... ou cole a chave de 44 dígitos"
+                      placeholder="Ex: http://nfce.sefaz.pe.gov.br/nfce-web/consultarNFCe?p=2626... ou 2626 1175 3153 3302..."
                       value={urlLink}
-                      onChange={e => setUrlLink(e.target.value)}
+                      onChange={(e) => setUrlLink(e.target.value)}
                       className="w-full px-3 py-2.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500/20 outline-none resize-none"
                     />
                   </div>
@@ -327,7 +743,7 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
                     type="button"
                     disabled={carregando || !urlLink.trim()}
                     onClick={() => processarConsulta(urlLink)}
-                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-200 dark:shadow-none cursor-pointer"
+                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 cursor-pointer"
                   >
                     {carregando ? (
                       <>
@@ -348,43 +764,39 @@ export default function ModalImportarNFCe({ onFechar, onImportar }) {
               {abaAtiva === 'camera' && (
                 <div className="space-y-3 text-center">
                   <div className="relative mx-auto w-full max-w-sm rounded-2xl overflow-hidden border-2 border-dashed border-blue-300 dark:border-blue-700 bg-slate-900 p-2 min-h-[260px] flex items-center justify-center">
-                    <div id="qr-reader-container" className="w-full"></div>
+                    <div id="qr-reader-container" className="w-full h-full" />
                     {!cameraIniciada && !carregando && (
-                      <div className="text-slate-400 text-xs flex flex-col items-center gap-2">
-                        <Camera size={28} className="text-blue-400 animate-bounce" />
-                        <span>Iniciando câmera...</span>
-                      </div>
-                    )}
-                    {carregando && (
-                      <div className="absolute inset-0 bg-slate-900/80 flex flex-col items-center justify-center text-white gap-2">
-                        <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                        <span className="text-xs font-bold">Consultando nota na SEFAZ...</span>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">
+                        <Camera size={32} className="opacity-60" />
+                        <span className="text-xs font-bold">Iniciando câmera...</span>
                       </div>
                     )}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Aponte a câmera do seu celular ou computador para o <strong className="text-slate-700 dark:text-slate-200">QR Code</strong> impresso no cupom fiscal.
+                    Aponte a câmera para o <strong>QR Code</strong> impresso no cupom fiscal (NFC-e).
                   </p>
                 </div>
               )}
 
               {/* ABA: ARQUIVO XML */}
               {abaAtiva === 'xml' && (
-                <div className="space-y-4">
-                  <label className="border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50/50 dark:bg-slate-900/50 rounded-2xl p-8 flex flex-col items-center justify-center gap-3 cursor-pointer transition">
+                <div className="space-y-3">
+                  <label className="flex flex-col items-center justify-center w-full h-44 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl cursor-pointer bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+                    <div className="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+                      <FileText size={36} className="text-blue-500 mb-2" />
+                      <p className="mb-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Clique para selecionar o arquivo .XML da NF-e / NFC-e
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Extrai automaticamente todos os produtos, quantidades, valores unitários e descontos
+                      </p>
+                    </div>
                     <input
                       type="file"
-                      accept=".xml,text/xml"
+                      accept=".xml,text/xml,application/xml"
                       onChange={handleFileUpload}
                       className="hidden"
                     />
-                    <div className="p-3 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-full">
-                      <FileText size={24} />
-                    </div>
-                    <div className="text-center">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">Clique para selecionar o arquivo .XML</span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-400">Suporta NF-e e NFC-e formato padrão nacional</span>
-                    </div>
                   </label>
                 </div>
               )}

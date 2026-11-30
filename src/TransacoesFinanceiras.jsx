@@ -1224,6 +1224,64 @@ export function ModalLancarTransacao({ tipo, onFechar, contas, categorias, pesso
     }
   }
 
+  async function handleImportarNFCeLote(lote) {
+    if (!lote || !Array.isArray(lote.itens) || lote.itens.length === 0) return;
+
+    const dataRef = lote.data || data || new Date().toISOString().split('T')[0];
+    const compStr = dataRef.slice(0, 7);
+    const fornecedorNome = lote.fornecedor?.nomeFantasia || lote.fornecedor?.razaoSocial || 'Nota Fiscal';
+    const refNota = lote.numeroNota ? `NFC-e nº ${lote.numeroNota}${lote.serie ? ` (Série ${lote.serie})` : ''}` : 'NFC-e';
+
+    const payloads = lote.itens.map((item) => {
+      const qtdNum = Number(item.quantidade) || 1;
+      const unitNum = Number(item.valorUnitario) || 0;
+      const descNum = Number(item.desconto) || 0;
+      const totalLiq = Math.max(0, Math.round((Number(item.valorTotal) || 0) * 100) / 100);
+
+      const linhasObs = [
+        `🧾 ${fornecedorNome} · ${refNota}`,
+        `${qtdNum} ${item.unidade || 'UN'} × R$ ${unitNum.toFixed(2).replace('.', ',')}` +
+          (descNum > 0 ? ` (desc. -R$ ${descNum.toFixed(2).replace('.', ',')})` : '')
+      ];
+      if (lote.chaveAcesso) linhasObs.push(`Chave: ${lote.chaveAcesso}`);
+
+      return {
+        tipo: 'despesa',
+        descricao: item.descricao,
+        valor: totalLiq,
+        quantidade: qtdNum > 0 ? Math.round(qtdNum * 100) / 100 : null,
+        valor_unitario: unitNum > 0 ? Math.round(unitNum * 100) / 100 : null,
+        status: lote.status || 'pago',
+        pessoa_id: pessoaId || null,
+        categoria_id: item.categoria_id || null,
+        conta_id: lote.conta_id || null,
+        anotacoes: linhasObs.join('\n'),
+        data: dataRef,
+        competencia: compStr
+      };
+    });
+
+    let { error } = await supabase.from('transacoes_financeiras').insert(payloads);
+
+    if (error && error.message?.includes('does not exist')) {
+      const payloadsFallback = payloads.map(({ quantidade: _q, valor_unitario: _u, ...rest }) => rest);
+      const resFallback = await supabase.from('transacoes_financeiras').insert(payloadsFallback);
+      error = resFallback.error;
+    }
+
+    if (error) throw error;
+
+    const totalGeral = payloads.reduce((acc, p) => acc + p.valor, 0);
+    await registrarLogFinanceiro(
+      usuarioLogado,
+      'IMPORTAÇÃO DE NOTA FISCAL',
+      `Importou ${payloads.length} itens da ${refNota} (${fornecedorNome}) — Total líquido: R$ ${totalGeral.toFixed(2)}`
+    );
+
+    setModalNFCeAberto(false);
+    onSucesso();
+  }
+
   const categoriaSelecionada = useMemo(() => {
     return categorias?.find(c => String(c.id) === String(categoriaId));
   }, [categorias, categoriaId]);
@@ -1704,6 +1762,9 @@ export function ModalLancarTransacao({ tipo, onFechar, contas, categorias, pesso
         <ModalImportarNFCe
           onFechar={() => setModalNFCeAberto(false)}
           onImportar={handleImportarNFCe}
+          onImportarLote={handleImportarNFCeLote}
+          categorias={categorias}
+          contas={contas}
         />
       )}
     </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import {
-  getLinkPublicoListaAlimentos,
+  getLinkCompartilhamentoListaAlimentos,
   abrirWhatsAppCompartilhar
 } from './socialUtils';
 import {
@@ -213,34 +213,42 @@ export default function PublicListaAlimentos() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-        {/* Hero Banner + Progresso Geral */}
-        <section className="p-5 sm:p-7 rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-xl space-y-4">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-widest">
-              🥫 Arrecadação de Cestas Básicas
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-black leading-tight">
-              Marque os alimentos que você deseja doar
-            </h1>
-            <p className="text-xs sm:text-sm text-emerald-50/90 max-w-2xl">
-              Escolha um ou mais itens na lista abaixo, informe seu nome, WhatsApp e a data em que entregará no templo (ou outro local). Sua ajuda alimenta famílias da nossa comunidade!
-            </p>
-          </div>
-
-          {itens.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-black/20 backdrop-blur-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-extrabold">
-                <span>Progresso da Lista</span>
-                <span>{resumoGeral.garantidoTotal} de {resumoGeral.metaTotal} itens garantidos ({resumoGeral.pct}%)</span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-emerald-300 transition-all duration-700"
-                  style={{ width: `${resumoGeral.pct}%` }}
-                />
-              </div>
+        {/* Hero Banner com Capa Editorial + Progresso Geral */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-700 to-slate-900 text-white shadow-xl">
+          <img
+            src="/capa-lista-alimentos.jpg"
+            alt="Capa Lista Solidária de Alimentos MIB Church"
+            className="absolute inset-0 w-full h-full object-cover opacity-40"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-emerald-950/55 to-emerald-900/35" />
+          <div className="relative p-5 sm:p-8 space-y-4">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[10px] font-black uppercase tracking-widest">
+                🥫 Arrecadação de Cestas Básicas • MIB Social
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-black leading-tight drop-shadow-xs">
+                Marque os alimentos que você deseja doar
+              </h1>
+              <p className="text-xs sm:text-sm text-emerald-50/95 max-w-2xl">
+                Escolha um ou mais itens na lista abaixo, informe seu nome, WhatsApp e a data em que entregará no templo (ou outro local). Sua ajuda alimenta famílias da nossa comunidade!
+              </p>
             </div>
-          )}
+
+            {itens.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-black/35 backdrop-blur-sm border border-white/10 space-y-2">
+                <div className="flex items-center justify-between text-xs font-extrabold">
+                  <span>Progresso da Lista</span>
+                  <span>{resumoGeral.garantidoTotal} de {resumoGeral.metaTotal} itens garantidos ({resumoGeral.pct}%)</span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-400 transition-all duration-700"
+                    style={{ width: `${resumoGeral.pct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Tela de Confirmação após Enviar */}
@@ -274,7 +282,7 @@ export default function PublicListaAlimentos() {
                 type="button"
                 onClick={() =>
                   abrirWhatsAppCompartilhar(
-                    `🥫 Acabei de participar da *Lista Solidária de Alimentos* da MIB Church!\n\nVocê também pode escolher um alimento para doar aqui:\n${getLinkPublicoListaAlimentos()}`
+                    `🥫 Acabei de participar da *Lista Solidária de Alimentos* da MIB Church!\n\nVocê também pode escolher um alimento para doar aqui:\n${getLinkCompartilhamentoListaAlimentos()}`
                   )
                 }
                 className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"

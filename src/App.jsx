@@ -20,6 +20,8 @@ import HomePage from './HomePage'; // Novo componente HomePage
 import PublicRegistrationForm from './PublicRegistrationForm'; // Importar o novo componente
 import PublicConfirmarEscala from './PublicConfirmarEscala';
 import PublicValidarCredencial from './PublicValidarCredencial';
+import PublicSocialPage from './social/PublicSocialPage';
+import PublicListaAlimentos from './social/PublicListaAlimentos';
 import { MenuIcons, submenuIconKey } from './icons'; // Importa MenuIcons e submenuIconKey do novo arquivo
 import { Settings, Bell, ChevronLeft, Sun, Moon } from 'lucide-react';
 import { alternarTemaModo, obterTemaCarregado } from './themeUtils';
@@ -1230,6 +1232,13 @@ export default function App() {
       window.location.pathname === '/cadastro-publico' ||
       window.location.pathname.startsWith('/inscricao-evento') ||
       window.location.pathname.startsWith('/validar-credencial') ||
+      window.location.pathname === '/vaquinha' ||
+      window.location.pathname.startsWith('/vaquinha/') ||
+      window.location.pathname === '/doar-social' ||
+      window.location.pathname === '/doar' ||
+      window.location.pathname === '/confirmar-social' ||
+      window.location.pathname === '/lista-alimentos' ||
+      window.location.pathname.startsWith('/lista-alimentos/') ||
       window.location.search.includes('confirmar-escala') ||
       window.location.search.includes('escala=') ||
       window.location.search.includes('escala_id=');
@@ -1425,6 +1434,22 @@ export default function App() {
 
   if (window.location.pathname === '/validar-credencial' || window.location.pathname.startsWith('/validar-credencial/')) {
     return <PublicValidarCredencial />;
+  }
+
+  if (window.location.pathname === '/lista-alimentos' || window.location.pathname.startsWith('/lista-alimentos/')) {
+    return <PublicListaAlimentos />;
+  }
+
+  if (window.location.pathname === '/vaquinha' || window.location.pathname.startsWith('/vaquinha/')) {
+    return <PublicSocialPage mode="vaquinha" />;
+  }
+
+  if (window.location.pathname === '/doar-social' || window.location.pathname === '/doar') {
+    return <PublicSocialPage mode="doar-social" />;
+  }
+
+  if (window.location.pathname === '/confirmar-social' || window.location.pathname.startsWith('/confirmar-social/')) {
+    return <PublicSocialPage mode="confirmar-social" />;
   }
 
   if (

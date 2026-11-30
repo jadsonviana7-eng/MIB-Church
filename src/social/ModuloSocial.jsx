@@ -338,9 +338,9 @@ export default function ModuloSocial({
           infoTooltip="Gerencie beneficiários, tipos de ação social, entregas com confirmação por link público e vaquinhas com QR Code PIX."
         />
 
-        {/* Navegação Mobile (Icon Dock 6 colunas) */}
+        {/* Navegação Mobile (Grid 3x2 — 3 colunas em 2 linhas, sem cortar textos) */}
         <div className="lg:hidden mb-4">
-          <div className="grid grid-cols-6 bg-white/90 dark:bg-[#17223b] p-1 rounded-2xl border border-slate-200 dark:border-[#2b3954] shadow-xs gap-0.5">
+          <div className="grid grid-cols-3 bg-white/90 dark:bg-[#17223b] p-1.5 rounded-2xl border border-slate-200 dark:border-[#2b3954] shadow-xs gap-1.5">
             {ABAS_SOCIAL.map((aba) => {
               const Icon = aba.icon;
               const ativo = abaAtiva === aba.id;
@@ -349,14 +349,14 @@ export default function ModuloSocial({
                   key={aba.id}
                   type="button"
                   onClick={() => mudarAba(aba.id)}
-                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
+                  className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
                     ativo
                       ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  <Icon size={16} className="mb-0.5" />
-                  <span className="truncate max-w-full">{aba.short}</span>
+                  <Icon size={17} className="mb-1 shrink-0" />
+                  <span className="leading-tight text-center">{aba.short}</span>
                 </button>
               );
             })}
@@ -449,14 +449,17 @@ export default function ModuloSocial({
 
                 {/* Banner Portal Público de Doações + Ações Rápidas */}
                 <div className="p-5 rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
                       <Sparkles size={12} /> Portal Público MIB Social
                     </div>
-                    <h3 className="text-lg font-black leading-tight">Compartilhe a Página Pública de Doações & Vaquinhas</h3>
-                    <p className="text-xs text-emerald-50/90 max-w-xl">
-                      Qualquer pessoa pode acessar sem login, escolher uma vaquinha emergencial, escanear o QR Code PIX, deixar uma mensagem de apoio ou oferecer itens físicos.
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-lg font-black leading-tight">Compartilhe a Página Pública de Doações & Vaquinhas</h3>
+                      <InfoTooltipButton
+                        texto="Qualquer pessoa pode acessar sem login, escolher uma vaquinha emergencial, escanear o QR Code PIX, deixar uma mensagem de apoio ou oferecer itens físicos."
+                        variant="onDark"
+                      />
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
@@ -479,26 +482,34 @@ export default function ModuloSocial({
 
                 {/* Atalhos Rápidos */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <button type="button" onClick={() => setModalVaquinha({ aberto: true, dados: null })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-rose-400 dark:hover:border-rose-500 text-left transition cursor-pointer group">
-                    <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-2 group-hover:scale-105 transition"><HeartHandshake size={18} /></div>
+                  <div role="button" tabIndex={0} onClick={() => setModalVaquinha({ aberto: true, dados: null })} onKeyDown={(e) => e.key === 'Enter' && setModalVaquinha({ aberto: true, dados: null })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-rose-400 dark:hover:border-rose-500 text-left transition cursor-pointer group">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center group-hover:scale-105 transition"><HeartHandshake size={18} /></div>
+                      <div onClick={(e) => e.stopPropagation()}><InfoTooltipButton texto="Criar nova vaquinha solidária ou campanha emergencial com QR Code PIX." size={13} /></div>
+                    </div>
                     <p className="text-xs font-extrabold text-slate-800 dark:text-white">+ Nova Vaquinha</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Emergência com PIX</p>
-                  </button>
-                  <button type="button" onClick={() => setModalBenef({ aberto: true, dados: null })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-blue-400 dark:hover:border-blue-500 text-left transition cursor-pointer group">
-                    <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2 group-hover:scale-105 transition"><Users size={18} /></div>
+                  </div>
+                  <div role="button" tabIndex={0} onClick={() => setModalBenef({ aberto: true, dados: null })} onKeyDown={(e) => e.key === 'Enter' && setModalBenef({ aberto: true, dados: null })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-blue-400 dark:hover:border-blue-500 text-left transition cursor-pointer group">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition"><Users size={18} /></div>
+                      <div onClick={(e) => e.stopPropagation()}><InfoTooltipButton texto="Cadastrar nova pessoa ou família para receber acompanhamento e ações sociais." size={13} /></div>
+                    </div>
                     <p className="text-xs font-extrabold text-slate-800 dark:text-white">+ Beneficiário</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Cadastrar família</p>
-                  </button>
-                  <button type="button" onClick={() => setModalEntrega({ aberto: true, beneficiarioId: '' })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-emerald-400 dark:hover:border-emerald-500 text-left transition cursor-pointer group">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition"><Package size={18} /></div>
+                  </div>
+                  <div role="button" tabIndex={0} onClick={() => setModalEntrega({ aberto: true, beneficiarioId: '' })} onKeyDown={(e) => e.key === 'Enter' && setModalEntrega({ aberto: true, beneficiarioId: '' })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-emerald-400 dark:hover:border-emerald-500 text-left transition cursor-pointer group">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition"><Package size={18} /></div>
+                      <div onClick={(e) => e.stopPropagation()}><InfoTooltipButton texto="Registrar entrega de cesta básica, medicamentos, kits ou outro atendimento social." size={13} /></div>
+                    </div>
                     <p className="text-xs font-extrabold text-slate-800 dark:text-white">+ Registrar Entrega</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Cesta, remédio, kit</p>
-                  </button>
-                  <button type="button" onClick={() => setModalDoacao({ aberto: true, vaquinhaId: '' })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-violet-400 dark:hover:border-violet-500 text-left transition cursor-pointer group">
-                    <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 flex items-center justify-center mb-2 group-hover:scale-105 transition"><Gift size={18} /></div>
+                  </div>
+                  <div role="button" tabIndex={0} onClick={() => setModalDoacao({ aberto: true, vaquinhaId: '' })} onKeyDown={(e) => e.key === 'Enter' && setModalDoacao({ aberto: true, vaquinhaId: '' })} className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-violet-400 dark:hover:border-violet-500 text-left transition cursor-pointer group">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 flex items-center justify-center group-hover:scale-105 transition"><Gift size={18} /></div>
+                      <div onClick={(e) => e.stopPropagation()}><InfoTooltipButton texto="Registrar doação recebida via PIX, dinheiro ou itens físicos." size={13} /></div>
+                    </div>
                     <p className="text-xs font-extrabold text-slate-800 dark:text-white">+ Nova Doação</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">PIX ou item físico</p>
-                  </button>
+                  </div>
                 </div>
 
                 {/* Vaquinhas em Destaque */}
@@ -572,9 +583,9 @@ export default function ModuloSocial({
             {abaAtiva === 'vaquinhas' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-slate-800 dark:text-white">Vaquinhas & Campanhas Solidárias</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Arrecadação transparente com QR Code PIX, link público e prestação de contas.</p>
+                    <InfoTooltipButton texto="Arrecadação transparente com QR Code PIX, link público e prestação de contas." />
                   </div>
                   <button
                     type="button"
@@ -588,10 +599,10 @@ export default function ModuloSocial({
                 {vaquinhas.length === 0 ? (
                   <div className="p-10 rounded-3xl bg-white dark:bg-[#17223b] border border-dashed border-slate-300 dark:border-[#2b3954] text-center space-y-3">
                     <HeartHandshake size={36} className="mx-auto text-rose-400" />
-                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Crie sua primeira vaquinha para emergências ou campanhas</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                      Cada vaquinha gera automaticamente um link público moderno (estilo Vakinha / GoFundMe) e QR Code PIX pronto para compartilhar no WhatsApp e cultos.
-                    </p>
+                    <div className="inline-flex items-center justify-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Crie sua primeira vaquinha para emergências ou campanhas</p>
+                      <InfoTooltipButton texto="Cada vaquinha gera automaticamente um link público moderno e QR Code PIX pronto para compartilhar no WhatsApp, Instagram, Facebook e cultos." />
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -731,7 +742,7 @@ export default function ModuloSocial({
             {/* ABA: LISTA DIGITAL DE ALIMENTOS                                */}
             {/* ============================================================== */}
             {abaAtiva === 'alimentos' && (
-              <ListaAlimentosManager onToast={mostrarToast} />
+              <ListaAlimentosManager onToast={mostrarToast} pessoas={pessoas} />
             )}
 
             {/* ============================================================== */}
@@ -740,9 +751,9 @@ export default function ModuloSocial({
             {abaAtiva === 'beneficiarios' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-slate-800 dark:text-white">Pessoas & Famílias Assistidas</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Cadastro acolhedor com privacidade de dados e histórico de entregas.</p>
+                    <InfoTooltipButton texto="Cadastro acolhedor com privacidade de dados (CPF mascarado) e histórico de entregas." />
                   </div>
                   <button
                     type="button"
@@ -989,9 +1000,9 @@ export default function ModuloSocial({
             {abaAtiva === 'doacoes' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-slate-800 dark:text-white">Doações & Confirmações</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Confirme PIX recebidos para atualizar automaticamente o progresso das vaquinhas.</p>
+                    <InfoTooltipButton texto="Confirme PIX recebidos para atualizar automaticamente o progresso das vaquinhas." />
                   </div>
                   <button
                     type="button"

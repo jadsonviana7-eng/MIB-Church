@@ -347,6 +347,7 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
   const [cargos, setCargos] = useState(() => cargosLista || []);
   const [atuacoes, setAtuacoes] = useState(() => atuacoesLista || []);
   const [contribuicoes, setContribuicoes] = useState([]);
+  const [doacoesAlimentosMembro, setDoacoesAlimentosMembro] = useState([]);
   const [abaAtiva, setAbaAtiva] = useState('informacoes');
   const [modoEdicao, setModoEdicao] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -508,7 +509,38 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
     } else if (error) {
       console.warn('Erro ao carregar transações do membro:', error.message);
     }
-  }, [pessoaId]);
+
+    // Carrega também doações de alimentos (Módulo Social) vinculadas a este membro
+    try {
+      const { data: listaComp, error: errAlim } = await supabase
+        .from('social_lista_alimentos_compromissos')
+        .select('*')
+        .neq('status', 'cancelado')
+        .order('data_entrega', { ascending: false });
+
+      if (!errAlim && Array.isArray(listaComp)) {
+        const normNome = (t = '') => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+        const ult8 = (t = '') => {
+          const d = String(t || '').replace(/\D/g, '');
+          return d.length >= 8 ? d.slice(-8) : '';
+        };
+        const nomeMembro = normNome(membro?.nome);
+        const tel1 = ult8(membro?.telefone);
+        const tel2 = ult8(membro?.celular);
+
+        const filtradas = listaComp.filter((c) => {
+          if (c.pessoa_id && String(c.pessoa_id) === String(pessoaId)) return true;
+          const tComp = ult8(c.doador_telefone);
+          if (tComp && (tComp === tel1 || tComp === tel2)) return true;
+          if (nomeMembro && nomeMembro.length >= 4 && normNome(c.doador_nome) === nomeMembro) return true;
+          return false;
+        });
+        setDoacoesAlimentosMembro(filtradas);
+      }
+    } catch {
+      // Silencia caso a tabela ainda não tenha sido criada
+    }
+  }, [pessoaId, membro?.nome, membro?.telefone, membro?.celular]);
 
   const carregarHistoricoPresenca = useCallback(async () => {
     if (!pessoaId || !membro?.celula_id) {
@@ -3787,6 +3819,65 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                       )}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Doações Sociais de Alimentos atribuídas a este membro */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between bg-teal-50 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900/40 p-4 rounded-2xl">
+                    <div>
+                      <h4 className="text-xs font-bold text-teal-800 dark:text-teal-300 uppercase tracking-wider">
+                        Doações Sociais (Alimentos)
+                      </h4>
+                    </div>
+                    <span className="text-xs font-black text-teal-700 dark:text-teal-300 bg-teal-100/80 dark:bg-teal-900/50 px-2.5 py-1 rounded-full">
+                      {doacoesAlimentosMembro.length} registro(s)
+                    </span>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          <th className="p-3">Entrega</th>
+                          <th className="p-3">Alimento</th>
+                          <th className="p-3">Local</th>
+                          <th className="p-3 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs text-slate-700 dark:text-slate-200">
+                        {doacoesAlimentosMembro.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="p-6 text-center text-slate-400 italic">
+                              Nenhuma doação de alimento registrada para este membro.
+                            </td>
+                          </tr>
+                        ) : (
+                          doacoesAlimentosMembro.map((d) => (
+                            <tr key={d.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
+                              <td className="p-3 font-medium">
+                                {d.data_entrega ? new Date(`${d.data_entrega}T00:00:00`).toLocaleDateString('pt-BR') : '—'}
+                              </td>
+                              <td className="p-3 font-bold">
+                                {d.quantidade} {d.unidade || 'UN'} — {d.item_nome}
+                              </td>
+                              <td className="p-3 text-slate-500 dark:text-slate-400">
+                                {d.local_entrega || 'Templo MIB Church'}
+                              </td>
+                              <td className="p-3 text-right">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  d.status === 'entregue'
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300'
+                                }`}>
+                                  {d.status === 'entregue' ? '✓ Entregue' : '⏳ Comprometido'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}

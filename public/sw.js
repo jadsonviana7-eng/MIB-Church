@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'mib-church-v2.3';
+const CACHE_VERSION = 'mib-church-v2.4';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -33,6 +33,9 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin !== self.location.origin) return;
+
+  // Nunca intercepta rotas /api/ (ex: Open Graph share, SEFAZ, IA)
+  if (requestUrl.pathname.startsWith('/api/')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(

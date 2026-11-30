@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS public.social_lista_alimentos_compromissos (
   quantidade INTEGER NOT NULL DEFAULT 1,
   doador_nome TEXT NOT NULL,
   doador_telefone TEXT NOT NULL,
+  pessoa_id UUID REFERENCES public.pessoas(id) ON DELETE SET NULL,
   data_entrega DATE NOT NULL DEFAULT CURRENT_DATE,
   local_entrega TEXT NOT NULL DEFAULT 'Templo MIB Church',
   observacoes TEXT DEFAULT '',
@@ -205,7 +206,11 @@ CREATE TABLE IF NOT EXISTS public.social_lista_alimentos_compromissos (
   criado_em TIMESTAMPTZ DEFAULT now()
 );
 
+ALTER TABLE public.social_lista_alimentos_compromissos
+  ADD COLUMN IF NOT EXISTS pessoa_id UUID REFERENCES public.pessoas(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS idx_social_alimentos_comp_item ON public.social_lista_alimentos_compromissos(item_id);
+CREATE INDEX IF NOT EXISTS idx_social_alimentos_comp_pessoa ON public.social_lista_alimentos_compromissos(pessoa_id);
 CREATE INDEX IF NOT EXISTS idx_social_alimentos_comp_status ON public.social_lista_alimentos_compromissos(status);
 CREATE INDEX IF NOT EXISTS idx_social_alimentos_comp_data ON public.social_lista_alimentos_compromissos(data_entrega);
 

@@ -162,6 +162,10 @@ export function getLinkPublicoListaAlimentos() {
   return `${getOrigin()}/lista-alimentos`;
 }
 
+export function getLinkCompartilhamentoListaAlimentos() {
+  return `${getOrigin()}/api/share-lista-alimentos`;
+}
+
 export function getLinkConfirmacaoEntrega(token) {
   return `${getOrigin()}/confirmar-social?entrega=${encodeURIComponent(token)}`;
 }

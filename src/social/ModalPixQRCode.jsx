@@ -165,13 +165,16 @@ export default function ModalPixQRCode({
               <div className="flex flex-col items-center justify-center p-5 rounded-3xl bg-slate-50 dark:bg-[#0d162c] border border-slate-200/80 dark:border-[#2b3954] space-y-3">
                 <div
                   ref={qrWrapRef}
-                  className="p-3.5 bg-white rounded-2xl shadow-md border border-slate-100"
+                  className="p-3.5 rounded-2xl shadow-md border border-slate-200"
+                  style={{ backgroundColor: '#ffffff' }}
                 >
                   <QRCodeCanvas
                     value={payloadPix}
-                    size={210}
+                    size={220}
                     level="M"
-                    includeMargin={false}
+                    marginSize={4}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
                   />
                 </div>
                 <div className="text-center">

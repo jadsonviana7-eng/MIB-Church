@@ -158,6 +158,10 @@ export function getLinkPublicoPortalDoacoes() {
   return `${getOrigin()}/doar-social`;
 }
 
+export function getLinkCompartilhamentoDoarSocial() {
+  return `${getOrigin()}/api/share-doar-social`;
+}
+
 export function getLinkPublicoListaAlimentos() {
   return `${getOrigin()}/lista-alimentos`;
 }
@@ -225,3 +229,106 @@ export const VULNERABILIDADE_CONFIG = {
     badge: 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
   }
 };
+
+// ============================================================================
+// Cálculo de Estoque por Categoria (Entradas Confirmadas - Saídas / Entregas)
+// ============================================================================
+export function normalizarChaveItem(nome = '') {
+  return String(nome || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+export function parsearPartesItens(texto = '', qtdFallback = 1) {
+  const raw = String(texto || '').trim();
+  if (!raw) return [];
+  const partes = raw.split(/\s*•\s*/).filter(Boolean);
+  return partes.map((parte) => {
+    const matchQtd = parte.match(/^(\d+(?:[.,]\d+)?)\s*x\s+(.+)$/i);
+    const qtd = matchQtd
+      ? (parseFloat(matchQtd[1].replace(',', '.')) || 1)
+      : (partes.length === 1 ? (Number(qtdFallback) || 1) : 1);
+    const nome = (matchQtd ? matchQtd[2] : parte).trim();
+    return { nome, chave: normalizarChaveItem(nome), qtd };
+  });
+}
+
+export function calcularEstoqueCategoria(tipoAcaoId, doacoes = [], entregas = []) {
+  const mapa = new Map();
+  let totalDinheiroConfirmado = 0;
+  let totalDinheiroPendente = 0;
+  let totalDinheiroSaidas = 0;
+
+  const doacoesCat = doacoes.filter(
+    (d) => String(d.tipo_acao_id) === String(tipoAcaoId) && d.status !== 'cancelada'
+  );
+
+  for (const d of doacoesCat) {
+    if (d.tipo_doacao === 'dinheiro') {
+      if (d.status === 'confirmada') totalDinheiroConfirmado += Number(d.valor) || 0;
+      else totalDinheiroPendente += Number(d.valor) || 0;
+      continue;
+    }
+
+    const itens = parsearPartesItens(d.descricao_item, d.quantidade_item);
+    for (const { nome, chave, qtd } of itens) {
+      if (!chave) continue;
+      if (!mapa.has(chave)) {
+        mapa.set(chave, { chave, nome, entradas: 0, saidas: 0, disponivel: 0, aReceber: 0 });
+      }
+      const reg = mapa.get(chave);
+      if (d.status === 'confirmada') reg.entradas += qtd;
+      else reg.aReceber += qtd;
+    }
+  }
+
+  const entregasCategoria = entregas.filter(
+    (e) => String(e.tipo_acao_id) === String(tipoAcaoId)
+  );
+
+  for (const e of entregasCategoria) {
+    if (e.status === 'cancelado') continue;
+    if (String(e.unidade || '').toUpperCase() === 'R$') {
+      totalDinheiroSaidas += Number(e.quantidade) || 0;
+      continue;
+    }
+
+    const itens = parsearPartesItens(e.titulo, e.quantidade);
+    for (const { nome, chave, qtd } of itens) {
+      if (!chave) continue;
+      if (!mapa.has(chave)) {
+        mapa.set(chave, { chave, nome, entradas: 0, saidas: 0, disponivel: 0, aReceber: 0 });
+      }
+      const reg = mapa.get(chave);
+      reg.saidas += qtd;
+    }
+  }
+
+  const itens = Array.from(mapa.values())
+    .map((reg) => ({
+      ...reg,
+      disponivel: Math.max(0, Math.round((reg.entradas - reg.saidas) * 100) / 100)
+    }))
+    .sort((a, b) => b.disponivel - a.disponivel || b.aReceber - a.aReceber || a.nome.localeCompare(b.nome));
+
+  const totalEntradas = itens.reduce((acc, i) => acc + i.entradas, 0);
+  const totalSaidas = itens.reduce((acc, i) => acc + i.saidas, 0);
+  const totalDisponivel = itens.reduce((acc, i) => acc + i.disponivel, 0);
+  const totalAReceber = itens.reduce((acc, i) => acc + i.aReceber, 0);
+  const totalDinheiroDisponivel = Math.max(0, totalDinheiroConfirmado - totalDinheiroSaidas);
+
+  return {
+    itens,
+    totalEntradas,
+    totalSaidas,
+    totalDisponivel,
+    totalAReceber,
+    totalDinheiroConfirmado,
+    totalDinheiroPendente,
+    totalDinheiroSaidas,
+    totalDinheiroDisponivel,
+    entregasCategoria
+  };
+}

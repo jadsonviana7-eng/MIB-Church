@@ -60,6 +60,7 @@ export function getRouteType(loc = (typeof window !== 'undefined' ? window.locat
   if (
     pathname === '/doar-social' ||
     pathname.startsWith('/doar-social/') ||
+    pathname === '/api/share-doar-social' ||
     pathname === '/doar'
   ) {
     return 'doar-social';

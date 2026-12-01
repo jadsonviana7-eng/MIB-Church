@@ -552,11 +552,9 @@ export default function App() {
               evento_id,
               ministerio_id,
               funcao_id,
+              pessoa_id,
               status,
               justificativa,
-              substituido_por_pessoa_id,
-              pedido_substituicao,
-              created_at,
               pessoas:pessoa_id (
                 id,
                 nome
@@ -575,19 +573,23 @@ export default function App() {
                 nome
               )
             `)
-            .or('pedido_substituicao.eq.true,status.in.(recusado,falta_justificada,falta)')
-            .is('substituido_por_pessoa_id', null)
-            .gte('created_at', limiteDias.toISOString())
-            .order('created_at', { ascending: false })
+            .in('status', ['recusado', 'falta_justificada', 'falta'])
             .limit(20);
 
           if (!isPastorOuAdmin && ministeriosLideradosIds.length > 0) {
             querySubst = querySubst.in('ministerio_id', ministeriosLideradosIds);
           }
 
-          const { data: recusas, error: errRecusas } = await querySubst;
+          const { data: recusasBrutas, error: errRecusas } = await querySubst;
+          const recusas = (recusasBrutas || []).filter((esc) => {
+            const just = String(esc.justificativa || '');
+            if (just.includes('[SUBSTITUIDO_POR:')) return false;
+            const dtEv = esc.eventos_ministeriais?.data_evento;
+            if (dtEv && new Date(dtEv) < limiteDias) return false;
+            return true;
+          });
 
-          if (!errRecusas && recusas) {
+          if (!errRecusas && recusas.length > 0) {
             recusas.forEach(esc => {
               const nomePessoa = esc.pessoas?.nome || 'Voluntário';
               const nomeMin = esc.ministerios?.nome || 'Ministério';
@@ -1250,6 +1252,7 @@ export default function App() {
       window.location.pathname.startsWith('/vaquinha/') ||
       window.location.pathname === '/api/share-vaquinha' ||
       window.location.pathname === '/doar-social' ||
+      window.location.pathname === '/api/share-doar-social' ||
       window.location.pathname === '/doar' ||
       window.location.pathname === '/confirmar-social' ||
       window.location.pathname === '/lista-alimentos' ||
@@ -1460,7 +1463,7 @@ export default function App() {
     return <PublicSocialPage mode="vaquinha" />;
   }
 
-  if (window.location.pathname === '/doar-social' || window.location.pathname === '/doar') {
+  if (window.location.pathname === '/doar-social' || window.location.pathname === '/api/share-doar-social' || window.location.pathname === '/doar') {
     return <PublicSocialPage mode="doar-social" />;
   }
 
@@ -1811,23 +1814,41 @@ export default function App() {
       </aside>
 
 
-      {/* ── HEADER MOBILE PADRONIZADO (FAIXA AZUL RETANGULAR SEM RADIUS E SEM TÍTULO) ── */}
-      <div className="fixed top-0 inset-x-0 z-40 h-14 bg-gradient-to-r from-[#172554] via-[#1e3a8a] to-[#1e40af] text-white flex items-center justify-between px-3 sm:px-4 rounded-none shadow-md md:hidden print:hidden border-b border-blue-400/20">
-        {/* Setinha de voltar no topo (faixa azul), à esquerda */}
-        <div className="flex items-center w-10 z-10 shrink-0">
-          {mostrarBotaoVoltarMobile ? (
+      {/* ── HEADER MOBILE PADRONIZADO (FAIXA AZUL COM LOGO E MIB CHURCH À ESQUERDA) ── */}
+      <div className="fixed top-0 inset-x-0 z-40 h-14 bg-gradient-to-r from-[#172554] via-[#1e3a8a] to-[#1e40af] text-white flex items-center justify-between px-3 sm:px-4 rounded-none shadow-md md:hidden print:hidden border-b border-blue-400/20 gap-2">
+        {/* Canto esquerdo: setinha de voltar (quando aplicável) + Logo e MIB Church */}
+        <div className="flex items-center gap-2 z-10 min-w-0">
+          {mostrarBotaoVoltarMobile && (
             <button
               type="button"
               onClick={handleVoltarMobile}
-              className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 transition-all text-white cursor-pointer border border-white/10"
+              className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 transition-all text-white cursor-pointer border border-white/10 shrink-0"
               aria-label="Voltar"
               title="Voltar"
             >
-              <ChevronLeft size={22} strokeWidth={2.5} />
+              <ChevronLeft size={20} strokeWidth={2.5} />
             </button>
-          ) : (
-            <div className="w-9 h-9" />
           )}
+          <button
+            type="button"
+            onClick={() => navegar('dashboard')}
+            className="flex items-center gap-2.5 active:scale-95 transition-transform min-w-0 cursor-pointer"
+            title="Início — MIB Church"
+          >
+            <img
+              src="/logo-mib-mundau.png"
+              alt="Logo MIB Church"
+              className="h-9 w-9 object-contain bg-transparent shrink-0"
+            />
+            <div className="text-left min-w-0">
+              <span className="font-extrabold text-white text-sm tracking-tight block leading-tight truncate">
+                MIB Church
+              </span>
+              <span className="text-[8px] font-black text-blue-200/80 uppercase tracking-widest block leading-tight">
+                Sistema de Gestão
+              </span>
+            </div>
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5">

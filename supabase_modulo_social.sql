@@ -251,16 +251,28 @@ FROM (VALUES
 ) AS v(nome, categoria, unidade, quantidade_meta, ordem)
 WHERE NOT EXISTS (SELECT 1 FROM public.social_lista_alimentos_itens LIMIT 1);
 
--- 8. Configurações da Lista Digital de Alimentos (título, data/ocasião e local padrão)
+-- 8. Configurações da Lista Digital de Alimentos (título, meta de cestas, data/ocasião e local padrão)
 CREATE TABLE IF NOT EXISTS public.social_lista_alimentos_config (
   id TEXT PRIMARY KEY DEFAULT 'padrao',
   titulo TEXT NOT NULL DEFAULT 'Lista Solidária de Alimentos',
+  meta_cestas INTEGER NOT NULL DEFAULT 20,
   descricao_data TEXT DEFAULT 'Domingo, Culto de Santa Ceia',
   data_evento DATE,
   local_padrao TEXT NOT NULL DEFAULT 'Templo MIB Church',
   observacao_publica TEXT DEFAULT '',
   atualizado_em TIMESTAMPTZ DEFAULT now()
 );
+
+ALTER TABLE public.social_lista_alimentos_config
+  ADD COLUMN IF NOT EXISTS meta_cestas INTEGER NOT NULL DEFAULT 20;
+
+ALTER TABLE public.social_lista_alimentos_config
+  ADD COLUMN IF NOT EXISTS chave_pix TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS nome_recebedor_pix TEXT DEFAULT 'MIB CHURCH',
+  ADD COLUMN IF NOT EXISTS cidade_pix TEXT DEFAULT 'GARANHUNS';
+
+ALTER TABLE public.social_lista_alimentos_itens
+  ADD COLUMN IF NOT EXISTS qtd_por_cesta INTEGER NOT NULL DEFAULT 1;
 
 ALTER TABLE public.social_lista_alimentos_config ENABLE ROW LEVEL SECURITY;
 

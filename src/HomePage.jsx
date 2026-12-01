@@ -387,11 +387,11 @@ export default function HomePage({
       { id: 'pessoas', label: 'Pessoas', accessLabel: 'Pessoas', icon: MenuIcons.pessoas, submenu: 'todos', desc: 'Membros e aniversários' },
       { id: 'celulas', label: 'Células', accessLabel: 'Células', icon: MenuIcons.celulas, submenu: 'lista', desc: 'Relatórios e reuniões' },
       { id: 'financeiro', label: 'Financeiro', accessLabel: 'Financeiro', icon: MenuIcons.financeiro, submenu: 'resumo', desc: 'Fluxo e transações' },
+      { id: 'gestao', label: 'Gestor Ministerial', accessLabel: 'Gestão Ministerial', icon: MenuIcons.gestaoMinisterial, submenu: 'escalas', desc: 'Equipes e escalas' },
       { id: 'escolas', label: 'Escolas', accessLabel: 'Escolas', icon: MenuIcons.escolas, submenu: 'resumo', desc: 'Ensino bíblico e turmas' },
       { id: 'agenda', label: 'Agenda', accessLabel: 'Agenda', icon: MenuIcons.agenda, submenu: 'calendario', desc: 'Eventos e compromissos' },
       { id: 'utilitarios', label: 'Utilitários', accessLabel: 'Utilitários', icon: MenuIcons.utilitarios, submenu: 'resumo', desc: 'Ferramentas e testes' },
       { id: 'social', label: 'Ação Social', accessLabel: 'Social', icon: MenuIcons.social, submenu: 'resumo', desc: 'Vaquinhas e doações' },
-      { id: 'gestao', label: 'Gestor Ministerial', accessLabel: 'Gestão Ministerial', icon: MenuIcons.gestaoMinisterial, submenu: 'escalas', desc: 'Equipes e escalas' },
     ];
     return rawModules.filter(mod => hasAccess(mod.accessLabel));
   }, [hasAccess]);
@@ -408,8 +408,8 @@ export default function HomePage({
     <div className="space-y-5 pb-6">
       
       {/* 1. CABEÇALHO MOBILE PREMIUM */}
-      <div className="p-4 bg-linear-to-r from-[#202046] to-[#2a2a6b] dark:from-[#0f2454] dark:via-[#1d4ed8] dark:to-[#0284c7] dark:border dark:border-t-0 dark:border-blue-400/30 text-white rounded-b-2xl rounded-t-none shadow-md dark:shadow-[0_8px_24px_-6px_rgba(37,99,235,0.4)] space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      <div className="px-4 py-3.5 bg-linear-to-r from-[#202046] to-[#2a2a6b] dark:from-[#0f2454] dark:via-[#1d4ed8] dark:to-[#0284c7] dark:border dark:border-t-0 dark:border-blue-400/30 text-white rounded-b-2xl rounded-t-none shadow-md dark:shadow-[0_8px_24px_-6px_rgba(37,99,235,0.4)]">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
             {membroLogado?.foto_url ? (
               <img 
@@ -427,22 +427,24 @@ export default function HomePage({
               <h2 className="text-sm font-extrabold truncate text-blue-50 dark:text-white" title={nomeUsuario}>{nomeUsuario}</h2>
             </div>
           </div>
-          <span className="shrink-0 inline-block px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-blue-500/25 dark:bg-white/15 text-blue-200 dark:text-cyan-100 border border-blue-500/30 dark:border-cyan-200/35">
-            {cargoUsuario}
-          </span>
-        </div>
 
-        {membroCompletoLogado && (
-          <button
-            type="button"
-            onClick={() => setCarteirinhaAberta(true)}
-            className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold active:scale-[0.98] transition cursor-pointer shadow-xs"
-            title="Abrir minha carteirinha de membro"
-          >
-            <CreditCard size={15} />
-            <span>Minha Carteirinha Digital</span>
-          </button>
-        )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="inline-block px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider bg-blue-500/25 dark:bg-white/15 text-blue-200 dark:text-cyan-100 border border-blue-500/30 dark:border-cyan-200/35">
+              {cargoUsuario}
+            </span>
+            {membroCompletoLogado && (
+              <button
+                type="button"
+                onClick={() => setCarteirinhaAberta(true)}
+                className="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white active:scale-90 transition cursor-pointer shadow-xs"
+                title="Minha Carteirinha Digital"
+                aria-label="Abrir Minha Carteirinha Digital"
+              >
+                <CreditCard size={16} />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {carteirinhaAberta && membroCompletoLogado && (

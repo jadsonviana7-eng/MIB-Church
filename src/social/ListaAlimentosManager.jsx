@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
 import { InfoTooltipButton } from '../ui';
+import ModalCartaoAgradecimento from './ModalCartaoAgradecimento';
 import {
   getLinkPublicoListaAlimentos,
   getLinkCompartilhamentoListaAlimentos,
@@ -26,7 +27,9 @@ import {
   UserCheck,
   ChevronRight,
   Save,
-  RotateCcw
+  RotateCcw,
+  Settings,
+  HeartHandshake
 } from 'lucide-react';
 
 function normalizarNome(txt = '') {
@@ -71,24 +74,35 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   const [compromissos, setCompromissos] = useState([]);
   const [configLista, setConfigLista] = useState({
     titulo: 'Lista Solidária de Alimentos',
+    meta_cestas: 20,
     descricao_data: 'Domingo, Culto de Santa Ceia',
     data_evento: '',
     local_padrao: 'Templo MIB Church',
-    observacao_publica: ''
+    observacao_publica: '',
+    chave_pix: '',
+    nome_recebedor_pix: 'MIB CHURCH',
+    cidade_pix: 'GARANHUNS'
   });
   const [modalConfigAberto, setModalConfigAberto] = useState(false);
   const [formConfig, setFormConfig] = useState({
     titulo: 'Lista Solidária de Alimentos',
+    meta_cestas: 20,
     descricao_data: 'Domingo, Culto de Santa Ceia',
     data_evento: '',
     local_padrao: 'Templo MIB Church',
-    observacao_publica: ''
+    observacao_publica: '',
+    chave_pix: '',
+    nome_recebedor_pix: 'MIB CHURCH',
+    cidade_pix: 'GARANHUNS'
   });
+  const [recalcularMetas, setRecalcularMetas] = useState(true);
+  const [composicaoCesta, setComposicaoCesta] = useState({});
   const [salvandoConfig, setSalvandoConfig] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [tabelaAusente, setTabelaAusente] = useState(false);
 
   const [subAba, setSubAba] = useState('compromissos'); // 'compromissos' | 'itens'
+  const [cartaoAgradecimento, setCartaoAgradecimento] = useState(null);
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
 
@@ -107,8 +121,19 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   // Form novo item da lista
   const [novoNome, setNovoNome] = useState('');
   const [novaUnidade, setNovaUnidade] = useState('Pct');
-  const [novaMeta, setNovaMeta] = useState('20');
+  const [novaQtdPorCesta, setNovaQtdPorCesta] = useState('1');
   const [novaCategoria, setNovaCategoria] = useState('Cesta Básica');
+
+  // Edição inline de item da lista
+  const [editandoItemListaId, setEditandoItemListaId] = useState(null);
+  const [formEditItemLista, setFormEditItemLista] = useState({
+    nome: '',
+    unidade: 'Pct',
+    qtd_por_cesta: 1,
+    quantidade_meta: 20,
+    categoria: 'Cesta Básica'
+  });
+  const [salvandoItemLista, setSalvandoItemLista] = useState(false);
 
   const carregar = useCallback(async (silencioso = false) => {
     if (!silencioso) setCarregando(true);
@@ -148,10 +173,14 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
       if (!resCfg.error && resCfg.data) {
         setConfigLista({
           titulo: resCfg.data.titulo || 'Lista Solidária de Alimentos',
+          meta_cestas: Math.max(1, Number(resCfg.data.meta_cestas) || 20),
           descricao_data: resCfg.data.descricao_data || '',
           data_evento: resCfg.data.data_evento || '',
           local_padrao: resCfg.data.local_padrao || 'Templo MIB Church',
-          observacao_publica: resCfg.data.observacao_publica || ''
+          observacao_publica: resCfg.data.observacao_publica || '',
+          chave_pix: resCfg.data.chave_pix || '',
+          nome_recebedor_pix: resCfg.data.nome_recebedor_pix || 'MIB CHURCH',
+          cidade_pix: resCfg.data.cidade_pix || 'GARANHUNS'
         });
       }
     } catch (e) {
@@ -257,7 +286,8 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   );
 
   const kpis = useMemo(() => {
-    const metaTotal = itens.filter((i) => i.ativo).reduce((acc, i) => acc + (Number(i.quantidade_meta) || 0), 0);
+    const itensAtivos = itens.filter((i) => i.ativo);
+    const metaTotal = itensAtivos.reduce((acc, i) => acc + (Number(i.quantidade_meta) || 0), 0);
     const garantidos = compromissos
       .filter((c) => c.status !== 'cancelado')
       .reduce((acc, c) => acc + (Number(c.quantidade) || 0), 0);
@@ -265,8 +295,41 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
       .filter((c) => c.status === 'entregue')
       .reduce((acc, c) => acc + (Number(c.quantidade) || 0), 0);
     const doadoresPendentes = doadoresAgrupados.filter((g) => g.pendentesCount > 0).length;
-    return { metaTotal, garantidos, entregues, doadoresPendentes };
-  }, [itens, compromissos, doadoresAgrupados]);
+
+    const porCesta = Math.max(
+      1,
+      itensAtivos.reduce((acc, i) => acc + Math.max(1, Number(i.qtd_por_cesta) || 1), 0) || 12
+    );
+    const cestasMeta = Math.max(1, Number(configLista.meta_cestas) || Math.floor(metaTotal / porCesta) || 1);
+    const cestasGarantidas = Math.floor(garantidos / porCesta);
+    const cestasEntregues = Math.floor(entregues / porCesta);
+    const cestasGarantidasDec = (garantidos / porCesta).toFixed(1).replace('.', ',');
+    const cestasEntreguesDec = (entregues / porCesta).toFixed(1).replace('.', ',');
+    const cestasCompletas = itensAtivos.length > 0
+      ? Math.min(...itensAtivos.map((i) => {
+          const porItem = Math.max(1, Number(i.qtd_por_cesta) || 1);
+          return Math.floor(Number(statsPorItem[i.id]?.entregue || 0) / porItem);
+        }))
+      : 0;
+    const pctMeta = metaTotal > 0 ? Math.min(100, Math.round((garantidos / metaTotal) * 100)) : 0;
+    const pctEntregue = metaTotal > 0 ? Math.min(100, Math.round((entregues / metaTotal) * 100)) : 0;
+
+    return {
+      metaTotal,
+      garantidos,
+      entregues,
+      doadoresPendentes,
+      porCesta,
+      cestasMeta,
+      cestasGarantidas,
+      cestasEntregues,
+      cestasGarantidasDec,
+      cestasEntreguesDec,
+      cestasCompletas,
+      pctMeta,
+      pctEntregue
+    };
+  }, [itens, compromissos, doadoresAgrupados, configLista.meta_cestas, statsPorItem]);
 
   const linkPublico = getLinkPublicoListaAlimentos();
   const linkCompartilhar = getLinkCompartilhamentoListaAlimentos();
@@ -332,11 +395,21 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
     if (!error) {
       onToast?.(proximo === 'entregue' ? 'Item marcado como entregue!' : 'Item reaberto como pendente.');
       carregar(true);
+      if (proximo === 'entregue') {
+        const itemObj = mapaItens[comp.item_id];
+        setCartaoAgradecimento({
+          nomeDoador: comp.doador_nome || 'Querido(a) Apoiador(a)',
+          telefone: comp.doador_telefone || '',
+          resumoDoacao: `${comp.quantidade || 1}x ${itemObj?.nome || 'Alimento'}`,
+          categoria: configLista.titulo || 'Lista Solidária de Alimentos'
+        });
+      }
     }
   };
 
   const marcarTodosEntregues = async (grupo) => {
-    const pendentesIds = grupo.itens.filter((i) => i.status !== 'entregue').map((i) => i.id);
+    const pendentes = grupo.itens.filter((i) => i.status !== 'entregue');
+    const pendentesIds = pendentes.map((i) => i.id);
     if (pendentesIds.length === 0) return;
     const { error } = await supabase
       .from('social_lista_alimentos_compromissos')
@@ -345,6 +418,15 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
     if (!error) {
       onToast?.(`Todos os itens de ${grupo.nome} foram marcados como entregues!`);
       carregar(true);
+      const resumoItens = grupo.itens
+        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || 'Alimento'}`)
+        .join(' • ');
+      setCartaoAgradecimento({
+        nomeDoador: grupo.nome || 'Querido(a) Apoiador(a)',
+        telefone: grupo.telefone || '',
+        resumoDoacao: resumoItens,
+        categoria: configLista.titulo || 'Lista Solidária de Alimentos'
+      });
     }
   };
 
@@ -417,17 +499,26 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   const adicionarItem = async (e) => {
     e.preventDefault();
     if (!novoNome.trim()) return;
-    const { error } = await supabase.from('social_lista_alimentos_itens').insert([{
+    const qtdCesta = Math.max(1, parseInt(novaQtdPorCesta, 10) || 1);
+    const metaCalc = qtdCesta * Math.max(1, Number(configLista.meta_cestas) || 20);
+    const payload = {
       nome: novoNome.trim(),
       unidade: novaUnidade.trim() || 'UN',
-      quantidade_meta: Math.max(1, parseInt(novaMeta, 10) || 10),
+      qtd_por_cesta: qtdCesta,
+      quantidade_meta: metaCalc,
       categoria: novaCategoria.trim() || 'Cesta Básica',
       ativo: true,
       ordem: itens.length + 1
-    }]);
+    };
+    let { error } = await supabase.from('social_lista_alimentos_itens').insert([payload]);
+    if (error && String(error.message || '').includes('qtd_por_cesta')) {
+      const { qtd_por_cesta: _omit, ...fallback } = payload;
+      ({ error } = await supabase.from('social_lista_alimentos_itens').insert([fallback]));
+    }
     if (!error) {
       setNovoNome('');
-      onToast?.('Alimento adicionado à lista pública!');
+      setNovaQtdPorCesta('1');
+      onToast?.(`Alimento adicionado com meta automática de ${metaCalc} (${qtdCesta}/cesta × ${configLista.meta_cestas} cestas)!`);
       carregar(true);
     }
   };
@@ -440,7 +531,50 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   const excluirItem = async (id) => {
     if (!window.confirm('Remover este alimento da lista?')) return;
     await supabase.from('social_lista_alimentos_itens').delete().eq('id', id);
+    if (editandoItemListaId === id) setEditandoItemListaId(null);
     carregar(true);
+  };
+
+  const iniciarEdicaoItemLista = (item) => {
+    setEditandoItemListaId(item.id);
+    setFormEditItemLista({
+      nome: item.nome || '',
+      unidade: item.unidade || 'UN',
+      qtd_por_cesta: Math.max(1, Number(item.qtd_por_cesta) || 1),
+      quantidade_meta: Number(item.quantidade_meta) || 1,
+      categoria: item.categoria || 'Cesta Básica'
+    });
+  };
+
+  const salvarEdicaoItemLista = async (itemId) => {
+    if (!formEditItemLista.nome.trim()) return;
+    setSalvandoItemLista(true);
+    try {
+      const qtdCesta = Math.max(1, parseInt(formEditItemLista.qtd_por_cesta, 10) || 1);
+      const payload = {
+        nome: formEditItemLista.nome.trim(),
+        unidade: formEditItemLista.unidade.trim() || 'UN',
+        qtd_por_cesta: qtdCesta,
+        quantidade_meta: Math.max(1, parseInt(formEditItemLista.quantidade_meta, 10) || 1),
+        categoria: formEditItemLista.categoria.trim() || 'Cesta Básica'
+      };
+      let { error } = await supabase
+        .from('social_lista_alimentos_itens')
+        .update(payload)
+        .eq('id', itemId);
+      if (error && String(error.message || '').includes('qtd_por_cesta')) {
+        const { qtd_por_cesta: _omit, ...fallback } = payload;
+        ({ error } = await supabase.from('social_lista_alimentos_itens').update(fallback).eq('id', itemId));
+      }
+      if (error) throw error;
+      setEditandoItemListaId(null);
+      onToast?.('Item da lista atualizado com sucesso!');
+      carregar(true);
+    } catch {
+      onToast?.('Erro ao atualizar item da lista.');
+    } finally {
+      setSalvandoItemLista(false);
+    }
   };
 
   if (tabelaAusente) {
@@ -459,22 +593,42 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
     );
   }
 
+  const abrirModalConfig = () => {
+    setFormConfig(configLista);
+    const mapaComp = {};
+    itens.filter((i) => i.ativo).forEach((i) => {
+      mapaComp[i.id] = Math.max(1, Number(i.qtd_por_cesta) || 1);
+    });
+    setComposicaoCesta(mapaComp);
+    setRecalcularMetas(true);
+    setModalConfigAberto(true);
+  };
+
   const salvarConfigLista = async (e) => {
     e.preventDefault();
     setSalvandoConfig(true);
     try {
+      const metaCestasNum = Math.max(1, parseInt(formConfig.meta_cestas, 10) || 1);
       const payload = {
         id: 'padrao',
         titulo: formConfig.titulo.trim() || 'Lista Solidária de Alimentos',
+        meta_cestas: metaCestasNum,
         descricao_data: formConfig.descricao_data.trim(),
         data_evento: formConfig.data_evento || null,
         local_padrao: formConfig.local_padrao.trim() || 'Templo MIB Church',
         observacao_publica: formConfig.observacao_publica.trim(),
+        chave_pix: (formConfig.chave_pix || '').trim(),
+        nome_recebedor_pix: (formConfig.nome_recebedor_pix || 'MIB CHURCH').trim(),
+        cidade_pix: (formConfig.cidade_pix || 'GARANHUNS').trim(),
         atualizado_em: new Date().toISOString()
       };
-      const { error } = await supabase
+      let { error } = await supabase
         .from('social_lista_alimentos_config')
         .upsert([payload], { onConflict: 'id' });
+      if (error && (String(error.message || '').includes('meta_cestas') || String(error.message || '').includes('chave_pix'))) {
+        const { meta_cestas: _m, chave_pix: _c, nome_recebedor_pix: _n, cidade_pix: _ci, ...fallback } = payload;
+        ({ error } = await supabase.from('social_lista_alimentos_config').upsert([fallback], { onConflict: 'id' }));
+      }
       if (error) {
         if (String(error.message || '').includes('does not exist') || error.code === '42P01') {
           onToast?.('Execute o SQL atualizado (supabase_modulo_social.sql) para criar social_lista_alimentos_config.');
@@ -483,15 +637,46 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
         }
         return;
       }
+
+      // Salva a composição de cada item por cesta e recalcula a meta total de cada alimento ativo
+      const itensAtivos = itens.filter((i) => i.ativo);
+      await Promise.all(
+        itensAtivos.map(async (item) => {
+          const qtdPorCesta = Math.max(1, parseInt(composicaoCesta[item.id], 10) || Number(item.qtd_por_cesta) || 1);
+          const updateObj = recalcularMetas
+            ? { qtd_por_cesta: qtdPorCesta, quantidade_meta: qtdPorCesta * metaCestasNum }
+            : { qtd_por_cesta: qtdPorCesta };
+          const res = await supabase
+            .from('social_lista_alimentos_itens')
+            .update(updateObj)
+            .eq('id', item.id);
+          if (res.error && String(res.error.message || '').includes('qtd_por_cesta') && recalcularMetas) {
+            await supabase
+              .from('social_lista_alimentos_itens')
+              .update({ quantidade_meta: qtdPorCesta * metaCestasNum })
+              .eq('id', item.id);
+          }
+        })
+      );
+
       setConfigLista({
         titulo: payload.titulo,
+        meta_cestas: metaCestasNum,
         descricao_data: payload.descricao_data,
         data_evento: payload.data_evento || '',
         local_padrao: payload.local_padrao,
-        observacao_publica: payload.observacao_publica
+        observacao_publica: payload.observacao_publica,
+        chave_pix: payload.chave_pix,
+        nome_recebedor_pix: payload.nome_recebedor_pix,
+        cidade_pix: payload.cidade_pix
       });
       setModalConfigAberto(false);
-      onToast?.('Informações da lista atualizadas!');
+      onToast?.(
+        recalcularMetas
+          ? `Configurações salvas e metas recalculadas para ${metaCestasNum} cestas básicas!`
+          : 'Configurações da lista atualizadas!'
+      );
+      carregar(true);
     } finally {
       setSalvandoConfig(false);
     }
@@ -502,7 +687,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
   return (
     <div className="space-y-4">
       {/* Banner do Link Público da Lista de Alimentos */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-800 via-teal-800 to-slate-900 border border-emerald-700/40 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full">
             <ShoppingBasket size={12} /> Lista Digital Pública de Alimentos
@@ -515,6 +700,9 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-emerald-50">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/25">
+              <ShoppingBasket size={12} /> Meta: {kpis.cestasMeta} {kpis.cestasMeta === 1 ? 'cesta' : 'cestas'}
+            </span>
             {(configLista.descricao_data || configLista.data_evento) && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/20">
                 <Calendar size={12} />
@@ -534,13 +722,10 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setFormConfig(configLista);
-              setModalConfigAberto(true);
-            }}
-            className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            onClick={abrirModalConfig}
+            className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
           >
-            <Edit3 size={14} /> Editar Data / Local
+            <Settings size={14} /> Configurar Lista
           </button>
           <button
             type="button"
@@ -584,18 +769,103 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954]">
           <p className="text-[10px] font-black uppercase text-slate-400">Meta da Lista</p>
           <p className="text-xl font-black text-slate-800 dark:text-white mt-1">{kpis.metaTotal}</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+            ≈ {kpis.cestasMeta} {kpis.cestasMeta === 1 ? 'cesta' : 'cestas'}
+          </p>
         </div>
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954]">
           <p className="text-[10px] font-black uppercase text-slate-400">Garantidos</p>
           <p className="text-xl font-black text-teal-600 dark:text-teal-400 mt-1">{kpis.garantidos}</p>
+          <p className="text-[11px] font-bold text-teal-600/80 dark:text-teal-400/80 mt-0.5">
+            ≈ {kpis.cestasGarantidas > 0 ? kpis.cestasGarantidas : kpis.cestasGarantidasDec} cestas
+          </p>
         </div>
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954]">
           <p className="text-[10px] font-black uppercase text-slate-400">Já Entregues</p>
           <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{kpis.entregues}</p>
+          <p className="text-[11px] font-bold text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
+            ≈ {kpis.cestasEntregues > 0 ? kpis.cestasEntregues : kpis.cestasEntreguesDec} cestas
+          </p>
         </div>
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954]">
           <p className="text-[10px] font-black uppercase text-slate-400">Doadores Pendentes</p>
           <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">{kpis.doadoresPendentes}</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+            Aguardando entrega
+          </p>
+        </div>
+      </div>
+
+      {/* Estimativa de Cestas Básicas para Doação */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#17223b] border border-emerald-200/80 dark:border-emerald-900/50 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+              <ShoppingBasket size={16} />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                Estimativa de Cestas Básicas
+              </h4>
+              <InfoTooltipButton
+                texto="Divide o total de alimentos da meta, garantidos e entregues pela quantidade de itens que compõem 1 cesta básica. 'Completas' indica quantas cestas já podem ser montadas com pelo menos 1 unidade entregue de cada item ativo da lista."
+                size={13}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
+              {kpis.porCesta} itens/cesta
+            </span>
+            <button
+              type="button"
+              onClick={abrirModalConfig}
+              className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 hover:bg-emerald-100 cursor-pointer"
+            >
+              <Settings size={12} /> Ajustar Meta
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+            <p className="text-[10px] font-bold uppercase text-slate-400">Meta de Cestas</p>
+            <p className="text-lg font-black text-slate-800 dark:text-white">{kpis.cestasMeta}</p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30">
+            <p className="text-[10px] font-bold uppercase text-teal-600 dark:text-teal-400">Previstas (Lista)</p>
+            <p className="text-lg font-black text-teal-700 dark:text-teal-300">
+              {kpis.cestasGarantidas > 0 ? kpis.cestasGarantidas : kpis.cestasGarantidasDec}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30">
+            <p className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Arrecadadas</p>
+            <p className="text-lg font-black text-emerald-700 dark:text-emerald-300">
+              {kpis.cestasEntregues > 0 ? kpis.cestasEntregues : kpis.cestasEntreguesDec}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30">
+            <p className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">100% Completas</p>
+            <p className="text-lg font-black text-blue-700 dark:text-blue-300">{kpis.cestasCompletas}</p>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <span>Progresso para {kpis.cestasMeta} cestas ({kpis.metaTotal} itens)</span>
+            <span className="text-emerald-600 dark:text-emerald-400">{kpis.pctMeta}% garantido • {kpis.pctEntregue}% entregue</span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
+            <div
+              className="h-full rounded-full bg-teal-400/50 dark:bg-teal-500/40 absolute inset-y-0 left-0 transition-all duration-500"
+              style={{ width: `${kpis.pctMeta}%` }}
+            />
+            <div
+              className="h-full rounded-full bg-emerald-500 absolute inset-y-0 left-0 transition-all duration-500"
+              style={{ width: `${kpis.pctEntregue}%` }}
+            />
+          </div>
         </div>
       </div>
 
@@ -787,12 +1057,14 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Meta (Qtd)</label>
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                Qtd/Cesta (Meta: {(Math.max(1, parseInt(novaQtdPorCesta, 10) || 1)) * kpis.cestasMeta})
+              </label>
               <input
                 type="number"
                 min="1"
-                value={novaMeta}
-                onChange={(e) => setNovaMeta(e.target.value)}
+                value={novaQtdPorCesta}
+                onChange={(e) => setNovaQtdPorCesta(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none"
               />
             </div>
@@ -811,6 +1083,88 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
               const st = statsPorItem[item.id] || { comprometido: 0, entregue: 0 };
               const meta = Number(item.quantidade_meta) || 1;
               const pct = Math.min(100, Math.round((st.comprometido / meta) * 100));
+              const emEdicao = editandoItemListaId === item.id;
+
+              if (emEdicao) {
+                return (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-emerald-400 dark:border-emerald-700 space-y-2.5"
+                  >
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Nome do Alimento</label>
+                      <input
+                        value={formEditItemLista.nome}
+                        onChange={(e) => setFormEditItemLista((prev) => ({ ...prev, nome: e.target.value }))}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-xs font-bold outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Unidade</label>
+                        <input
+                          value={formEditItemLista.unidade}
+                          onChange={(e) => setFormEditItemLista((prev) => ({ ...prev, unidade: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-xs font-bold outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Qtd/Cesta</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={formEditItemLista.qtd_por_cesta}
+                          onChange={(e) => {
+                            const q = Math.max(1, parseInt(e.target.value, 10) || 1);
+                            setFormEditItemLista((prev) => ({
+                              ...prev,
+                              qtd_por_cesta: e.target.value,
+                              quantidade_meta: q * kpis.cestasMeta
+                            }));
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-xs font-bold outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Meta Total</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={formEditItemLista.quantidade_meta}
+                          onChange={(e) => setFormEditItemLista((prev) => ({ ...prev, quantidade_meta: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-xs font-bold outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Categoria</label>
+                        <input
+                          value={formEditItemLista.categoria}
+                          onChange={(e) => setFormEditItemLista((prev) => ({ ...prev, categoria: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-xs font-bold outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditandoItemListaId(null)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={salvandoItemLista}
+                        onClick={() => salvarEdicaoItemLista(item.id)}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <Save size={13} /> Salvar
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={item.id}
@@ -833,7 +1187,15 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                       >
                         {item.ativo ? 'Visível' : 'Oculto'}
                       </button>
-                      <button type="button" onClick={() => excluirItem(item.id)} className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer">
+                      <button
+                        type="button"
+                        onClick={() => iniciarEdicaoItemLista(item)}
+                        className="p-1.5 text-slate-400 hover:text-blue-500 cursor-pointer"
+                        title="Editar item"
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                      <button type="button" onClick={() => excluirItem(item.id)} className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer" title="Excluir item">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -1069,7 +1431,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
               >
                 <MessageCircle size={15} /> Lembrar Doador no WhatsApp
               </button>
-              {doadorModal.pendentesCount > 0 && (
+              {doadorModal.pendentesCount > 0 ? (
                 <button
                   type="button"
                   onClick={() => marcarTodosEntregues(doadorModal)}
@@ -1077,31 +1439,48 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                 >
                   <CheckCircle2 size={15} /> Marcar Todos Entregues
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCartaoAgradecimento({
+                      nomeDoador: doadorModal.nome || 'Querido(a) Apoiador(a)',
+                      telefone: doadorModal.telefone || '',
+                      resumoDoacao: doadorModal.itens
+                        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || 'Alimento'}`)
+                        .join(' • '),
+                      categoria: configLista.titulo || 'Lista Solidária de Alimentos'
+                    })
+                  }
+                  className="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <HeartHandshake size={15} /> Cartão de Agradecimento
+                </button>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL EDITAR INFORMAÇÕES DA LISTA (DATA / OCASIÃO / LOCAL) */}
+      {/* MODAL CONFIGURAR LISTA DE ALIMENTOS (META DE CESTAS + DATA + LOCAL) */}
       {modalConfigAberto && (
         <div
           className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 pb-4 sm:p-4 animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[86dvh]">
+          <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[88dvh]">
             <div className="shrink-0 p-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Calendar size={18} />
-                <h3 className="font-black text-sm">Informações da Lista de Alimentos</h3>
+                <Settings size={18} />
+                <h3 className="font-black text-sm">Configurações da Lista de Alimentos</h3>
               </div>
               <button type="button" onClick={() => setModalConfigAberto(false)} className="p-1.5 rounded-xl hover:bg-white/15 cursor-pointer">
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={salvarConfigLista} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+            <form onSubmit={salvarConfigLista} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Título da Lista</label>
                 <input
@@ -1112,6 +1491,98 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none"
                 />
               </div>
+
+              {/* Meta de Cestas Básicas + Composição de 1 Cesta */}
+              {(() => {
+                const itensAtivosModal = itens.filter((i) => i.ativo);
+                const metaCestasModal = Math.max(1, parseInt(formConfig.meta_cestas, 10) || 1);
+                const totalPorCestaModal = itensAtivosModal.reduce(
+                  (acc, i) => acc + Math.max(1, parseInt(composicaoCesta[i.id], 10) || Number(i.qtd_por_cesta) || 1),
+                  0
+                );
+                return (
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <label className="block text-xs font-black text-emerald-800 dark:text-emerald-200">
+                          Meta de Cestas Básicas
+                        </label>
+                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                          Defina quantas cestas e a quantidade de cada item por cesta
+                        </p>
+                      </div>
+                      <input
+                        type="number"
+                        min="1"
+                        max="999"
+                        value={formConfig.meta_cestas}
+                        onChange={(e) => setFormConfig((prev) => ({ ...prev, meta_cestas: e.target.value }))}
+                        required
+                        className="w-24 px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-base font-black text-center text-emerald-700 dark:text-emerald-300 outline-none"
+                      />
+                    </div>
+
+                    {/* Composição por item em 1 Cesta */}
+                    {itensAtivosModal.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 px-1">
+                          <span>Composição de 1 Cesta ({itensAtivosModal.length} alimentos)</span>
+                          <span>Qtd/cesta → Meta</span>
+                        </div>
+                        <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                          {itensAtivosModal.map((it) => {
+                            const qtdC = Math.max(1, parseInt(composicaoCesta[it.id], 10) || Number(it.qtd_por_cesta) || 1);
+                            const metaItem = qtdC * metaCestasModal;
+                            return (
+                              <div
+                                key={it.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/70 border border-emerald-200/60 dark:border-emerald-900/50"
+                              >
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate flex-1">
+                                  {it.nome}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="50"
+                                    value={composicaoCesta[it.id] ?? qtdC}
+                                    onChange={(e) =>
+                                      setComposicaoCesta((prev) => ({ ...prev, [it.id]: e.target.value }))
+                                    }
+                                    aria-label={`Quantidade de ${it.nome} por cesta`}
+                                    className="w-14 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#17223b] text-xs font-black text-center text-slate-800 dark:text-white outline-none"
+                                  />
+                                  <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 w-16 text-right">
+                                    → {metaItem} {it.unidade}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/60 text-[11px] text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                      <span>Total ({totalPorCestaModal} itens/cesta × {metaCestasModal} cestas):</span>
+                      <strong className="text-emerald-700 dark:text-emerald-400 text-xs">
+                        {metaCestasModal * totalPorCestaModal} unidades
+                      </strong>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={recalcularMetas}
+                        onChange={(e) => setRecalcularMetas(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600 rounded"
+                      />
+                      <span>Recalcular automaticamente a meta de todos os alimentos ativos</span>
+                    </label>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-7">
@@ -1145,6 +1616,42 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                 />
               </div>
 
+              {/* PIX para Doação em Dinheiro na Lista de Alimentos */}
+              <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/50 space-y-2.5">
+                <p className="text-[11px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                  PIX para Doação em Dinheiro (QR Code na Lista Pública)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Chave PIX</label>
+                    <input
+                      value={formConfig.chave_pix || ''}
+                      onChange={(e) => setFormConfig((prev) => ({ ...prev, chave_pix: e.target.value }))}
+                      placeholder="CNPJ, CPF, E-mail ou Tel"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Recebedor</label>
+                    <input
+                      value={formConfig.nome_recebedor_pix || ''}
+                      onChange={(e) => setFormConfig((prev) => ({ ...prev, nome_recebedor_pix: e.target.value }))}
+                      placeholder="MIB CHURCH"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Cidade</label>
+                    <input
+                      value={formConfig.cidade_pix || ''}
+                      onChange={(e) => setFormConfig((prev) => ({ ...prev, cidade_pix: e.target.value }))}
+                      placeholder="GARANHUNS"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Aviso / Observação na Capa (opcional)</label>
                 <textarea
@@ -1162,12 +1669,18 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                 Cancelar
               </button>
               <button type="button" disabled={salvandoConfig} onClick={salvarConfigLista} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                <Save size={14} /> Salvar Informações
+                <Save size={14} /> Salvar Configurações
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <ModalCartaoAgradecimento
+        aberto={Boolean(cartaoAgradecimento)}
+        onFechar={() => setCartaoAgradecimento(null)}
+        dados={cartaoAgradecimento}
+      />
     </div>
   );
 }

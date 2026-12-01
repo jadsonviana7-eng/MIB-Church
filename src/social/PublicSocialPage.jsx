@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '../supabaseClient';
+import { InfoTooltipButton } from '../ui';
 import ModalKitMidiasSociais from './ModalKitMidiasSociais';
 import {
   gerarPayloadPixSocial,
@@ -30,10 +31,217 @@ import {
   ArrowRight,
   Heart,
   FileCheck2,
-  AlertCircle
+  AlertCircle,
+  Plus,
+  Minus,
+  Shirt,
+  Trash2,
+  Hammer,
+  Baby
 } from 'lucide-react';
 
 const PRESETS_PIX = [20, 50, 100, 200];
+
+const MEDICAMENTOS_DOAVEIS_GRUPOS = [
+  {
+    titulo: 'Medicamentos — Uso Adulto',
+    itens: [
+      'Dipirona Adulto 500mg / 1g (lacrado)',
+      'Paracetamol Adulto 500mg / 750mg (lacrado)',
+      'Ibuprofeno Adulto (lacrado)',
+      'Antiácido / Sal de Frutas (lacrado)',
+      'Sais de Reidratação Oral Adulto (lacrado)',
+      'Polivitamínico Adulto (lacrado)'
+    ]
+  },
+  {
+    titulo: 'Medicamentos — Uso Pediátrico',
+    itens: [
+      'Dipirona Gotas / Xarope Pediátrico (lacrado)',
+      'Paracetamol Gotas / Suspensão Pediátrico (lacrado)',
+      'Ibuprofeno Gotas Pediátrico (lacrado)',
+      'Soro Fisiológico Nasal Infantil (lacrado)',
+      'Sais de Reidratação Oral Pediátrico (lacrado)',
+      'Vitamina / Suplemento Infantil (lacrado)',
+      'Pomada para Assaduras Infantil (lacrada)'
+    ]
+  },
+  {
+    titulo: 'Curativos, Higiene & Cuidados',
+    itens: [
+      'Soro Fisiológico 0,9% (lacrado)',
+      'Gaze Estéril (lacrada)',
+      'Esparadrapo / Micropore',
+      'Curativo Adesivo (Band-Aid)',
+      'Álcool 70% (lacrado)',
+      'Algodão Hidrófilo (lacrado)',
+      'Fralda Infantil (lacrada)',
+      'Fralda Geriátrica (lacrada)'
+    ]
+  },
+  {
+    titulo: 'Equipamentos & Mobilidade',
+    itens: [
+      'Termômetro Digital',
+      'Aparelho de Pressão',
+      'Glicosímetro / Fitas de Glicemia',
+      'Inalador / Nebulizador',
+      'Muleta',
+      'Bengala',
+      'Andador'
+    ]
+  }
+];
+
+const MEDICAMENTOS_NAO_DOAVEIS = [
+  'Vencidos ou com menos de 6 meses de validade',
+  'Abertos, violados, sem caixa original ou sem lote/validade legíveis',
+  'Controlados (tarja preta / receita especial — Portaria 344/98)',
+  'Antibióticos (tarja vermelha com retenção de receita)',
+  'Termolábeis / de geladeira (insulinas, vacinas, colírios refrigerados)',
+  'Manipulados (fórmulas individuais) e amostras grátis'
+];
+
+const VESTUARIO_TIPOS = [
+  'Camiseta / Blusa',
+  'Calça / Jeans',
+  'Bermuda / Short',
+  'Vestido / Saia',
+  'Casaco / Moletom / Agasalho',
+  'Pijama',
+  'Roupa Íntima / Meias (novas)',
+  'Calçado / Tênis / Chinelo',
+  'Cobertor / Manta / Edredom',
+  'Lençol / Toalha',
+  'Boné / Touca / Cachecol'
+];
+
+const VESTUARIO_GENEROS = ['Feminino', 'Masculino', 'Unissex'];
+const VESTUARIO_FAIXAS = ['Adulto', 'Infantil', 'Bebê'];
+
+function getTamanhosVestuario(tipo, faixa) {
+  if (tipo === 'Calçado / Tênis / Chinelo') {
+    if (faixa === 'Adulto') return ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45+'];
+    if (faixa === 'Bebê') return ['14-15', '16-17', '18-19', '20-21'];
+    return ['22-23', '24-25', '26-27', '28-29', '30-31', '32-33'];
+  }
+  if (tipo === 'Cobertor / Manta / Edredom' || tipo === 'Lençol / Toalha') {
+    return ['Solteiro', 'Casal', 'Infantil / Berço', 'Único'];
+  }
+  if (tipo === 'Boné / Touca / Cachecol') {
+    return ['Único', 'Infantil', 'Adulto'];
+  }
+  if (faixa === 'Bebê') return ['RN', 'P (0-3m)', 'M (3-6m)', 'G (6-9m)', 'GG (9-12m)', '1 ano'];
+  if (faixa === 'Infantil') return ['2 anos', '4 anos', '6 anos', '8 anos', '10 anos', '12 anos', '14 anos', '16 anos'];
+  return ['PP', 'P', 'M', 'G', 'GG', 'XG / Plus Size'];
+}
+
+const REFORMA_MORADIA_GRUPOS = [
+  {
+    titulo: 'Alvenaria & Estrutura',
+    itens: [
+      'Cimento (saco 50kg)',
+      'Areia Lavada (saco / m³)',
+      'Brita / Pedra (saco / m³)',
+      'Tijolo / Bloco Cerâmico (cento)',
+      'Argamassa / Reboco (saco 20kg)',
+      'Cal Hidratada (saco 20kg)',
+      'Vergalhão / Ferro de Construção'
+    ]
+  },
+  {
+    titulo: 'Telhado & Cobertura',
+    itens: [
+      'Telha Cerâmica / Fibrocimento',
+      'Madeira / Caibro / Ripa',
+      'Impermeabilizante / Manta Asfáltica',
+      'Lona Plástica Reforçada'
+    ]
+  },
+  {
+    titulo: 'Hidráulica & Elétrica',
+    itens: [
+      'Tubo PVC / Encanamento',
+      'Conexões PVC (joelho, T, luva)',
+      'Torneira / Registro / Sifão',
+      'Caixa d’Água',
+      'Fio / Cabo Elétrico',
+      'Tomada / Interruptor / Disjuntor',
+      'Lâmpada LED'
+    ]
+  },
+  {
+    titulo: 'Pintura, Acabamento & Esquadrias',
+    itens: [
+      'Tinta Látex / Acrílica',
+      'Massa Corrida / Massa Acrílica',
+      'Rolo / Pincel / Lixa de Pintura',
+      'Piso Cerâmico / Revestimento (caixa)',
+      'Rejunte (pacote)',
+      'Porta / Janela',
+      'Fechadura / Dobradiça'
+    ]
+  },
+  {
+    titulo: 'Fixação & Apoio Voluntário',
+    itens: [
+      'Pregos / Parafusos / Buchas',
+      'Mão de Obra Voluntária (Pedreiro / Pintor / Eletricista)'
+    ]
+  }
+];
+
+const ENXOVAL_BEBE_GRUPOS = [
+  {
+    titulo: 'Roupas de Bebê (RN / P / M)',
+    itens: [
+      'Body Manga Curta (RN / P / M)',
+      'Body Manga Longa (RN / P / M)',
+      'Mijão / Culote de Algodão',
+      'Macacão Longo (TipTop)',
+      'Meias de Bebê (par)',
+      'Touca e Luvas de Recém-Nascido',
+      'Casaquinho / Agasalho de Bebê'
+    ]
+  },
+  {
+    titulo: 'Higiene & Troca (Uso Diário)',
+    itens: [
+      'Fralda Descartável RN (pacote)',
+      'Fralda Descartável P (pacote)',
+      'Fralda Descartável M (pacote)',
+      'Fralda Descartável G / XG (pacote)',
+      'Lenço Umedecido (pacote)',
+      'Pomada para Assaduras (lacrada)',
+      'Sabonete Líquido Neutro Infantil (lacrado)',
+      'Algodão em Bolas / Discos (lacrado)',
+      'Álcool 70% para Coto Umbilical (lacrado)',
+      'Kit Cuidados Unhas (tesourinha sem ponta)'
+    ]
+  },
+  {
+    titulo: 'Banho, Sono & Passeio',
+    itens: [
+      'Toalha de Banho Fraldada / com Capuz',
+      'Fraldinha de Boca (paninho)',
+      'Cueiro / Fralda Grande de Pano',
+      'Manta / Cobertor de Bebê',
+      'Jogo de Lençol de Berço',
+      'Mosquiteiro de Berço',
+      'Banheira de Bebê',
+      'Carrinho / Bebê Conforto'
+    ]
+  },
+  {
+    titulo: 'Apoio à Mamãe & Acolhimento',
+    itens: [
+      'Bolsa / Mochila Maternidade',
+      'Absorvente Noturno Pós-Parto (lacrado)',
+      'Absorvente para Seios (lacrado)',
+      'Mamadeira / Chupeta (nova e lacrada)'
+    ]
+  }
+];
 
 export default function PublicSocialPage({ mode = 'vaquinha' }) {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -65,6 +273,197 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
   const [itemTipoId, setItemTipoId] = useState('');
   const [itemDesc, setItemDesc] = useState('');
   const [itemQtd, setItemQtd] = useState('1');
+  const [medsSelecionados, setMedsSelecionados] = useState({});
+
+  const ehCategoriaMedicamentos = useMemo(() => {
+    const catSel = tiposAcao.find((t) => String(t.id) === String(itemTipoId));
+    const nomeNorm = String(catSel?.nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return nomeNorm.includes('medicament') || nomeNorm.includes('saude');
+  }, [tiposAcao, itemTipoId]);
+
+  const ehCategoriaVestuario = useMemo(() => {
+    const catSel = tiposAcao.find((t) => String(t.id) === String(itemTipoId));
+    const nomeNorm = String(catSel?.nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return nomeNorm.includes('vestuario') || nomeNorm.includes('agasalho') || nomeNorm.includes('roupa');
+  }, [tiposAcao, itemTipoId]);
+
+  const ehCategoriaReforma = useMemo(() => {
+    const catSel = tiposAcao.find((t) => String(t.id) === String(itemTipoId));
+    const nomeNorm = String(catSel?.nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return nomeNorm.includes('reforma') || nomeNorm.includes('moradia') || nomeNorm.includes('construcao');
+  }, [tiposAcao, itemTipoId]);
+
+  const ehCategoriaEnxoval = useMemo(() => {
+    const catSel = tiposAcao.find((t) => String(t.id) === String(itemTipoId));
+    const nomeNorm = String(catSel?.nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return nomeNorm.includes('enxoval') || nomeNorm.includes('bebe') || nomeNorm.includes('maternidad');
+  }, [tiposAcao, itemTipoId]);
+
+  const [enxovalSelecionados, setEnxovalSelecionados] = useState({});
+
+  const enxovalMarcadosLista = useMemo(
+    () => Object.entries(enxovalSelecionados).filter(([, qtd]) => qtd > 0),
+    [enxovalSelecionados]
+  );
+
+  const alternarEnxoval = (nome) => {
+    setEnxovalSelecionados((prev) => {
+      if (prev[nome] > 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: 1 };
+    });
+  };
+
+  const ajustarQtdEnxoval = (nome, delta) => {
+    setEnxovalSelecionados((prev) => {
+      const prox = (prev[nome] || 0) + delta;
+      if (prox <= 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: prox };
+    });
+  };
+
+  const [reformaSelecionados, setReformaSelecionados] = useState({});
+
+  const reformaMarcadosLista = useMemo(
+    () => Object.entries(reformaSelecionados).filter(([, qtd]) => qtd > 0),
+    [reformaSelecionados]
+  );
+
+  const alternarReforma = (nome) => {
+    setReformaSelecionados((prev) => {
+      if (prev[nome] > 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: 1 };
+    });
+  };
+
+  const ajustarQtdReforma = (nome, delta) => {
+    setReformaSelecionados((prev) => {
+      const prox = (prev[nome] || 0) + delta;
+      if (prox <= 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: prox };
+    });
+  };
+
+  const [vestTipo, setVestTipo] = useState(VESTUARIO_TIPOS[0]);
+  const [vestGenero, setVestGenero] = useState('Feminino');
+  const [vestFaixa, setVestFaixa] = useState('Adulto');
+  const [vestTamanho, setVestTamanho] = useState('M');
+  const [vestQtd, setVestQtd] = useState(1);
+  const [vestuarioItens, setVestuarioItens] = useState([]);
+
+  const tamanhosVestuarioDisponiveis = useMemo(
+    () => getTamanhosVestuario(vestTipo, vestFaixa),
+    [vestTipo, vestFaixa]
+  );
+
+  const mudarTipoVestuario = (novoTipo) => {
+    setVestTipo(novoTipo);
+    const novosTams = getTamanhosVestuario(novoTipo, vestFaixa);
+    if (!novosTams.includes(vestTamanho)) {
+      setVestTamanho(novosTams[Math.min(2, novosTams.length - 1)] || novosTams[0]);
+    }
+  };
+
+  const mudarFaixaVestuario = (novaFaixa) => {
+    setVestFaixa(novaFaixa);
+    const novosTams = getTamanhosVestuario(vestTipo, novaFaixa);
+    if (!novosTams.includes(vestTamanho)) {
+      setVestTamanho(novosTams[Math.min(2, novosTams.length - 1)] || novosTams[0]);
+    }
+  };
+
+  const formatarLabelVestuario = (it) =>
+    `${it.tipo} (${it.genero}, ${it.faixa}, Tam. ${it.tamanho})`;
+
+  const adicionarItemVestuario = () => {
+    const qtdNum = Math.max(1, parseInt(vestQtd, 10) || 1);
+    const chave = `${vestTipo}|${vestGenero}|${vestFaixa}|${vestTamanho}`;
+    setVestuarioItens((prev) => {
+      const idx = prev.findIndex((x) => x.chave === chave);
+      if (idx >= 0) {
+        return prev.map((x, i) => (i === idx ? { ...x, qtd: x.qtd + qtdNum } : x));
+      }
+      return [
+        ...prev,
+        {
+          chave,
+          tipo: vestTipo,
+          genero: vestGenero,
+          faixa: vestFaixa,
+          tamanho: vestTamanho,
+          qtd: qtdNum
+        }
+      ];
+    });
+    setVestQtd(1);
+  };
+
+  const ajustarQtdVestuario = (chave, delta) => {
+    setVestuarioItens((prev) =>
+      prev
+        .map((x) => (x.chave === chave ? { ...x, qtd: x.qtd + delta } : x))
+        .filter((x) => x.qtd > 0)
+    );
+  };
+
+  const removerItemVestuario = (chave) => {
+    setVestuarioItens((prev) => prev.filter((x) => x.chave !== chave));
+  };
+
+  const medsMarcadosLista = useMemo(
+    () => Object.entries(medsSelecionados).filter(([, qtd]) => qtd > 0),
+    [medsSelecionados]
+  );
+
+  const alternarMed = (nome) => {
+    setMedsSelecionados((prev) => {
+      if (prev[nome] > 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: 1 };
+    });
+  };
+
+  const ajustarQtdMed = (nome, delta) => {
+    setMedsSelecionados((prev) => {
+      const prox = (prev[nome] || 0) + delta;
+      if (prox <= 0) {
+        const copia = { ...prev };
+        delete copia[nome];
+        return copia;
+      }
+      return { ...prev, [nome]: prox };
+    });
+  };
 
   // Dados para modo 'confirmar-social'
   const [entrega, setEntrega] = useState(null);
@@ -215,7 +614,73 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
 
   const registrarDoacaoItemPublica = async (e) => {
     e.preventDefault();
-    if (!itemDesc.trim()) return setErro('Descreva o item que deseja doar.');
+    const partes = [];
+    let qtdTotal = 0;
+
+    if (ehCategoriaMedicamentos && medsMarcadosLista.length > 0) {
+      for (const [nome, qtd] of medsMarcadosLista) {
+        partes.push(`${qtd}x ${nome}`);
+        qtdTotal += Number(qtd) || 1;
+      }
+    }
+
+    if (ehCategoriaVestuario) {
+      if (vestuarioItens.length > 0) {
+        for (const it of vestuarioItens) {
+          partes.push(`${it.qtd}x ${formatarLabelVestuario(it)}`);
+          qtdTotal += Number(it.qtd) || 1;
+        }
+      } else if (!itemDesc.trim()) {
+        const qAtual = Math.max(1, parseInt(vestQtd, 10) || 1);
+        partes.push(
+          `${qAtual}x ${formatarLabelVestuario({
+            tipo: vestTipo,
+            genero: vestGenero,
+            faixa: vestFaixa,
+            tamanho: vestTamanho
+          })}`
+        );
+        qtdTotal += qAtual;
+      }
+    }
+
+    if (ehCategoriaReforma && reformaMarcadosLista.length > 0) {
+      for (const [nome, qtd] of reformaMarcadosLista) {
+        partes.push(`${qtd}x ${nome}`);
+        qtdTotal += Number(qtd) || 1;
+      }
+    }
+
+    if (ehCategoriaEnxoval && enxovalMarcadosLista.length > 0) {
+      for (const [nome, qtd] of enxovalMarcadosLista) {
+        partes.push(`${qtd}x ${nome}`);
+        qtdTotal += Number(qtd) || 1;
+      }
+    }
+
+    if (itemDesc.trim()) {
+      const qExtra = parseFloat(String(itemQtd).replace(',', '.')) || 1;
+      partes.push(partes.length > 0 ? `${qExtra}x ${itemDesc.trim()}` : itemDesc.trim());
+      qtdTotal += qExtra;
+    }
+
+    if (partes.length === 0) {
+      return setErro(
+        ehCategoriaMedicamentos
+          ? 'Marque pelo menos 1 item na lista de medicamentos/saúde ou descreva outro item.'
+          : ehCategoriaVestuario
+            ? 'Adicione pelo menos 1 peça de vestuário ou descreva o item.'
+            : ehCategoriaReforma
+              ? 'Marque pelo menos 1 material de construção/reforma ou descreva outro item.'
+              : ehCategoriaEnxoval
+                ? 'Marque pelo menos 1 item do enxoval de bebê ou descreva outro item.'
+                : 'Descreva o item que deseja doar.'
+      );
+    }
+
+    const descricaoFinal = partes.join(' • ');
+    const quantidadeFinal = qtdTotal || 1;
+
     setEnviandoApoio(true);
     setErro('');
     try {
@@ -228,8 +693,8 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
           anonimo: false,
           tipo_doacao: 'item',
           valor: 0,
-          descricao_item: itemDesc.trim(),
-          quantidade_item: parseFloat(String(itemQtd).replace(',', '.')) || 1,
+          descricao_item: descricaoFinal,
+          quantidade_item: quantidadeFinal,
           forma_pagamento: 'entrega_fisica',
           status: 'pendente',
           mensagem_apoio: mensagem.trim()
@@ -239,6 +704,12 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
       if (error) throw error;
       setComprovanteGerado(data);
       setItemDesc('');
+      setItemQtd('1');
+      setMedsSelecionados({});
+      setReformaSelecionados({});
+      setEnxovalSelecionados({});
+      setVestuarioItens([]);
+      setVestQtd(1);
       setMensagem('');
     } catch (err) {
       setErro(err?.message || 'Erro ao registrar doação de item.');
@@ -529,8 +1000,15 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
                   {/* QR Code */}
                   {payloadPix && (
                     <div className="flex flex-col items-center p-4 rounded-2xl bg-slate-50 dark:bg-[#0d162c] border border-slate-200/80 dark:border-[#2b3954] space-y-2.5">
-                      <div className="p-3 bg-white rounded-2xl shadow-sm">
-                        <QRCodeCanvas value={payloadPix} size={185} level="M" />
+                      <div className="p-3 rounded-2xl shadow-sm" style={{ backgroundColor: '#ffffff' }}>
+                        <QRCodeCanvas
+                          value={payloadPix}
+                          size={215}
+                          level="M"
+                          marginSize={4}
+                          bgColor="#ffffff"
+                          fgColor="#000000"
+                        />
                       </div>
                       <p className="text-sm font-black text-emerald-600 dark:text-emerald-400">
                         {valorPixFinal > 0 ? formatarMoedaBRL(valorPixFinal) : 'Valor livre'}
@@ -617,16 +1095,27 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
         {/* ================================================================ */}
         {!carregando && mode === 'doar-social' && (
           <div className="space-y-8">
-            <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-xl space-y-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[11px] font-black uppercase tracking-wider">
-                <HeartHandshake size={14} /> MIB Church • Ação Social
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-black leading-tight">
-                Juntos podemos transformar vidas na nossa cidade
-              </h1>
-              <p className="text-xs sm:text-sm text-emerald-50/90 max-w-2xl">
-                Escolha uma vaquinha emergencial para apoiar via PIX com transparência total, ou ofereça alimentos, roupas e medicamentos para as famílias assistidas.
-              </p>
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-teal-900 to-slate-950 border border-emerald-700/40 text-white shadow-xl min-h-[210px] sm:min-h-[250px] flex flex-col justify-end">
+              <img
+                src="/capa-doar-social.jpg"
+                alt="MIB Social — Ação Social e Solidariedade"
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-50"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-emerald-950/75 to-emerald-900/35" />
+              <div className="relative z-10 p-6 sm:p-8 space-y-2.5 max-w-2xl">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-black uppercase tracking-wider">
+                  <HeartHandshake size={14} /> MIB Church • Ação Social
+                </span>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl sm:text-3xl font-black leading-tight drop-shadow-xs">
+                    Juntos podemos transformar vidas na nossa cidade
+                  </h1>
+                  <InfoTooltipButton
+                    texto="Escolha uma vaquinha emergencial para apoiar via PIX com transparência total, ou ofereça alimentos, roupas e medicamentos para as famílias assistidas."
+                    variant="onDark"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Vaquinhas Ativas */}
@@ -679,9 +1168,9 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
                 <div className="p-2.5 rounded-2xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400">
                   <Package size={20} />
                 </div>
-                <div>
+                <div className="flex items-center gap-2">
                   <h2 className="font-black text-base text-slate-800 dark:text-white">Quero Doar Alimentos, Roupas ou Itens</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Informe o que deseja doar e nossa equipe combinará a entrega ou retirada.</p>
+                  <InfoTooltipButton texto="Informe o que deseja doar e nossa equipe combinará a entrega ou retirada." />
                 </div>
               </div>
 
@@ -702,12 +1191,551 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
                     {tiposAcao.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
                   </select>
                   <div className="flex gap-2">
-                    <input value={itemDesc} onChange={(e) => setItemDesc(e.target.value)} placeholder="O que você vai doar? (Ex: Cesta básica)" required className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none" />
+                    <input
+                      value={itemDesc}
+                      onChange={(e) => setItemDesc(e.target.value)}
+                      placeholder={
+                        ehCategoriaMedicamentos
+                          ? 'Outro item de saúde (opcional)'
+                          : ehCategoriaVestuario
+                            ? 'Observação ou outra peça (opcional)'
+                            : ehCategoriaReforma
+                              ? 'Outro material de construção (opcional)'
+                              : ehCategoriaEnxoval
+                                ? 'Outro item de enxoval/bebê (opcional)'
+                                : 'O que você vai doar? (Ex: Cesta básica)'
+                      }
+                      required={
+                        !ehCategoriaVestuario &&
+                        (!ehCategoriaMedicamentos || medsMarcadosLista.length === 0) &&
+                        (!ehCategoriaReforma || reformaMarcadosLista.length === 0) &&
+                        (!ehCategoriaEnxoval || enxovalMarcadosLista.length === 0)
+                      }
+                      className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none"
+                    />
                     <input type="number" min="1" value={itemQtd} onChange={(e) => setItemQtd(e.target.value)} className="w-20 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none" />
                   </div>
+
+                  {/* Checklist interativo + Normas ANVISA quando selecionar Medicamentos & Saúde */}
+                  {ehCategoriaMedicamentos && (
+                    <div className="sm:col-span-2 grid grid-cols-1 md:grid-cols-12 gap-3 animate-in fade-in duration-200">
+                      <div className="md:col-span-7 p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                            <CheckCircle2 size={15} />
+                            <span>Itens Doáveis (marque os itens e quantidades)</span>
+                          </div>
+                          {medsMarcadosLista.length > 0 && (
+                            <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-full">
+                              {medsMarcadosLista.length} marcado(s)
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                          {MEDICAMENTOS_DOAVEIS_GRUPOS.map((grupo) => (
+                            <div key={grupo.titulo} className="space-y-1.5">
+                              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800/80 dark:text-emerald-300/80 px-1 pt-0.5">
+                                {grupo.titulo}
+                              </p>
+                              {grupo.itens.map((nomeItem) => {
+                                const qtdSel = medsSelecionados[nomeItem] || 0;
+                                const marcado = qtdSel > 0;
+                                return (
+                                  <div
+                                    key={nomeItem}
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition ${
+                                      marcado
+                                        ? 'bg-emerald-100/80 dark:bg-emerald-900/40 border-emerald-500'
+                                        : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => alternarMed(nomeItem)}
+                                      className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                                    >
+                                      <div
+                                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition ${
+                                          marcado
+                                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                                            : 'border-slate-300 dark:border-slate-600'
+                                        }`}
+                                      >
+                                        {marcado && <Check size={12} strokeWidth={3} />}
+                                      </div>
+                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                        {nomeItem}
+                                      </span>
+                                    </button>
+
+                                    {marcado ? (
+                                      <div className="flex items-center gap-1 bg-white dark:bg-[#17223b] border border-emerald-300 dark:border-emerald-700 rounded-lg p-0.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdMed(nomeItem, -1)}
+                                          aria-label="Diminuir quantidade"
+                                          className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Minus size={12} />
+                                        </button>
+                                        <span className="w-6 text-center text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                          {qtdSel}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdMed(nomeItem, 1)}
+                                          aria-label="Aumentar quantidade"
+                                          className="w-6 h-6 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Plus size={12} />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => alternarMed(nomeItem)}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+                                      >
+                                        + Doar
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+
+                        <p className="text-[11px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
+                          <strong>Obrigatório (ANVISA):</strong> apenas medicamentos isentos de prescrição (MIPs) e insumos <strong>lacrados, na embalagem original, com bula e validade mínima de 6 meses</strong>.
+                        </p>
+                      </div>
+
+                      <div className="md:col-span-5 p-3.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-rose-800 dark:text-rose-300">
+                          <AlertCircle size={15} />
+                          <span>Não Podem Ser Doados (Segurança Sanitária)</span>
+                        </div>
+                        <ul className="space-y-1 text-[11px] text-rose-800 dark:text-rose-200">
+                          {MEDICAMENTOS_NAO_DOAVEIS.map((item) => (
+                            <li key={item} className="flex items-start gap-1.5">
+                              <span className="font-black">✕</span>
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="text-[10px] text-rose-700/90 dark:text-rose-300/80 pt-1 border-t border-rose-200/70 dark:border-rose-800/50">
+                          Para medicamentos com receita médica, prefira apoiar via PIX para compra direta em farmácia com prescrição do paciente.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Formulário detalhado quando selecionar Vestuário & Agasalhos */}
+                  {ehCategoriaVestuario && (
+                    <div className="sm:col-span-2 p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 space-y-3.5 animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-sky-800 dark:text-sky-300">
+                          <Shirt size={15} />
+                          <span>Detalhes do Vestuário & Agasalhos</span>
+                        </div>
+                        {vestuarioItens.length > 0 && (
+                          <span className="text-[11px] font-black text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-900/60 px-2.5 py-0.5 rounded-full">
+                            {vestuarioItens.reduce((acc, it) => acc + it.qtd, 0)} peça(s) na lista
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                        {/* Tipo de Vestuário */}
+                        <div className="sm:col-span-5">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Tipo de Vestuário
+                          </label>
+                          <select
+                            value={vestTipo}
+                            onChange={(e) => mudarTipoVestuario(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                          >
+                            {VESTUARIO_TIPOS.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Gênero */}
+                        <div className="sm:col-span-4">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Gênero
+                          </label>
+                          <div className="grid grid-cols-3 gap-1">
+                            {VESTUARIO_GENEROS.map((g) => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => setVestGenero(g)}
+                                className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                  vestGenero === g
+                                    ? 'bg-sky-600 border-sky-600 text-white'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-sky-400'
+                                }`}
+                              >
+                                {g}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Faixa Etária */}
+                        <div className="sm:col-span-3">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Faixa Etária
+                          </label>
+                          <div className="grid grid-cols-3 gap-1">
+                            {VESTUARIO_FAIXAS.map((f) => (
+                              <button
+                                key={f}
+                                type="button"
+                                onClick={() => mudarFaixaVestuario(f)}
+                                className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                  vestFaixa === f
+                                    ? 'bg-sky-600 border-sky-600 text-white'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-sky-400'
+                                }`}
+                              >
+                                {f}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Tamanho */}
+                        <div className="sm:col-span-4">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Tamanho
+                          </label>
+                          <select
+                            value={vestTamanho}
+                            onChange={(e) => setVestTamanho(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none"
+                          >
+                            {tamanhosVestuarioDisponiveis.map((tam) => (
+                              <option key={tam} value={tam}>{tam}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Quantidade */}
+                        <div className="sm:col-span-3">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Quantidade
+                          </label>
+                          <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() => setVestQtd((q) => Math.max(1, q - 1))}
+                              aria-label="Diminuir quantidade"
+                              className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus size={13} />
+                            </button>
+                            <span className="text-xs font-black text-slate-800 dark:text-white px-2">
+                              {vestQtd}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setVestQtd((q) => q + 1)}
+                              aria-label="Aumentar quantidade"
+                              className="w-7 h-7 rounded-lg bg-sky-600 text-white hover:bg-sky-700 flex items-center justify-center cursor-pointer"
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Botão Adicionar Peça */}
+                        <div className="sm:col-span-5 flex items-end">
+                          <button
+                            type="button"
+                            onClick={adicionarItemVestuario}
+                            className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                          >
+                            <Plus size={14} /> Adicionar Peça à Doação
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Lista de peças adicionadas */}
+                      {vestuarioItens.length > 0 && (
+                        <div className="space-y-1.5 pt-2 border-t border-sky-200/70 dark:border-sky-800/60">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-sky-800/80 dark:text-sky-300/80">
+                            Peças adicionadas nesta doação
+                          </p>
+                          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                            {vestuarioItens.map((it) => (
+                              <div
+                                key={it.chave}
+                                className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900/85 border border-sky-200 dark:border-sky-800/70 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                    {it.tipo}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    {it.genero} • {it.faixa} • Tam. <strong className="text-slate-700 dark:text-slate-200">{it.tamanho}</strong>
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="flex items-center gap-1 bg-slate-50 dark:bg-[#17223b] border border-sky-300 dark:border-sky-700 rounded-lg p-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => ajustarQtdVestuario(it.chave, -1)}
+                                      className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                                    >
+                                      <Minus size={12} />
+                                    </button>
+                                    <span className="w-6 text-center text-xs font-black text-sky-700 dark:text-sky-300">
+                                      {it.qtd}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => ajustarQtdVestuario(it.chave, 1)}
+                                      className="w-6 h-6 rounded-md bg-sky-600 text-white hover:bg-sky-700 flex items-center justify-center cursor-pointer"
+                                    >
+                                      <Plus size={12} />
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => removerItemVestuario(it.chave)}
+                                    title="Remover peça"
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <p className="text-[11px] text-sky-800/90 dark:text-sky-300/90 leading-relaxed">
+                        <strong>Orientação:</strong> doe peças limpas, higienizadas, sem rasgos ou manchas e prontas para uso. Você pode adicionar várias peças diferentes na mesma doação.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Checklist interativo quando selecionar Reforma & Moradia */}
+                  {ehCategoriaReforma && (
+                    <div className="sm:col-span-2 p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-2.5 animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-amber-800 dark:text-amber-300">
+                          <Hammer size={15} />
+                          <span>Materiais de Construção & Reforma (marque os itens e quantidades)</span>
+                        </div>
+                        {reformaMarcadosLista.length > 0 && (
+                          <span className="text-[11px] font-black text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 rounded-full">
+                            {reformaMarcadosLista.length} marcado(s)
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                        {REFORMA_MORADIA_GRUPOS.map((grupo) => (
+                          <div key={grupo.titulo} className="space-y-1.5">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-amber-800/80 dark:text-amber-300/80 px-1 pt-0.5">
+                              {grupo.titulo}
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {grupo.itens.map((nomeItem) => {
+                                const qtdSel = reformaSelecionados[nomeItem] || 0;
+                                const marcado = qtdSel > 0;
+                                return (
+                                  <div
+                                    key={nomeItem}
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition ${
+                                      marcado
+                                        ? 'bg-amber-100/80 dark:bg-amber-900/40 border-amber-500'
+                                        : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => alternarReforma(nomeItem)}
+                                      className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                                    >
+                                      <div
+                                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition ${
+                                          marcado
+                                            ? 'bg-amber-600 border-amber-600 text-white'
+                                            : 'border-slate-300 dark:border-slate-600'
+                                        }`}
+                                      >
+                                        {marcado && <Check size={12} strokeWidth={3} />}
+                                      </div>
+                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                        {nomeItem}
+                                      </span>
+                                    </button>
+
+                                    {marcado ? (
+                                      <div className="flex items-center gap-1 bg-white dark:bg-[#17223b] border border-amber-300 dark:border-amber-700 rounded-lg p-0.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdReforma(nomeItem, -1)}
+                                          aria-label="Diminuir quantidade"
+                                          className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Minus size={12} />
+                                        </button>
+                                        <span className="w-6 text-center text-xs font-black text-amber-700 dark:text-amber-300">
+                                          {qtdSel}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdReforma(nomeItem, 1)}
+                                          aria-label="Aumentar quantidade"
+                                          className="w-6 h-6 rounded-md bg-amber-600 text-white hover:bg-amber-700 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Plus size={12} />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => alternarReforma(nomeItem)}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-600 hover:text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+                                      >
+                                        + Doar
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
+                        <strong>Orientação:</strong> aceitamos materiais novos ou sobras de obra em bom estado (cimento/argamassa dentro da validade e sem umidade). Nossa equipe combina a retirada ou entrega no local da reforma.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Checklist interativo quando selecionar Enxoval & Bebê */}
+                  {ehCategoriaEnxoval && (
+                    <div className="sm:col-span-2 p-4 rounded-2xl bg-pink-50/70 dark:bg-pink-950/25 border border-pink-200 dark:border-pink-800/60 space-y-2.5 animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-pink-800 dark:text-pink-300">
+                          <Baby size={15} />
+                          <span>Lista de Enxoval & Bebê (marque os itens e quantidades)</span>
+                        </div>
+                        {enxovalMarcadosLista.length > 0 && (
+                          <span className="text-[11px] font-black text-pink-800 dark:text-pink-300 bg-pink-100 dark:bg-pink-900/60 px-2.5 py-0.5 rounded-full">
+                            {enxovalMarcadosLista.length} marcado(s)
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                        {ENXOVAL_BEBE_GRUPOS.map((grupo) => (
+                          <div key={grupo.titulo} className="space-y-1.5">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-pink-800/80 dark:text-pink-300/80 px-1 pt-0.5">
+                              {grupo.titulo}
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {grupo.itens.map((nomeItem) => {
+                                const qtdSel = enxovalSelecionados[nomeItem] || 0;
+                                const marcado = qtdSel > 0;
+                                return (
+                                  <div
+                                    key={nomeItem}
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition ${
+                                      marcado
+                                        ? 'bg-pink-100/80 dark:bg-pink-900/40 border-pink-500'
+                                        : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 hover:border-pink-400'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => alternarEnxoval(nomeItem)}
+                                      className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                                    >
+                                      <div
+                                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition ${
+                                          marcado
+                                            ? 'bg-pink-600 border-pink-600 text-white'
+                                            : 'border-slate-300 dark:border-slate-600'
+                                        }`}
+                                      >
+                                        {marcado && <Check size={12} strokeWidth={3} />}
+                                      </div>
+                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                        {nomeItem}
+                                      </span>
+                                    </button>
+
+                                    {marcado ? (
+                                      <div className="flex items-center gap-1 bg-white dark:bg-[#17223b] border border-pink-300 dark:border-pink-700 rounded-lg p-0.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdEnxoval(nomeItem, -1)}
+                                          aria-label="Diminuir quantidade"
+                                          className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Minus size={12} />
+                                        </button>
+                                        <span className="w-6 text-center text-xs font-black text-pink-700 dark:text-pink-300">
+                                          {qtdSel}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => ajustarQtdEnxoval(nomeItem, 1)}
+                                          aria-label="Aumentar quantidade"
+                                          className="w-6 h-6 rounded-md bg-pink-600 text-white hover:bg-pink-700 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <Plus size={12} />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => alternarEnxoval(nomeItem)}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-pink-600 hover:text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+                                      >
+                                        + Doar
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <p className="text-[11px] text-pink-800/90 dark:text-pink-300/90 leading-relaxed">
+                        <strong>Orientação:</strong> roupinhas usadas devem estar higienizadas com sabão neutro, sem manchas ou botões soltos; itens de higiene, fraldas, pomadas e mamadeiras devem ser <strong>novos e lacrados</strong>.
+                      </p>
+                    </div>
+                  )}
+
                   <button type="submit" disabled={enviandoApoio} className="sm:col-span-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
                     {enviandoApoio ? <Loader2 size={15} className="animate-spin" /> : <Gift size={15} />}
-                    <span>Registrar Minha Doação de Itens</span>
+                    <span>
+                      {ehCategoriaMedicamentos && medsMarcadosLista.length > 0
+                        ? `Registrar Minha Doação (${medsMarcadosLista.length} ${medsMarcadosLista.length === 1 ? 'item' : 'itens'})`
+                        : ehCategoriaVestuario && vestuarioItens.length > 0
+                          ? `Registrar Minha Doação (${vestuarioItens.reduce((acc, it) => acc + it.qtd, 0)} ${vestuarioItens.reduce((acc, it) => acc + it.qtd, 0) === 1 ? 'peça' : 'peças'})`
+                          : ehCategoriaReforma && reformaMarcadosLista.length > 0
+                            ? `Registrar Minha Doação (${reformaMarcadosLista.length} ${reformaMarcadosLista.length === 1 ? 'material' : 'materiais'})`
+                            : ehCategoriaEnxoval && enxovalMarcadosLista.length > 0
+                              ? `Registrar Minha Doação (${enxovalMarcadosLista.length} ${enxovalMarcadosLista.length === 1 ? 'item' : 'itens'})`
+                              : 'Registrar Minha Doação de Itens'}
+                    </span>
                   </button>
                 </form>
               )}

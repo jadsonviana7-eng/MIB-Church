@@ -1,7 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '../supabaseClient';
 import {
   getLinkCompartilhamentoListaAlimentos,
+  getLinkComprovanteDoacao,
+  gerarPayloadPixSocial,
+  gerarTxIdSocial,
+  formatarMoedaBRL,
   abrirWhatsAppCompartilhar
 } from './socialUtils';
 import {
@@ -18,7 +23,10 @@ import {
   Loader2,
   Share2,
   AlertCircle,
-  HeartHandshake
+  Banknote,
+  QrCode,
+  Copy,
+  X
 } from 'lucide-react';
 
 function obterProximoDomingoISO() {
@@ -38,10 +46,23 @@ export default function PublicListaAlimentos() {
     descricao_data: 'Domingo, Culto de Santa Ceia',
     data_evento: '',
     local_padrao: 'Templo MIB Church',
-    observacao_publica: ''
+    observacao_publica: '',
+    chave_pix: '',
+    nome_recebedor_pix: 'MIB CHURCH',
+    cidade_pix: 'GARANHUNS'
   });
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+
+  // Modal Doação em Dinheiro (PIX)
+  const [modalPixAberto, setModalPixAberto] = useState(false);
+  const [pixNome, setPixNome] = useState('');
+  const [pixTelefone, setPixTelefone] = useState('');
+  const [pixValor, setPixValor] = useState('');
+  const [pixCopiado, setPixCopiado] = useState(false);
+  const [enviandoPix, setEnviandoPix] = useState(false);
+  const [erroPix, setErroPix] = useState('');
+  const [comprovantePix, setComprovantePix] = useState(null);
 
   // Seleção do doador: { [itemId]: quantidade }
   const [selecionados, setSelecionados] = useState({});
@@ -86,7 +107,10 @@ export default function PublicListaAlimentos() {
           descricao_data: resCfg.data.descricao_data || '',
           data_evento: resCfg.data.data_evento || '',
           local_padrao: resCfg.data.local_padrao || 'Templo MIB Church',
-          observacao_publica: resCfg.data.observacao_publica || ''
+          observacao_publica: resCfg.data.observacao_publica || '',
+          chave_pix: resCfg.data.chave_pix || '',
+          nome_recebedor_pix: resCfg.data.nome_recebedor_pix || 'MIB CHURCH',
+          cidade_pix: resCfg.data.cidade_pix || 'GARANHUNS'
         });
         if (resCfg.data.data_evento) {
           setDataEntrega(resCfg.data.data_evento);
@@ -155,6 +179,75 @@ export default function PublicListaAlimentos() {
       }
       return { ...prev, [itemId]: prox };
     });
+  };
+
+  const pixValorNum = useMemo(() => {
+    const n = parseFloat(String(pixValor || '').replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+  }, [pixValor]);
+
+  const payloadPixDinheiro = useMemo(() => {
+    if (!configLista.chave_pix || pixValorNum <= 0) return '';
+    return gerarPayloadPixSocial({
+      chave: configLista.chave_pix,
+      nome: configLista.nome_recebedor_pix || 'MIB CHURCH',
+      cidade: configLista.cidade_pix || 'GARANHUNS',
+      valor: pixValorNum,
+      descricao: 'DOACAO ALIMENTOS MIB'
+    });
+  }, [configLista.chave_pix, configLista.nome_recebedor_pix, configLista.cidade_pix, pixValorNum]);
+
+  const copiarCodigoPix = async () => {
+    if (!payloadPixDinheiro) return;
+    try {
+      await navigator.clipboard.writeText(payloadPixDinheiro);
+      setPixCopiado(true);
+      setTimeout(() => setPixCopiado(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleConfirmarDoacaoPix = async (e) => {
+    e.preventDefault();
+    setErroPix('');
+    if (!pixNome.trim()) return setErroPix('Informe seu nome completo.');
+    if (!pixTelefone.trim()) return setErroPix('Informe seu WhatsApp / telefone.');
+    if (pixValorNum <= 0) return setErroPix('Informe o valor da doação em R$.');
+
+    setEnviandoPix(true);
+    try {
+      const txid = gerarTxIdSocial('MIBALI');
+      const { data, error } = await supabase
+        .from('social_doacoes')
+        .insert([{
+          doador_nome: pixNome.trim(),
+          doador_telefone: pixTelefone.trim(),
+          anonimo: false,
+          tipo_doacao: 'dinheiro',
+          valor: pixValorNum,
+          forma_pagamento: 'pix',
+          status: 'pendente',
+          mensagem_apoio: `Doação em dinheiro — ${configLista.titulo || 'Lista Solidária de Alimentos'}`,
+          codigo_pix_txid: txid
+        }])
+        .select('*')
+        .single();
+      if (error) throw error;
+      setComprovantePix(data);
+    } catch (err) {
+      setErroPix(err?.message || 'Não foi possível registrar sua doação.');
+    } finally {
+      setEnviandoPix(false);
+    }
+  };
+
+  const abrirModalDoacaoDinheiro = () => {
+    setErroPix('');
+    setComprovantePix(null);
+    if (!pixNome && doadorNome) setPixNome(doadorNome);
+    if (!pixTelefone && doadorTelefone) setPixTelefone(doadorTelefone);
+    setModalPixAberto(true);
   };
 
   const handleConfirmarCompromisso = async (e) => {
@@ -227,12 +320,13 @@ export default function PublicListaAlimentos() {
             </div>
           </div>
 
-          <a
-            href="/doar-social"
-            className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1 hover:bg-emerald-100 transition"
+          <button
+            type="button"
+            onClick={abrirModalDoacaoDinheiro}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 cursor-pointer transition"
           >
-            <HeartHandshake size={14} /> Vaquinhas PIX
-          </a>
+            <Banknote size={15} /> Doar em Dinheiro (PIX)
+          </button>
         </div>
       </header>
 
@@ -379,11 +473,10 @@ export default function PublicListaAlimentos() {
                     return (
                       <div
                         key={item.id}
-                        className={`p-4 rounded-2xl border transition-all ${
-                          marcado
+                        className={`p-4 rounded-2xl border transition-all ${marcado
                             ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-500 shadow-sm'
                             : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] hover:border-emerald-300 dark:hover:border-emerald-700'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <button
@@ -392,11 +485,10 @@ export default function PublicListaAlimentos() {
                             className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
                           >
                             <div
-                              className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${
-                                marcado
+                              className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${marcado
                                   ? 'bg-emerald-600 border-emerald-600 text-white'
                                   : 'border-slate-300 dark:border-slate-600'
-                              }`}
+                                }`}
                             >
                               {marcado && <Check size={14} strokeWidth={3} />}
                             </div>
@@ -565,22 +657,20 @@ export default function PublicListaAlimentos() {
                       <button
                         type="button"
                         onClick={() => setModoLocal('templo')}
-                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                          modoLocal === 'templo'
+                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${modoLocal === 'templo'
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
+                          }`}
                       >
                         ⛪ {configLista.local_padrao || 'Templo (Padrão)'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setModoLocal('outro')}
-                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                          modoLocal === 'outro'
+                        className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${modoLocal === 'outro'
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
+                          }`}
                       >
                         📍 Outro Local
                       </button>
@@ -623,6 +713,190 @@ export default function PublicListaAlimentos() {
           </div>
         )}
       </main>
+
+      {/* MODAL DOAÇÃO EM DINHEIRO (PIX COM QR CODE DINÂMICO POR QUANTIA) */}
+      {modalPixAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-2 pb-4 sm:p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Doação em Dinheiro via PIX"
+        >
+          <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[88dvh]">
+            <div className="shrink-0 p-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-white/15">
+                  <QrCode size={19} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-100">
+                    Doação em Dinheiro • PIX
+                  </p>
+                  <h3 className="font-bold text-sm">Contribuir para Compra de Alimentos</h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPixAberto(false)}
+                aria-label="Fechar"
+                className="p-1.5 rounded-xl hover:bg-white/15 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {comprovantePix ? (
+                <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3">
+                  <CheckCircle2 size={40} className="mx-auto text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <h4 className="font-black text-base text-emerald-900 dark:text-emerald-100">
+                      Muito obrigado, {comprovantePix.doador_nome}!
+                    </h4>
+                    <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
+                      Sua contribuição de <strong>{formatarMoedaBRL(comprovantePix.valor)}</strong> foi registrada para a compra de alimentos das cestas básicas.
+                    </p>
+                  </div>
+                  {comprovantePix.token_comprovante && (
+                    <a
+                      href={getLinkComprovanteDoacao(comprovantePix.token_comprovante)}
+                      className="inline-block px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
+                    >
+                      Ver meu comprovante
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <form id="form-doacao-pix-alimentos" onSubmit={handleConfirmarDoacaoPix} className="space-y-3.5">
+                  {erroPix && (
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold">
+                      {erroPix}
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <User size={13} /> Seu Nome Completo *
+                    </label>
+                    <input
+                      value={pixNome}
+                      onChange={(e) => setPixNome(e.target.value)}
+                      placeholder="Ex: João da Silva"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      <Phone size={13} /> WhatsApp / Telefone *
+                    </label>
+                    <input
+                      value={pixTelefone}
+                      onChange={(e) => setPixTelefone(e.target.value)}
+                      placeholder="(87) 99999-9999"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  {/* Quantia + Presets */}
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <Banknote size={13} /> Quantia a Doar (R$) *
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[20, 50, 100, 150].map((v) => {
+                        const ativo = pixValorNum === v;
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setPixValor(String(v))}
+                            className={`py-2 rounded-xl text-xs font-black border transition cursor-pointer ${ativo
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                              }`}
+                          >
+                            R$ {v}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      value={pixValor}
+                      onChange={(e) => setPixValor(e.target.value)}
+                      placeholder="Digite o valor em R$ (ex: 35,00)"
+                      required
+                      className="w-full px-3 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-base font-black text-emerald-700 dark:text-emerald-300 outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+
+                  {/* QR Code gerado instantaneamente ao preencher a quantia */}
+                  {!configLista.chave_pix ? (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-semibold text-center">
+                      Chave PIX ainda não configurada. A equipe social pode cadastrá-la em <strong>Configurar Lista</strong>.
+                    </div>
+                  ) : pixValorNum <= 0 ? (
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+                      <QrCode size={28} className="mx-auto text-slate-400" />
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Informe a quantia acima para gerar o QR Code PIX já com o valor preenchido
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center p-4 rounded-2xl bg-slate-50 dark:bg-[#0d162c] border border-emerald-200/80 dark:border-emerald-800/60 space-y-2.5 animate-in fade-in duration-200">
+                      <div className="p-3 rounded-2xl shadow-sm" style={{ backgroundColor: '#ffffff' }}>
+                        <QRCodeCanvas
+                          value={payloadPixDinheiro}
+                          size={220}
+                          level="M"
+                          marginSize={4}
+                          bgColor="#ffffff"
+                          fgColor="#000000"
+                        />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                          {formatarMoedaBRL(pixValorNum)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={copiarCodigoPix}
+                        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {pixCopiado ? <Check size={15} /> : <Copy size={15} />}
+                        <span>{pixCopiado ? 'PIX Copia e Cola Copiado!' : 'Copiar PIX Copia e Cola'}</span>
+                      </button>
+                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 text-center break-all">
+                        Chave: {configLista.chave_pix} • {configLista.nome_recebedor_pix || 'MIB CHURCH'}
+                      </p>
+                    </div>
+                  )}
+                </form>
+              )}
+            </div>
+
+            {!comprovantePix && (
+              <div className="shrink-0 p-4 border-t border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b]">
+                <button
+                  type="submit"
+                  form="form-doacao-pix-alimentos"
+                  disabled={enviandoPix || pixValorNum <= 0}
+                  className="w-full py-3 rounded-xl bg-slate-900 dark:bg-blue-600 hover:opacity-95 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {enviandoPix ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+                  <span>Confirmar que fiz o PIX</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

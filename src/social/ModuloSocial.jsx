@@ -3,12 +3,14 @@ import { supabase } from '../supabaseClient';
 import { PageHeader, InfoTooltipButton } from '../ui';
 import ModalPixQRCode from './ModalPixQRCode';
 import ModalKitMidiasSociais from './ModalKitMidiasSociais';
+import ModalCartaoAgradecimento from './ModalCartaoAgradecimento';
 import ListaAlimentosManager from './ListaAlimentosManager';
 import {
   ModalVaquinha,
   ModalBeneficiario,
   ModalEntregaSocial,
-  ModalDoacaoSocial
+  ModalDoacaoSocial,
+  ModalSaidaEstoque
 } from './SocialModais';
 import {
   formatarMoedaBRL,
@@ -17,9 +19,11 @@ import {
   mascararCPFPrivado,
   getLinkPublicoVaquinha,
   getLinkPublicoPortalDoacoes,
+  getLinkCompartilhamentoDoarSocial,
   getLinkConfirmacaoEntrega,
   getLinkComprovanteDoacao,
   abrirWhatsAppCompartilhar,
+  calcularEstoqueCategoria,
   URGENCIA_CONFIG,
   VULNERABILIDADE_CONFIG
 } from './socialUtils';
@@ -53,7 +57,10 @@ import {
   Database,
   RefreshCw,
   MessageCircleHeart,
-  ShoppingBasket
+  ShoppingBasket,
+  X,
+  ChevronRight,
+  ArrowUpRight
 } from 'lucide-react';
 
 const cacheSocial = {
@@ -72,6 +79,33 @@ const ABAS_SOCIAL = [
   { id: 'acoes', label: 'Ações & Tipos', short: 'Ações', icon: Package },
   { id: 'doacoes', label: 'Doações', short: 'Doações', icon: Gift }
 ];
+
+const HEADER_POR_ABA = {
+  resumo: {
+    titulo: 'Ação Social & Vaquinhas',
+    subtitulo: 'Cuidado com famílias, doações via PIX, campanhas emergenciais e transparência pública.'
+  },
+  vaquinhas: {
+    titulo: 'Vaquinhas & Campanhas Solidárias',
+    subtitulo: 'Arrecadação transparente com QR Code PIX, link público e prestação de contas.'
+  },
+  alimentos: {
+    titulo: 'Lista Digital de Alimentos',
+    subtitulo: 'Acompanhe os doadores, metas de cestas básicas, edição de itens e lembretes via WhatsApp.'
+  },
+  beneficiarios: {
+    titulo: 'Pessoas & Famílias Assistidas',
+    subtitulo: 'Cadastro acolhedor com privacidade de dados (CPF mascarado) e histórico de entregas.'
+  },
+  acoes: {
+    titulo: 'Ações & Tipos Sociais',
+    subtitulo: 'Gerencie entregas com link público de confirmação e o catálogo de tipos de ação social.'
+  },
+  doacoes: {
+    titulo: 'Doações & Confirmações',
+    subtitulo: 'Confirme PIX recebidos para atualizar automaticamente o progresso das vaquinhas.'
+  }
+};
 
 export default function ModuloSocial({
   submenu = 'resumo',
@@ -110,10 +144,14 @@ export default function ModuloSocial({
   const [modalVaquinha, setModalVaquinha] = useState({ aberto: false, dados: null });
   const [modalBenef, setModalBenef] = useState({ aberto: false, dados: null });
   const [modalEntrega, setModalEntrega] = useState({ aberto: false, beneficiarioId: '' });
-  const [modalDoacao, setModalDoacao] = useState({ aberto: false, vaquinhaId: '' });
+  const [modalSaida, setModalSaida] = useState({ aberto: false, tipoAcaoId: '', item: null });
+  const [abaModalTipo, setAbaModalTipo] = useState('estoque');
+  const [modalDoacao, setModalDoacao] = useState({ aberto: false, vaquinhaId: '', tipoAcaoId: '' });
   const [modalPix, setModalPix] = useState({ aberto: false, dados: null });
   const [modalKitMidias, setModalKitMidias] = useState({ aberto: false, vaquinha: null });
+  const [cartaoAgradecimento, setCartaoAgradecimento] = useState(null);
   const [modalAtualizacao, setModalAtualizacao] = useState({ aberto: false, vaquinha: null, texto: '' });
+  const [tipoAcaoModal, setTipoAcaoModal] = useState(null);
 
   useEffect(() => {
     if (submenu) setAbaAtiva(submenu);
@@ -226,6 +264,21 @@ export default function ModuloSocial({
     }
     mostrarToast('Doação confirmada e saldo atualizado!');
     carregarTudo(true);
+
+    // Gera e abre automaticamente o Cartão de Agradecimento para envio ao doador
+    const vaq = mapaVaquinha[doacao.vaquinha_id];
+    const tipoCat = mapaTipo[doacao.tipo_acao_id];
+    const resumo =
+      doacao.tipo_doacao === 'dinheiro'
+        ? `Doação via ${(doacao.forma_pagamento || 'PIX').toUpperCase()} — ${formatarMoedaBRL(doacao.valor)}`
+        : String(doacao.descricao_item || '').trim() || `${doacao.quantidade_item || 1}x Item doado`;
+    setCartaoAgradecimento({
+      nomeDoador: doacao.anonimo ? 'Querido(a) Apoiador(a)' : (doacao.doador_nome || 'Querido(a) Apoiador(a)'),
+      telefone: doacao.doador_telefone || '',
+      resumoDoacao: resumo,
+      categoria: vaq?.titulo || tipoCat?.nome || 'Ação Social MIB',
+      linkComprovante: doacao.token_comprovante ? getLinkComprovanteDoacao(doacao.token_comprovante) : ''
+    });
   };
 
   const marcarEntregaRealizada = async (entrega) => {
@@ -292,6 +345,19 @@ export default function ModuloSocial({
     }
   };
 
+  const cancelarSaidaEstoque = async (entrega) => {
+    if (!entrega?.id) return;
+    if (!window.confirm('Estornar/cancelar esta saída? Os itens voltarão a ficar disponíveis no estoque.')) return;
+    const { error } = await supabase
+      .from('social_acoes_entregas')
+      .update({ status: 'cancelado' })
+      .eq('id', entrega.id);
+    if (!error) {
+      mostrarToast('Saída estornada e itens devolvidos ao estoque!');
+      carregarTudo(true);
+    }
+  };
+
   // Listas filtradas
   const beneficiariosFiltrados = useMemo(() => {
     const q = buscaBenef.trim().toLowerCase();
@@ -333,10 +399,37 @@ export default function ModuloSocial({
       {/* Área Principal com margem para o menu lateral direito no desktop */}
       <div className={`transition-all duration-300 ${painelRecolhido ? 'lg:pr-16' : 'lg:pr-[248px]'}`}>
         <PageHeader
-          titulo="Ação Social & Vaquinhas"
-          subtitulo="Cuidado com famílias, doações via PIX, campanhas emergenciais e transparência pública."
-          infoTooltip="Gerencie beneficiários, tipos de ação social, entregas com confirmação por link público e vaquinhas com QR Code PIX."
-        />
+          titulo={(HEADER_POR_ABA[abaAtiva] || HEADER_POR_ABA.resumo).titulo}
+          subtitulo={(HEADER_POR_ABA[abaAtiva] || HEADER_POR_ABA.resumo).subtitulo}
+        >
+          {abaAtiva === 'vaquinhas' && (
+            <button
+              type="button"
+              onClick={() => setModalVaquinha({ aberto: true, dados: null })}
+              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-rose-600/20 cursor-pointer"
+            >
+              <Plus size={15} /> Nova Vaquinha
+            </button>
+          )}
+          {abaAtiva === 'beneficiarios' && (
+            <button
+              type="button"
+              onClick={() => setModalBenef({ aberto: true, dados: null })}
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer"
+            >
+              <Plus size={15} /> Cadastrar Pessoa
+            </button>
+          )}
+          {abaAtiva === 'doacoes' && (
+            <button
+              type="button"
+              onClick={() => setModalDoacao({ aberto: true, vaquinhaId: '' })}
+              className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-violet-600/20 cursor-pointer"
+            >
+              <Plus size={15} /> Registrar Doação
+            </button>
+          )}
+        </PageHeader>
 
         {/* Navegação Mobile (Grid 3x2 — 3 colunas em 2 linhas, sem cortar textos) */}
         <div className="lg:hidden mb-4">
@@ -448,7 +541,7 @@ export default function ModuloSocial({
                 </div>
 
                 {/* Banner Portal Público de Doações + Ações Rápidas */}
-                <div className="p-5 rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="p-5 rounded-3xl bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 border border-emerald-700/40 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
                       <Sparkles size={12} /> Portal Público MIB Social
@@ -464,10 +557,21 @@ export default function ModuloSocial({
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => copiarLink(getLinkPublicoPortalDoacoes(), 'Link do Portal Público copiado!')}
+                      onClick={() => copiarLink(getLinkCompartilhamentoDoarSocial(), 'Link do Portal Público (com preview WhatsApp) copiado!')}
                       className="px-4 py-2.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer transition"
                     >
                       <Copy size={14} /> Copiar Link Público
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        abrirWhatsAppCompartilhar(
+                          `❤️ *MIB Social — Juntos podemos transformar vidas na nossa cidade!*\n\nApoie nossas ações sociais via PIX ou doe alimentos, roupas, agasalhos e medicamentos:\n${getLinkCompartilhamentoDoarSocial()}`
+                        )
+                      }
+                      className="px-3.5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+                    >
+                      <Share2 size={14} /> WhatsApp
                     </button>
                     <a
                       href={getLinkPublicoPortalDoacoes()}
@@ -582,20 +686,6 @@ export default function ModuloSocial({
             {/* ============================================================== */}
             {abaAtiva === 'vaquinhas' && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-slate-800 dark:text-white">Vaquinhas & Campanhas Solidárias</h3>
-                    <InfoTooltipButton texto="Arrecadação transparente com QR Code PIX, link público e prestação de contas." />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setModalVaquinha({ aberto: true, dados: null })}
-                    className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-rose-600/20 cursor-pointer"
-                  >
-                    <Plus size={15} /> Nova Vaquinha
-                  </button>
-                </div>
-
                 {vaquinhas.length === 0 ? (
                   <div className="p-10 rounded-3xl bg-white dark:bg-[#17223b] border border-dashed border-slate-300 dark:border-[#2b3954] text-center space-y-3">
                     <HeartHandshake size={36} className="mx-auto text-rose-400" />
@@ -750,20 +840,6 @@ export default function ModuloSocial({
             {/* ============================================================== */}
             {abaAtiva === 'beneficiarios' && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-slate-800 dark:text-white">Pessoas & Famílias Assistidas</h3>
-                    <InfoTooltipButton texto="Cadastro acolhedor com privacidade de dados (CPF mascarado) e histórico de entregas." />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setModalBenef({ aberto: true, dados: null })}
-                    className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer"
-                  >
-                    <Plus size={15} /> Cadastrar Pessoa
-                  </button>
-                </div>
-
                 {/* Barra de busca e filtros */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative flex-1 min-w-[200px]">
@@ -869,13 +945,22 @@ export default function ModuloSocial({
                   </div>
 
                   {subAbaAcoes === 'entregas' && (
-                    <button
-                      type="button"
-                      onClick={() => setModalEntrega({ aberto: true, beneficiarioId: '' })}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus size={15} /> Nova Entrega
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setModalSaida({ aberto: true, tipoAcaoId: '', item: null })}
+                        className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowUpRight size={15} /> Saída de Estoque
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModalEntrega({ aberto: true, beneficiarioId: '' })}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus size={15} /> Nova Entrega
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -910,9 +995,19 @@ export default function ModuloSocial({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                              {!entregue && (
+                              {!entregue && ent.status !== 'cancelado' && (
                                 <button type="button" onClick={() => marcarEntregaRealizada(ent)} className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
                                   <CheckCircle2 size={13} /> Confirmar
+                                </button>
+                              )}
+                              {ent.status !== 'cancelado' && (
+                                <button
+                                  type="button"
+                                  onClick={() => cancelarSaidaEstoque(ent)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                                  title="Estornar saída e devolver ao estoque"
+                                >
+                                  Estornar
                                 </button>
                               )}
                               <button
@@ -970,24 +1065,68 @@ export default function ModuloSocial({
                     </form>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                      {tiposAcao.map((t) => (
-                        <div key={t.id} className="p-4 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: t.cor || '#10b981' }}>
-                              <Package size={18} />
+                      {tiposAcao.map((t) => {
+                        const estTipo = calcularEstoqueCategoria(t.id, doacoes, entregas);
+                        return (
+                          <div
+                            key={t.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setAbaModalTipo('estoque');
+                              setTipoAcaoModal(t);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                setAbaModalTipo('estoque');
+                                setTipoAcaoModal(t);
+                              }
+                            }}
+                            className="p-4 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] hover:border-emerald-400 dark:hover:border-emerald-600 transition cursor-pointer flex items-center justify-between gap-2 group"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition" style={{ backgroundColor: t.cor || '#10b981' }}>
+                                <Package size={18} />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-extrabold text-sm text-slate-800 dark:text-white truncate">{t.nome}</p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {t.unidade} {Number(t.valor_estimado) > 0 ? `• ~${formatarMoedaBRL(t.valor_estimado)}` : ''}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                                    {estTipo.totalDisponivel} disp.
+                                  </span>
+                                  {estTipo.totalSaidas > 0 && (
+                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
+                                      {estTipo.totalSaidas} {estTipo.totalSaidas === 1 ? 'saída' : 'saídas'}
+                                    </span>
+                                  )}
+                                  {estTipo.totalAReceber > 0 && (
+                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                                      +{estTipo.totalAReceber} a receber
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-extrabold text-sm text-slate-800 dark:text-white truncate">{t.nome}</p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {t.unidade} {Number(t.valor_estimado) > 0 ? `• ~${formatarMoedaBRL(t.valor_estimado)}` : ''}
-                              </p>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <ChevronRight size={15} className="text-slate-400 group-hover:text-emerald-500 transition" />
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  excluirTipoAcao(t.id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                title="Excluir"
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             </div>
                           </div>
-                          <button type="button" onClick={() => excluirTipoAcao(t.id)} className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer" title="Excluir">
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -999,20 +1138,6 @@ export default function ModuloSocial({
             {/* ============================================================== */}
             {abaAtiva === 'doacoes' && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-slate-800 dark:text-white">Doações & Confirmações</h3>
-                    <InfoTooltipButton texto="Confirme PIX recebidos para atualizar automaticamente o progresso das vaquinhas." />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setModalDoacao({ aberto: true, vaquinhaId: '' })}
-                    className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-violet-600/20 cursor-pointer"
-                  >
-                    <Plus size={15} /> Registrar Doação
-                  </button>
-                </div>
-
                 <div className="flex flex-wrap gap-2">
                   <select value={filtroDoacaoStatus} onChange={(e) => setFiltroDoacaoStatus(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-700 dark:text-slate-200 outline-none">
                     <option value="">Todos os status</option>
@@ -1061,13 +1186,32 @@ export default function ModuloSocial({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            {d.status === 'pendente' && (
+                            {d.status === 'pendente' ? (
                               <button
                                 type="button"
                                 onClick={() => confirmarDoacao(d)}
                                 className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                               >
                                 <CheckCircle2 size={13} /> Confirmar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCartaoAgradecimento({
+                                    nomeDoador: d.anonimo ? 'Querido(a) Apoiador(a)' : (d.doador_nome || 'Querido(a) Apoiador(a)'),
+                                    telefone: d.doador_telefone || '',
+                                    resumoDoacao:
+                                      d.tipo_doacao === 'dinheiro'
+                                        ? `Doação via ${(d.forma_pagamento || 'PIX').toUpperCase()} — ${formatarMoedaBRL(d.valor)}`
+                                        : String(d.descricao_item || '').trim() || `${d.quantidade_item || 1}x Item doado`,
+                                    categoria: vaq?.titulo || tipoAcao?.nome || 'Ação Social MIB',
+                                    linkComprovante: d.token_comprovante ? getLinkComprovanteDoacao(d.token_comprovante) : ''
+                                  })
+                                }
+                                className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <HeartHandshake size={13} /> Cartão
                               </button>
                             )}
                             <button
@@ -1191,22 +1335,331 @@ export default function ModuloSocial({
         onFechar={() => setModalEntrega({ aberto: false, beneficiarioId: '' })}
         beneficiarios={beneficiarios}
         tiposAcao={tiposAcao}
+        doacoes={doacoes}
+        entregas={entregas}
         beneficiarioPreSelecionado={modalEntrega.beneficiarioId}
         responsavelPadrao={responsavelPadrao}
         onSalvo={() => {
-          mostrarToast('Ação social registrada!');
+          mostrarToast('Ação social registrada e estoque atualizado!');
           carregarTudo(true);
         }}
       />
 
       <ModalDoacaoSocial
         aberto={modalDoacao.aberto}
-        onFechar={() => setModalDoacao({ aberto: false, vaquinhaId: '' })}
+        onFechar={() => setModalDoacao({ aberto: false, vaquinhaId: '', tipoAcaoId: '' })}
         vaquinhas={vaquinhas}
         tiposAcao={tiposAcao}
         vaquinhaPreSelecionada={modalDoacao.vaquinhaId}
+        tipoAcaoPreSelecionado={modalDoacao.tipoAcaoId}
         onSalvo={() => {
           mostrarToast('Doação registrada com sucesso!');
+          carregarTudo(true);
+        }}
+      />
+
+      {/* Modal: Estoque / Lista Item por Item + Histórico de Saídas nesta Categoria */}
+      {tipoAcaoModal && (() => {
+        const ehCesta = String(tipoAcaoModal.nome || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .includes('cesta');
+
+        const est = calcularEstoqueCategoria(tipoAcaoModal.id, doacoes, entregas);
+        const itensEstoque = est.itens;
+        const totalDisponivelGeral = est.totalDisponivel;
+        const totalSaidasGeral = est.totalSaidas;
+        const totalAReceberGeral = est.totalAReceber;
+        const entregasCat = est.entregasCategoria;
+
+        return (
+          <div
+            className="fixed inset-0 z-[145] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 pb-4 sm:p-4 animate-in fade-in duration-200"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[86dvh]">
+              <div
+                className="shrink-0 p-4 text-white flex items-center justify-between gap-2"
+                style={{ backgroundColor: tipoAcaoModal.cor || '#10b981' }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 rounded-xl bg-black/20 shrink-0">
+                    <Package size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-white/80">
+                      Estoque Disponível & Saídas
+                    </p>
+                    <h3 className="font-black text-base truncate">{tipoAcaoModal.nome}</h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTipoAcaoModal(null)}
+                  className="p-1.5 rounded-xl hover:bg-black/20 cursor-pointer"
+                  aria-label="Fechar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+                {/* Resumo de quantidades */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50">
+                    <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400">Disponível</p>
+                    <p className="text-lg font-black text-emerald-700 dark:text-emerald-300">{totalDisponivelGeral} un</p>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-orange-50/80 dark:bg-orange-950/30 border border-orange-200/70 dark:border-orange-800/50">
+                    <p className="text-[10px] font-black uppercase text-orange-700 dark:text-orange-400">Saídas</p>
+                    <p className="text-lg font-black text-orange-700 dark:text-orange-300">{totalSaidasGeral} un</p>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50">
+                    <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-400">A Receber</p>
+                    <p className="text-lg font-black text-amber-700 dark:text-amber-300">{totalAReceberGeral} un</p>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-[#2b3954]">
+                    <p className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400">Itens</p>
+                    <p className="text-lg font-black text-slate-800 dark:text-white">{itensEstoque.length}</p>
+                  </div>
+                </div>
+
+                {(est.totalDinheiroConfirmado > 0 || est.totalDinheiroPendente > 0 || est.totalDinheiroSaidas > 0) && (
+                  <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-blue-800 dark:text-blue-200">Recurso em dinheiro nesta categoria:</span>
+                    <span className="font-black text-emerald-700 dark:text-emerald-400">
+                      {formatarMoedaBRL(est.totalDinheiroDisponivel)} disponível
+                      {est.totalDinheiroSaidas > 0 ? ` • ${formatarMoedaBRL(est.totalDinheiroSaidas)} usado` : ''}
+                      {est.totalDinheiroPendente > 0 ? ` • ${formatarMoedaBRL(est.totalDinheiroPendente)} pendente` : ''}
+                    </span>
+                  </div>
+                )}
+
+                {/* Mini-abas Estoque vs Histórico de Saídas */}
+                <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200/70 dark:border-[#2b3954]">
+                  <button
+                    type="button"
+                    onClick={() => setAbaModalTipo('estoque')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      abaModalTipo === 'estoque'
+                        ? 'bg-white dark:bg-[#17223b] text-emerald-700 dark:text-emerald-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Estoque Atual ({itensEstoque.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAbaModalTipo('saidas')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      abaModalTipo === 'saidas'
+                        ? 'bg-white dark:bg-[#17223b] text-orange-600 dark:text-orange-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Histórico de Saídas ({entregasCat.length})
+                  </button>
+                </div>
+
+                {abaModalTipo === 'estoque' ? (
+                  itensEstoque.length === 0 ? (
+                    <div className="p-8 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-[#2b3954] text-center space-y-2">
+                      <Gift size={28} className="mx-auto text-slate-400" />
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Nenhum item doado ainda em <strong>{tipoAcaoModal.nome}</strong>.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200 dark:border-[#2b3954] overflow-hidden divide-y divide-slate-100 dark:divide-[#2b3954]">
+                      {itensEstoque.map((it) => (
+                        <div
+                          key={it.chave}
+                          className="px-4 py-3 bg-white dark:bg-[#17223b] flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-sm text-slate-800 dark:text-white truncate">{it.nome}</p>
+                            {it.saidas > 0 && (
+                              <p className="text-[10px] font-bold text-slate-400">
+                                Entradas: {it.entradas} • Saídas: {it.saidas}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            <span
+                              className={`px-2.5 py-1 rounded-xl text-xs font-black ${
+                                it.disponivel > 0
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {it.disponivel} disp.
+                            </span>
+                            {it.aReceber > 0 && (
+                              <span className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                                +{it.aReceber}
+                              </span>
+                            )}
+                            {it.disponivel > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setModalSaida({
+                                    aberto: true,
+                                    tipoAcaoId: tipoAcaoModal.id,
+                                    item: { nome: it.nome, disponivel: it.disponivel }
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition"
+                              >
+                                <ArrowUpRight size={12} /> Saída
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : entregasCat.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-[#2b3954] text-center space-y-2">
+                    <ArrowUpRight size={28} className="mx-auto text-slate-400" />
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                      Nenhuma saída registrada ainda em <strong>{tipoAcaoModal.nome}</strong>.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {entregasCat.map((ent) => {
+                      const benef = mapaBenef[ent.beneficiario_id];
+                      const cancelada = ent.status === 'cancelado';
+                      return (
+                        <div
+                          key={ent.id}
+                          className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                            cancelada
+                              ? 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'
+                              : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-[#2b3954]'
+                          }`}
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  cancelada
+                                    ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                    : ent.status === 'entregue'
+                                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                }`}
+                              >
+                                {cancelada ? 'Estornada' : ent.status === 'entregue' ? '✓ Entregue' : ent.status}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-400">
+                                {ent.data_prevista ? new Date(`${ent.data_prevista}T00:00:00`).toLocaleDateString('pt-BR') : '-'}
+                              </span>
+                            </div>
+                            <p className="font-extrabold text-xs text-slate-800 dark:text-white">
+                              {ent.unidade === 'R$' ? `${formatarMoedaBRL(ent.quantidade)} — ${ent.titulo}` : ent.titulo}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {benef ? `Beneficiário: ${benef.nome}` : 'Saída direta'}
+                              {ent.descricao ? ` • ${ent.descricao}` : ''}
+                            </p>
+                          </div>
+                          {!cancelada && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => copiarLink(getLinkConfirmacaoEntrega(ent.token_confirmacao), 'Link de confirmação copiado!')}
+                                className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[11px] font-bold cursor-pointer"
+                              >
+                                Recibo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => cancelarSaidaEstoque(ent)}
+                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-[11px] font-bold cursor-pointer"
+                              >
+                                Estornar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 p-3.5 sm:p-4 border-t border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {ehCesta && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTipoAcaoModal(null);
+                        mudarAba('alimentos');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShoppingBasket size={14} /> Lista de Alimentos
+                    </button>
+                  )}
+                  {totalAReceberGeral > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTipoAcaoModal(null);
+                        setFiltroDoacaoStatus('pendente');
+                        mudarAba('doacoes');
+                      }}
+                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer"
+                    >
+                      Confirmar em Doações →
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setModalSaida({ aberto: true, tipoAcaoId: tipoAcaoModal.id, item: null })
+                    }
+                    className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowUpRight size={14} /> Registrar Saída
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idCat = tipoAcaoModal.id;
+                      setTipoAcaoModal(null);
+                      setModalDoacao({ aberto: true, vaquinhaId: '', tipoAcaoId: idCat });
+                    }}
+                    className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus size={14} /> Nova Doação
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <ModalSaidaEstoque
+        aberto={modalSaida.aberto}
+        onFechar={() => setModalSaida({ aberto: false, tipoAcaoId: '', item: null })}
+        tiposAcao={tiposAcao}
+        beneficiarios={beneficiarios}
+        doacoes={doacoes}
+        entregas={entregas}
+        tipoAcaoPreSelecionado={modalSaida.tipoAcaoId}
+        itemPreSelecionado={modalSaida.item}
+        responsavelPadrao={responsavelPadrao}
+        onSalvo={() => {
+          mostrarToast('Saída de estoque registrada com sucesso!');
           carregarTudo(true);
         }}
       />
@@ -1226,6 +1679,12 @@ export default function ModuloSocial({
         aberto={modalKitMidias.aberto}
         onFechar={() => setModalKitMidias({ aberto: false, vaquinha: null })}
         vaquinha={modalKitMidias.vaquinha}
+      />
+
+      <ModalCartaoAgradecimento
+        aberto={Boolean(cartaoAgradecimento)}
+        onFechar={() => setCartaoAgradecimento(null)}
+        dados={cartaoAgradecimento}
       />
 
       {/* Modal de Prestação de Contas (Atualização Pública da Vaquinha) */}

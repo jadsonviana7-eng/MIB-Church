@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from './supabaseClient';
 import { 
   Music, Heart, Sparkles, Shield, Home, Flame, BookOpen, Users, 
@@ -65,38 +66,71 @@ export function Card({ children, className = '', style = {}, ...props }) {
 
 export function InfoTooltipButton({ texto, size = 15, align = 'left', variant = 'default', className = '' }) {
   const [aberto, setAberto] = useState(false);
-  const containerRef = useRef(null);
+  const [pos, setPos] = useState(null);
+  const buttonRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  const atualizarPosicao = useCallback(() => {
+    if (!buttonRef.current || typeof window === 'undefined') return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const boxWidth = Math.min(320, vw - margin * 2);
+
+    let left = rect.left;
+    if (align === 'right') {
+      left = rect.right - boxWidth;
+    } else if (align === 'center' || (align === 'responsive' && vw < 768)) {
+      left = rect.left + rect.width / 2 - boxWidth / 2;
+    }
+
+    // Garante que o balão nunca saia pelas laterais da tela (especialmente no mobile)
+    left = Math.max(margin, Math.min(left, vw - boxWidth - margin));
+
+    const espacoAbaixo = vh - rect.bottom;
+    const abrirAcima = espacoAbaixo < 150 && rect.top > 150;
+
+    setPos({
+      width: boxWidth,
+      left,
+      top: abrirAcima ? undefined : Math.min(rect.bottom + 8, vh - 80),
+      bottom: abrirAcima ? Math.max(margin, vh - rect.top + 8) : undefined
+    });
+  }, [align]);
 
   useEffect(() => {
     if (!aberto) return;
+    atualizarPosicao();
+
     const handleOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        buttonRef.current && !buttonRef.current.contains(e.target) &&
+        popoverRef.current && !popoverRef.current.contains(e.target)
+      ) {
         setAberto(false);
       }
     };
     const handleKey = (e) => {
       if (e.key === 'Escape') setAberto(false);
     };
+
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('touchstart', handleOutside);
     document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', atualizarPosicao);
+    window.addEventListener('scroll', atualizarPosicao, true);
+
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
       document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', atualizarPosicao);
+      window.removeEventListener('scroll', atualizarPosicao, true);
     };
-  }, [aberto]);
+  }, [aberto, atualizarPosicao]);
 
   if (!texto) return null;
-
-  const posClass =
-    align === 'center'
-      ? 'left-1/2 -translate-x-1/2'
-      : align === 'right'
-        ? 'right-0'
-        : align === 'responsive'
-          ? 'left-1/2 -translate-x-1/2 md:left-0 md:translate-x-0'
-          : 'left-0';
 
   const btnStyle =
     variant === 'onDark'
@@ -108,8 +142,9 @@ export function InfoTooltipButton({ texto, size = 15, align = 'left', variant = 
         : 'text-slate-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/80 dark:hover:bg-blue-950/50';
 
   return (
-    <span ref={containerRef} className={`relative inline-flex items-center align-middle ${className}`}>
+    <span className={`relative inline-flex items-center align-middle ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -123,11 +158,19 @@ export function InfoTooltipButton({ texto, size = 15, align = 'left', variant = 
         <Info size={size} strokeWidth={2.3} />
       </button>
 
-      {aberto && (
+      {aberto && pos && typeof document !== 'undefined' && createPortal(
         <div
+          ref={popoverRef}
           role="dialog"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute ${posClass} top-full mt-2 z-50 w-72 sm:w-80 max-w-[85vw] bg-white dark:bg-[#17223b] border border-slate-200/90 dark:border-[#2b3954] rounded-2xl shadow-xl shadow-slate-900/10 dark:shadow-black/50 p-3.5 text-left animate-in fade-in zoom-in-95 duration-150`}
+          style={{
+            position: 'fixed',
+            zIndex: 9999,
+            width: `${pos.width}px`,
+            left: `${pos.left}px`,
+            ...(pos.top !== undefined ? { top: `${pos.top}px` } : { bottom: `${pos.bottom}px` })
+          }}
+          className="bg-white dark:bg-[#17223b] border border-slate-200/90 dark:border-[#2b3954] rounded-2xl shadow-xl shadow-slate-900/15 dark:shadow-black/60 p-3.5 text-left animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2 min-w-0">
@@ -145,7 +188,8 @@ export function InfoTooltipButton({ texto, size = 15, align = 'left', variant = 
               <X size={14} />
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </span>
   );

@@ -96,10 +96,19 @@ function getUrlKey(loc = (typeof window !== 'undefined' ? window.location : {}))
  * ou painel interno do App, tanto no navegador comum quanto no aplicativo PWA instalado no celular.
  */
 export default function RootRouter() {
-  const [routeInfo, setRouteInfo] = useState(() => ({
-    type: getRouteType(window.location),
-    key: getUrlKey(window.location)
-  }));
+  const [routeInfo, setRouteInfo] = useState(() => {
+    const type = getRouteType(window.location);
+    // Mantém o App principal dentro do escopo PWA (/app), deixando todos os links públicos fora do escopo do App
+    if (type === 'app' && window.location.pathname === '/' && window.history?.replaceState) {
+      try {
+        window.history.replaceState(window.history.state, '', `/app${window.location.search}${window.location.hash}`);
+      } catch (_) {}
+    }
+    return {
+      type,
+      key: getUrlKey(window.location)
+    };
+  });
 
   useEffect(() => {
     const handleUrlChange = (forcedUrl = null) => {

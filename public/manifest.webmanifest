@@ -2,15 +2,15 @@
   "name": "MIB Church",
   "short_name": "MIB Church",
   "description": "Sistema PWA de gestao da MIB Church.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/app",
+  "scope": "/app",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#f4f7fa",
   "theme_color": "#1E3A8A",
   "categories": ["productivity", "utilities"],
   "launch_handler": {
-    "client_mode": "navigate-existing"
+    "client_mode": "navigate-new"
   },
   "icons": [
     {

@@ -1,6 +1,6 @@
-const CACHE_VERSION = 'mib-church-v2.4';
+const CACHE_VERSION = 'mib-church-v2.5';
 const APP_SHELL = [
-  '/',
+  '/app',
   '/index.html',
   '/manifest.webmanifest',
   '/favicon.svg',

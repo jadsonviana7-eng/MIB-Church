@@ -11,6 +11,7 @@ import {
   calcularDiasRestantes,
   getLinkPublicoVaquinha,
   getLinkCompartilhamentoOG,
+  getLinkCompartilhamentoDoarSocial,
   getLinkComprovanteDoacao,
   abrirWhatsAppCompartilhar,
   abrirFacebookCompartilhar,
@@ -1114,6 +1115,27 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
                     texto="Escolha uma vaquinha emergencial para apoiar via PIX com transparência total, ou ofereça alimentos, roupas e medicamentos para as famílias assistidas."
                     variant="onDark"
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      abrirWhatsAppCompartilhar(
+                        `❤️ *MIB Social — Juntos podemos transformar vidas na nossa cidade!*\n\nApoie vaquinhas solidárias via PIX ou doe alimentos, roupas, medicamentos, enxoval ou materiais de reforma:\n${getLinkCompartilhamentoDoarSocial()}`
+                      )
+                    }
+                    className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer transition"
+                  >
+                    <Share2 size={15} /> Compartilhar com Amigos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copiar(getLinkCompartilhamentoDoarSocial(), 'link')}
+                    className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    {copiadoLink ? <Check size={14} className="text-emerald-300" /> : <Copy size={14} />}
+                    <span>{copiadoLink ? 'Link Copiado!' : 'Copiar Link'}</span>
+                  </button>
                 </div>
               </div>
             </div>

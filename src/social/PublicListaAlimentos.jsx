@@ -76,6 +76,7 @@ export default function PublicListaAlimentos() {
   const [observacoes, setObservacoes] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [confirmacao, setConfirmacao] = useState(null);
+  const [copiadoLink, setCopiadoLink] = useState(false);
 
   const carregarLista = async () => {
     setCarregando(true);
@@ -384,6 +385,36 @@ export default function PublicListaAlimentos() {
                 </div>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  abrirWhatsAppCompartilhar(
+                    `🥫 *${configLista.titulo} — MIB Church*\n\nMarque os alimentos que você deseja doar ou contribua via PIX para abençoar famílias:\n${getLinkCompartilhamentoListaAlimentos()}`
+                  )
+                }
+                className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer transition"
+              >
+                <Share2 size={15} /> Compartilhar com Amigos
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard?.writeText(getLinkCompartilhamentoListaAlimentos());
+                    setCopiadoLink(true);
+                    setTimeout(() => setCopiadoLink(false), 2500);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+              >
+                {copiadoLink ? <Check size={14} className="text-emerald-300" /> : <Copy size={14} />}
+                <span>{copiadoLink ? 'Link Copiado!' : 'Copiar Link'}</span>
+              </button>
+            </div>
           </div>
         </section>
 

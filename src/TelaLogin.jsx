@@ -1,6 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, Trash2 } from 'lucide-react';
+import {
+  suportaBiometria,
+  obterMetaBiometria,
+  cadastrarBiometria,
+  autenticarComBiometria,
+  removerBiometria,
+  traduzirErroBiometria
+} from './utils/biometriaAuth';
 
 /* ── perfis (usados apenas internamente) ── */
 const perfisAcesso = [
@@ -60,7 +68,19 @@ export default function TelaLogin({ onEntrar }) {
   const [mostrarNovaSenha, setMostrarNovaSenha] = useState(false);
   const [mostrarConfirmarSenha, setMostrarConfirmarSenha] = useState(false);
   const [perfilIdentificado, setPerfilIdentificado] = useState(null);
+  const [biometriaSuportada, setBiometriaSuportada] = useState(false);
+  const [metaBiometria, setMetaBiometria] = useState(() => obterMetaBiometria());
+  const [ativarBiometriaNoLogin, setAtivarBiometriaNoLogin] = useState(false);
+  const [loadingBiometria, setLoadingBiometria] = useState(false);
   const canvasRef = useRef(null);
+
+  useEffect(() => {
+    let ativo = true;
+    suportaBiometria().then((ok) => {
+      if (ativo) setBiometriaSuportada(ok);
+    });
+    return () => { ativo = false; };
+  }, []);
 
   /* verificar sessão existente e escutar eventos de recuperação */
   useEffect(() => {
@@ -241,11 +261,72 @@ export default function TelaLogin({ onEntrar }) {
           setConfirmarSenha('');
           setModo(MODO.ALTERAR_SENHA_PADRAO);
         } else {
+          if (ativarBiometriaNoLogin && biometriaSuportada) {
+            try {
+              const meta = await cadastrarBiometria({
+                email: data.user.email,
+                password: senha.trim(),
+                nome: pData?.nome || data.user.email
+              });
+              setMetaBiometria(meta);
+            } catch {
+              // Se o usuário cancelar o leitor digital, o login normal continua normalmente
+            }
+          }
           onEntrar(sessaoUsuario);
         }
       }
     } catch { setErro('Erro ao conectar. Tente novamente.'); }
     finally { setLoading(false); }
+  }
+
+  async function handleLoginBiometria() {
+    setLoadingBiometria(true);
+    setErro('');
+    setInfo('');
+    try {
+      const cred = await autenticarComBiometria();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cred.email,
+        password: cred.password
+      });
+      if (error) {
+        if (error.message === 'Invalid login credentials') {
+          setEmail(cred.email);
+          setAtivarBiometriaNoLogin(true);
+          setErro('Sua senha foi alterada. Entre com a nova senha abaixo para atualizar sua impressão digital.');
+          return;
+        }
+        setErro(traduzirErroAuth(error.message));
+        return;
+      }
+      if (data?.user) {
+        const { data: pData } = await supabase.from('pessoas')
+          .select('nome, permissao, permissoes_json')
+          .eq('email', data.user.email)
+          .maybeSingle();
+        const pId = normalizarPermissaoLogin(pData?.permissao);
+        const perfil = perfisAcesso.find(p => p.id === pId) || perfisAcesso.find(p => p.id === 'membro');
+        onEntrar({
+          id: data.user.id,
+          email: data.user.email,
+          nome: pData?.nome,
+          perfil,
+          permissoes_json: pData?.permissoes_json || {},
+          lembrarAcesso: true
+        });
+      }
+    } catch (err) {
+      setErro(traduzirErroBiometria(err));
+    } finally {
+      setLoadingBiometria(false);
+    }
+  }
+
+  async function handleRemoverBiometria() {
+    await removerBiometria();
+    setMetaBiometria(null);
+    setInfo('Impressão digital removida deste dispositivo.');
   }
 
   async function handleAlterarSenhaPadraoSubmit(e) {
@@ -781,6 +862,122 @@ export default function TelaLogin({ onEntrar }) {
           .tl-divider { margin: 1.2rem 0; }
           .tl-back { margin-bottom: 1.3rem; }
         }
+
+        /* ── biometria (impressão digital) ── */
+        .tl-bio-wrap {
+          margin-bottom: 1.2rem;
+        }
+        .tl-bio-btn {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 0.85rem;
+          padding: 0.85rem 1rem;
+          border-radius: 14px;
+          border: 1.5px solid #bfdbfe;
+          background: linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%);
+          color: #0f172a;
+          cursor: pointer;
+          text-align: left;
+          transition: transform .15s, box-shadow .2s, border-color .2s;
+        }
+        .tl-bio-btn:hover:not(:disabled) {
+          border-color: #3b82f6;
+          box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.25);
+          transform: translateY(-1px);
+        }
+        .tl-bio-btn:active:not(:disabled) {
+          transform: scale(0.99);
+        }
+        .tl-bio-btn:disabled {
+          opacity: 0.65;
+          cursor: not-allowed;
+        }
+        .tl-bio-icon {
+          width: 44px;
+          height: 44px;
+          border-radius: 12px;
+          background: linear-gradient(135deg, #1d4ed8, #059669);
+          color: #fff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+        }
+        .tl-bio-text {
+          flex: 1;
+          min-width: 0;
+        }
+        .tl-bio-title {
+          font-size: 0.86rem;
+          font-weight: 800;
+          color: #0f172a;
+          line-height: 1.25;
+        }
+        .tl-bio-sub {
+          font-size: 0.72rem;
+          font-weight: 500;
+          color: #475569;
+          margin-top: 2px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .tl-bio-remove {
+          margin-top: 0.45rem;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.3rem;
+          background: transparent;
+          border: none;
+          font-size: 0.7rem;
+          font-weight: 600;
+          color: #94a3b8;
+          cursor: pointer;
+          padding: 2px 4px;
+          transition: color .15s;
+        }
+        .tl-bio-remove:hover { color: #ef4444; }
+        .tl-bio-sep {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin: 1rem 0 1.1rem;
+          font-size: 0.68rem;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+          color: #94a3b8;
+        }
+        .tl-bio-sep::before,
+        .tl-bio-sep::after {
+          content: '';
+          flex: 1;
+          height: 1px;
+          background: #e2e8f0;
+        }
+        .tl-bio-opt {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          margin: 0.75rem 0 1rem;
+          padding: 0.6rem 0.75rem;
+          border-radius: 10px;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          font-size: 0.76rem;
+          font-weight: 600;
+          color: #334155;
+          cursor: pointer;
+          user-select: none;
+        }
+        .tl-bio-opt input {
+          accent-color: #1d4ed8;
+          width: 15px;
+          height: 15px;
+          cursor: pointer;
+        }
       `}</style>
 
       <div className="tl-root">
@@ -860,6 +1057,40 @@ export default function TelaLogin({ onEntrar }) {
                 <p className="tl-right-title">Bem vindo ao MIB Church</p>
                 <p className="tl-right-sub">Acesse o painel com seu e-mail e senha ministerial.</p>
 
+                {/* Acesso rápido por Impressão Digital (quando ativado neste dispositivo) */}
+                {biometriaSuportada && metaBiometria && (
+                  <div className="tl-bio-wrap">
+                    <button
+                      type="button"
+                      className="tl-bio-btn"
+                      onClick={handleLoginBiometria}
+                      disabled={loadingBiometria || loading}
+                    >
+                      <div className="tl-bio-icon">
+                        <Fingerprint size={24} />
+                      </div>
+                      <div className="tl-bio-text">
+                        <div className="tl-bio-title">
+                          {loadingBiometria ? 'Aguardando impressão digital…' : 'Entrar com Impressão Digital'}
+                        </div>
+                        <div className="tl-bio-sub">
+                          {metaBiometria.nome || metaBiometria.email}
+                        </div>
+                      </div>
+                    </button>
+                    <div style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        className="tl-bio-remove"
+                        onClick={handleRemoverBiometria}
+                      >
+                        <Trash2 size={12} /> Remover biometria deste dispositivo
+                      </button>
+                    </div>
+                    <div className="tl-bio-sep">ou entre com e-mail e senha</div>
+                  </div>
+                )}
+
                 <div className="tl-field">
                   <label className="tl-label" htmlFor="email">E-mail</label>
                   <input
@@ -919,9 +1150,26 @@ export default function TelaLogin({ onEntrar }) {
                   </button>
                 </div>
 
-                {erro && <div className="tl-alert tl-alert-err">{erro}</div>}
+                {biometriaSuportada && (
+                  <label className="tl-bio-opt">
+                    <input
+                      type="checkbox"
+                      checked={ativarBiometriaNoLogin}
+                      onChange={e => setAtivarBiometriaNoLogin(e.target.checked)}
+                    />
+                    <Fingerprint size={16} style={{ color: '#1d4ed8', flexShrink: 0 }} />
+                    <span>
+                      {metaBiometria
+                        ? 'Atualizar login por impressão digital neste dispositivo'
+                        : 'Ativar login por impressão digital neste dispositivo'}
+                    </span>
+                  </label>
+                )}
 
-                <button type="submit" className="tl-btn tl-btn-primary" disabled={loading}>
+                {erro && <div className="tl-alert tl-alert-err">{erro}</div>}
+                {info && <div className="tl-alert tl-alert-info">{info}</div>}
+
+                <button type="submit" className="tl-btn tl-btn-primary" disabled={loading || loadingBiometria}>
                   {loading ? 'Autenticando…' : 'Entrar no Sistema'}
                 </button>
               </form>

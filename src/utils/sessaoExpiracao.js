@@ -70,3 +70,16 @@ export function obterUltimaAtividadeSessao() {
     return Date.now();
   }
 }
+
+export function sessaoEstaExpirada() {
+  try {
+    const min = obterTempoExpiracaoMin();
+    if (!min || min <= 0) return false;
+    const raw = localStorage.getItem(ATIVIDADE_STORAGE_KEY);
+    const ultima = Number(raw);
+    if (!Number.isFinite(ultima) || ultima <= 0) return false;
+    return Date.now() - ultima >= min * 60 * 1000;
+  } catch {
+    return false;
+  }
+}

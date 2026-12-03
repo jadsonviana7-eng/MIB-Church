@@ -31,6 +31,7 @@ import {
   obterTempoExpiracaoMin,
   registrarAtividadeSessao,
   obterUltimaAtividadeSessao,
+  sessaoEstaExpirada,
   EXPIRACAO_EVENT,
   AVISO_PREVIO_SEGUNDOS,
   SESSAO_EXPIRADA_MSG_KEY,
@@ -124,6 +125,20 @@ export default function App() {
       }
       const sessaoSalva = localStorage.getItem('mibChurchSessao');
       const usuario = sessaoSalva ? JSON.parse(sessaoSalva) : null;
+      if (usuario && sessaoEstaExpirada()) {
+        localStorage.removeItem('mibChurchSessao');
+        try {
+          const min = obterTempoExpiracaoMin();
+          sessionStorage.setItem(
+            SESSAO_EXPIRADA_MSG_KEY,
+            `Sua sessão foi encerrada após ${formatarLabelExpiracao(min)} de inatividade. Entre novamente ou use sua impressão digital.`
+          );
+        } catch {
+          // ignore
+        }
+        supabase.auth.signOut().catch(() => {});
+        return null;
+      }
       return usuario;
     } catch (err) {
       console.error('Erro ao carregar sessão:', err);
@@ -1265,14 +1280,6 @@ export default function App() {
     return () => window.removeEventListener(EXPIRACAO_EVENT, onAlterado);
   }, []);
 
-  // Ao efetuar login, renova o carimbo de última atividade
-  useEffect(() => {
-    if (usuarioLogado) {
-      registrarAtividadeSessao();
-      setAvisoExpiracaoSeg(null);
-    }
-  }, [usuarioLogado?.id]);
-
   const continuarSessaoAtiva = useCallback(() => {
     registrarAtividadeSessao();
     setAvisoExpiracaoSeg(null);
@@ -1285,7 +1292,7 @@ export default function App() {
     }
 
     const tempoMs = tempoExpiracaoMin * 60 * 1000;
-    let ultimoRegistroLocal = Date.now();
+    let ultimoRegistroLocal = 0;
     let expirando = false;
 
     const marcarAtividade = () => {
@@ -1321,9 +1328,13 @@ export default function App() {
       }
     };
 
+    // Verifica imediatamente ao montar / reabrir o app no celular
+    verificarExpiracao();
+
     const eventos = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
     eventos.forEach((ev) => window.addEventListener(ev, marcarAtividade, { passive: true }));
     window.addEventListener('focus', verificarExpiracao);
+    window.addEventListener('pageshow', verificarExpiracao);
     document.addEventListener('visibilitychange', verificarExpiracao);
 
     const intervalId = setInterval(verificarExpiracao, 1000);
@@ -1332,6 +1343,7 @@ export default function App() {
       clearInterval(intervalId);
       eventos.forEach((ev) => window.removeEventListener(ev, marcarAtividade));
       window.removeEventListener('focus', verificarExpiracao);
+      window.removeEventListener('pageshow', verificarExpiracao);
       document.removeEventListener('visibilitychange', verificarExpiracao);
     };
   }, [usuarioLogado, tempoExpiracaoMin]);
@@ -1506,6 +1518,8 @@ export default function App() {
   }
 
   function handleEntrar(usuario) {
+    registrarAtividadeSessao();
+    setAvisoExpiracaoSeg(null);
     localStorage.setItem('mibChurchSessao', JSON.stringify(usuario));
     setUsuarioLogado(usuario);
   }

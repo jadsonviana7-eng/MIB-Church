@@ -9,6 +9,11 @@ import {
   removerBiometria,
   traduzirErroBiometria
 } from './utils/biometriaAuth';
+import {
+  sessaoEstaExpirada,
+  obterTempoExpiracaoMin,
+  formatarLabelExpiracao
+} from './utils/sessaoExpiracao';
 
 /* ── perfis (usados apenas internamente) ── */
 const perfisAcesso = [
@@ -112,9 +117,16 @@ export default function TelaLogin({ onEntrar }) {
             return;
           }
 
-          if (!sessaoSalva) {
-            // Sessão incompleta sem ser recuperação (ex: fechou navegador antes de atualizar a senha padrão)
+          if (!sessaoSalva || sessaoEstaExpirada()) {
+            // Sessão incompleta ou expirada por inatividade (ex: app fechado no celular por mais de 15 min)
+            const expirou = Boolean(sessaoSalva && sessaoEstaExpirada());
+            localStorage.removeItem('mibChurchSessao');
             await supabase.auth.signOut();
+            if (expirou) {
+              setInfo(
+                `Sua sessão foi encerrada após ${formatarLabelExpiracao(obterTempoExpiracaoMin())} de inatividade. Entre novamente ou use sua impressão digital.`
+              );
+            }
             return;
           }
           // Busca o perfil real no banco para a sessão ativa

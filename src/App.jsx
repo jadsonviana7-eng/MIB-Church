@@ -23,10 +23,19 @@ import PublicValidarCredencial from './PublicValidarCredencial';
 import PublicSocialPage from './social/PublicSocialPage';
 import PublicListaAlimentos from './social/PublicListaAlimentos';
 import { MenuIcons, submenuIconKey } from './icons'; // Importa MenuIcons e submenuIconKey do novo arquivo
-import { Settings, Bell, ChevronLeft, Sun, Moon } from 'lucide-react';
+import { Settings, Bell, ChevronLeft, Sun, Moon, Clock, ShieldAlert } from 'lucide-react';
 import { alternarTemaModo, obterTemaCarregado } from './themeUtils';
 import { normalizarTexto, faixaDaIdade, meses, valorCampoRelatorio } from './churchUtils';
 import { setAppBadge, clearAppBadge, requestBadgePermission, syncAndroidNotificationBadge } from './badgeUtils';
+import {
+  obterTempoExpiracaoMin,
+  registrarAtividadeSessao,
+  obterUltimaAtividadeSessao,
+  EXPIRACAO_EVENT,
+  AVISO_PREVIO_SEGUNDOS,
+  SESSAO_EXPIRADA_MSG_KEY,
+  formatarLabelExpiracao
+} from './utils/sessaoExpiracao';
 
 const filtrosIniciais = {
   busca: '', genero: '', estadoCivil: '', faixaEtaria: '', zona: '', cargo: '',
@@ -1239,6 +1248,93 @@ export default function App() {
     setUsuarioLogado(null);
     setModuloAtual('dashboard');
   }
+
+  // ── Monitor de Expiração de Sessão por Inatividade (com aviso prévio de 60s) ──
+  const [tempoExpiracaoMin, setTempoExpiracaoMin] = useState(() => obterTempoExpiracaoMin());
+  const [avisoExpiracaoSeg, setAvisoExpiracaoSeg] = useState(null);
+  const avisoExpiracaoRef = React.useRef(null);
+  avisoExpiracaoRef.current = avisoExpiracaoSeg;
+
+  useEffect(() => {
+    const onAlterado = (e) => {
+      const novo = Number(e?.detail);
+      setTempoExpiracaoMin(Number.isFinite(novo) && novo >= 0 ? novo : obterTempoExpiracaoMin());
+      setAvisoExpiracaoSeg(null);
+    };
+    window.addEventListener(EXPIRACAO_EVENT, onAlterado);
+    return () => window.removeEventListener(EXPIRACAO_EVENT, onAlterado);
+  }, []);
+
+  // Ao efetuar login, renova o carimbo de última atividade
+  useEffect(() => {
+    if (usuarioLogado) {
+      registrarAtividadeSessao();
+      setAvisoExpiracaoSeg(null);
+    }
+  }, [usuarioLogado?.id]);
+
+  const continuarSessaoAtiva = useCallback(() => {
+    registrarAtividadeSessao();
+    setAvisoExpiracaoSeg(null);
+  }, []);
+
+  useEffect(() => {
+    if (!usuarioLogado || !tempoExpiracaoMin || tempoExpiracaoMin <= 0) {
+      setAvisoExpiracaoSeg(null);
+      return;
+    }
+
+    const tempoMs = tempoExpiracaoMin * 60 * 1000;
+    let ultimoRegistroLocal = Date.now();
+    let expirando = false;
+
+    const marcarAtividade = () => {
+      // Enquanto o aviso de 60s estiver visível, exige clique explícito em "Continuar Conectado"
+      if (avisoExpiracaoRef.current !== null) return;
+      const agora = Date.now();
+      if (agora - ultimoRegistroLocal >= 5000) {
+        ultimoRegistroLocal = agora;
+        registrarAtividadeSessao();
+      }
+    };
+
+    const verificarExpiracao = () => {
+      if (expirando) return;
+      const ultima = obterUltimaAtividadeSessao();
+      const restanteSeg = Math.ceil((tempoMs - (Date.now() - ultima)) / 1000);
+      if (restanteSeg <= 0) {
+        expirando = true;
+        setAvisoExpiracaoSeg(null);
+        try {
+          sessionStorage.setItem(
+            SESSAO_EXPIRADA_MSG_KEY,
+            `Sua sessão foi encerrada após ${formatarLabelExpiracao(tempoExpiracaoMin)} de inatividade. Entre novamente ou use sua impressão digital.`
+          );
+        } catch {
+          // ignore
+        }
+        handleSair();
+      } else if (restanteSeg <= AVISO_PREVIO_SEGUNDOS) {
+        setAvisoExpiracaoSeg(restanteSeg);
+      } else if (avisoExpiracaoRef.current !== null) {
+        setAvisoExpiracaoSeg(null);
+      }
+    };
+
+    const eventos = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    eventos.forEach((ev) => window.addEventListener(ev, marcarAtividade, { passive: true }));
+    window.addEventListener('focus', verificarExpiracao);
+    document.addEventListener('visibilitychange', verificarExpiracao);
+
+    const intervalId = setInterval(verificarExpiracao, 1000);
+
+    return () => {
+      clearInterval(intervalId);
+      eventos.forEach((ev) => window.removeEventListener(ev, marcarAtividade));
+      window.removeEventListener('focus', verificarExpiracao);
+      document.removeEventListener('visibilitychange', verificarExpiracao);
+    };
+  }, [usuarioLogado, tempoExpiracaoMin]);
 
   // ── Navegação Mobile & Botão Voltar (HTML5 History API) ────────────────────
   useEffect(() => {
@@ -2543,6 +2639,66 @@ export default function App() {
             {...linkCopiadoDialog}
             onFechar={() => setLinkCopiadoDialog(null)}
           />
+        )}
+
+        {/* Modal de Aviso Prévio de Expiração de Sessão (60 segundos) */}
+        {avisoExpiracaoSeg !== null && usuarioLogado && (
+          <div
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+            role="alertdialog"
+            aria-modal="true"
+          >
+            <div className="bg-white dark:bg-[#17223b] rounded-3xl border border-slate-200 dark:border-[#2b3954] shadow-2xl w-full max-w-md overflow-hidden">
+              <div className="p-4 bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 text-white flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-white/20 shrink-0">
+                  <ShieldAlert size={20} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-amber-100">Segurança da Sessão</p>
+                  <h3 className="font-black text-sm sm:text-base">Sua sessão está expirando</h3>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Por segurança, devido à inatividade ({formatarLabelExpiracao(tempoExpiracaoMin)}), você será desconectado automaticamente em:
+                </p>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-center gap-2 text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                    <Clock size={22} />
+                    <span>{avisoExpiracaoSeg}s</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-1000"
+                      style={{ width: `${Math.max(0, Math.min(100, (avisoExpiracaoSeg / AVISO_PREVIO_SEGUNDOS) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={continuarSessaoAtiva}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-sm transition"
+                  >
+                    Continuar Conectado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvisoExpiracaoSeg(null);
+                      handleSair();
+                    }}
+                    className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer transition"
+                  >
+                    Sair Agora
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
 

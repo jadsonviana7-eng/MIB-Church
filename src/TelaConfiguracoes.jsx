@@ -9,8 +9,15 @@ import {
 } from './mascaras';
 import {
   Building2, MapPin, Briefcase, CreditCard, Search, X, Check, Trash2, Edit2, Palette, Sun, Moon, Globe, Activity, Bell, Smartphone,
-  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award
+  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award, Fingerprint
 } from 'lucide-react';
+import {
+  OPCOES_EXPIRACAO_SESSAO,
+  obterTempoExpiracaoMin,
+  salvarTempoExpiracaoMin,
+  formatarLabelExpiracao
+} from './utils/sessaoExpiracao';
+import { obterMetaBiometria, removerBiometria } from './utils/biometriaAuth';
 import { aplicarTema } from './themeUtils';
 import EditorCarteirinhaConfig from './EditorCarteirinhaConfig';
 import PainelWhatsAppConfig from './PainelWhatsAppConfig';
@@ -199,6 +206,27 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
   const [idioma, setIdioma] = useState('pt');
   const [badgeStatus, setBadgeStatus] = useState(() => getBadgePermissionStatus());
   const [badgeTestMsg, setBadgeTestMsg] = useState('');
+  const [tempoExpiracaoMin, setTempoExpiracaoMin] = useState(() => obterTempoExpiracaoMin());
+  const [msgExpiracao, setMsgExpiracao] = useState('');
+  const [metaBiometria, setMetaBiometria] = useState(() => obterMetaBiometria());
+
+  const handleAlterarExpiracao = (minutos) => {
+    const salvo = salvarTempoExpiracaoMin(minutos);
+    setTempoExpiracaoMin(salvo);
+    setMsgExpiracao(
+      salvo > 0
+        ? `Sessão configurada para expirar após ${formatarLabelExpiracao(salvo)} de inatividade (com aviso de 60s).`
+        : 'Expiração automática por inatividade desativada neste dispositivo.'
+    );
+    setTimeout(() => setMsgExpiracao(''), 4500);
+  };
+
+  const handleRemoverBiometriaConfig = async () => {
+    await removerBiometria();
+    setMetaBiometria(null);
+    setMsgExpiracao('Impressão digital removida deste dispositivo.');
+    setTimeout(() => setMsgExpiracao(''), 4000);
+  };
 
   const handleTestarBadge = async (numero) => {
     const perm = await requestBadgePermission();
@@ -1605,6 +1633,86 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
                       <p>• <strong>iPhone (iOS 16.4+):</strong> Requer que o app esteja adicionado à Tela de Início e que as notificações estejam permitidas em <em>Ajustes &gt; MIB Church &gt; Avisos nos Ícones</em>.</p>
                       <p>• <strong>Android:</strong> Depende do inicializador (Launcher). Certifique-se de que "Selos de Notificação" está ativado nas configurações do celular.</p>
                     </div>
+                  </div>
+                </div>
+
+                {/* Segurança & Expiração de Sessão por Inatividade */}
+                <div className="space-y-3 border-t border-slate-100 dark:border-[#2b3954] pt-5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-extrabold text-slate-800 dark:text-slate-100 text-xs flex items-center gap-1.5">
+                      <ShieldCheck size={15} className="text-emerald-600 dark:text-emerald-400" />
+                      Expiração de Autenticação por Inatividade
+                    </h4>
+                    <span
+                      className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
+                        tempoExpiracaoMin > 0
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {tempoExpiracaoMin > 0 ? `⏱ Ativo: ${formatarLabelExpiracao(tempoExpiracaoMin)}` : 'Desativado'}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Define após quanto tempo sem uso a sessão é encerrada automaticamente neste dispositivo. <strong>60 segundos antes</strong>, exibimos um aviso para você continuar conectado sem perder o que estiver fazendo.
+                  </p>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {OPCOES_EXPIRACAO_SESSAO.map((op) => {
+                      const ativo = tempoExpiracaoMin === op.valor;
+                      return (
+                        <button
+                          key={op.valor}
+                          type="button"
+                          onClick={() => handleAlterarExpiracao(op.valor)}
+                          className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                            ativo
+                              ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400'
+                          }`}
+                        >
+                          <span className="block text-xs font-black leading-tight">{op.label}</span>
+                          <span className={`block text-[10px] mt-0.5 leading-tight ${ativo ? 'text-emerald-100' : 'text-slate-400'}`}>
+                            {op.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {msgExpiracao && (
+                    <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 animate-in fade-in duration-150">
+                      ✓ {msgExpiracao}
+                    </p>
+                  )}
+
+                  {/* Status da Biometria neste dispositivo */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-[#2b3954] flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <Fingerprint size={17} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                          Login por Impressão Digital
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {metaBiometria
+                            ? `Ativo neste aparelho para ${metaBiometria.nome || metaBiometria.email}`
+                            : 'Não configurado neste aparelho (ative na tela de login)'}
+                        </p>
+                      </div>
+                    </div>
+                    {metaBiometria && (
+                      <button
+                        type="button"
+                        onClick={handleRemoverBiometriaConfig}
+                        className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-[11px] font-bold cursor-pointer transition"
+                      >
+                        Remover digital
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -79,6 +79,15 @@ export default function TelaLogin({ onEntrar }) {
     suportaBiometria().then((ok) => {
       if (ativo) setBiometriaSuportada(ok);
     });
+    try {
+      const msgExp = sessionStorage.getItem('mibSessaoExpiradaMsg');
+      if (msgExp) {
+        setInfo(msgExp);
+        sessionStorage.removeItem('mibSessaoExpiradaMsg');
+      }
+    } catch {
+      // ignore
+    }
     return () => { ativo = false; };
   }, []);
 

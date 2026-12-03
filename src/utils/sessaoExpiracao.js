@@ -4,6 +4,7 @@
 
 export const EXPIRACAO_STORAGE_KEY = 'mibChurchTempoExpiracaoMin';
 export const ATIVIDADE_STORAGE_KEY = 'mibChurchUltimaAtividade';
+export const BLOQUEIO_STORAGE_KEY = 'mibChurchTelaBloqueada';
 export const EXPIRACAO_EVENT = 'mib-expiracao-alterada';
 export const SESSAO_EXPIRADA_MSG_KEY = 'mibSessaoExpiradaMsg';
 export const AVISO_PREVIO_SEGUNDOS = 60;
@@ -81,5 +82,29 @@ export function sessaoEstaExpirada() {
     return Date.now() - ultima >= min * 60 * 1000;
   } catch {
     return false;
+  }
+}
+
+export function estaTelaBloqueada() {
+  try {
+    return localStorage.getItem(BLOQUEIO_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function marcarTelaBloqueada() {
+  try {
+    localStorage.setItem(BLOQUEIO_STORAGE_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+export function limparTelaBloqueada() {
+  try {
+    localStorage.removeItem(BLOQUEIO_STORAGE_KEY);
+  } catch {
+    // ignore
   }
 }

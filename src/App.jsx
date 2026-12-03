@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { supabase } from './supabaseClient';
 import TelaConfiguracoes from './TelaConfiguracoes';
 import TelaLogin from './TelaLogin';
+import TelaBloqueio from './TelaBloqueio';
 import OverviewDashboard from './OverviewDashboard'; // Renomeado de Dashboard
 import DashboardMembro from './DashboardMembro';
 import DashboardLider from './DashboardLider';
@@ -32,9 +33,11 @@ import {
   registrarAtividadeSessao,
   obterUltimaAtividadeSessao,
   sessaoEstaExpirada,
+  estaTelaBloqueada,
+  marcarTelaBloqueada,
+  limparTelaBloqueada,
   EXPIRACAO_EVENT,
   AVISO_PREVIO_SEGUNDOS,
-  SESSAO_EXPIRADA_MSG_KEY,
   formatarLabelExpiracao
 } from './utils/sessaoExpiracao';
 
@@ -125,25 +128,25 @@ export default function App() {
       }
       const sessaoSalva = localStorage.getItem('mibChurchSessao');
       const usuario = sessaoSalva ? JSON.parse(sessaoSalva) : null;
-      if (usuario && sessaoEstaExpirada()) {
-        localStorage.removeItem('mibChurchSessao');
-        try {
-          const min = obterTempoExpiracaoMin();
-          sessionStorage.setItem(
-            SESSAO_EXPIRADA_MSG_KEY,
-            `Sua sessão foi encerrada após ${formatarLabelExpiracao(min)} de inatividade. Entre novamente ou use sua impressão digital.`
-          );
-        } catch {
-          // ignore
-        }
-        supabase.auth.signOut().catch(() => {});
-        return null;
-      }
       return usuario;
     } catch (err) {
       console.error('Erro ao carregar sessão:', err);
       localStorage.removeItem('mibChurchSessao');
       return null;
+    }
+  });
+
+  const [telaBloqueada, setTelaBloqueada] = useState(() => {
+    try {
+      const temSessao = Boolean(localStorage.getItem('mibChurchSessao'));
+      if (!temSessao) return false;
+      if (estaTelaBloqueada() || sessaoEstaExpirada()) {
+        marcarTelaBloqueada();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
     }
   });
 
@@ -1259,16 +1262,32 @@ export default function App() {
 
     try { await supabase.auth.signOut(); } catch { /* ignora erro de rede */ }
     clearAppBadge();
+    limparTelaBloqueada();
+    setTelaBloqueada(false);
+    setAvisoExpiracaoSeg(null);
     localStorage.removeItem('mibChurchSessao');
     setUsuarioLogado(null);
     setModuloAtual('dashboard');
   }
 
-  // ── Monitor de Expiração de Sessão por Inatividade (com aviso prévio de 60s) ──
+  // ── Monitor de Bloqueio por Inatividade (com aviso prévio de 60s + Tela de Bloqueio) ──
   const [tempoExpiracaoMin, setTempoExpiracaoMin] = useState(() => obterTempoExpiracaoMin());
   const [avisoExpiracaoSeg, setAvisoExpiracaoSeg] = useState(null);
   const avisoExpiracaoRef = React.useRef(null);
   avisoExpiracaoRef.current = avisoExpiracaoSeg;
+
+  const bloquearTela = useCallback(() => {
+    marcarTelaBloqueada();
+    setAvisoExpiracaoSeg(null);
+    setTelaBloqueada(true);
+  }, []);
+
+  const desbloquearTela = useCallback(() => {
+    limparTelaBloqueada();
+    registrarAtividadeSessao();
+    setAvisoExpiracaoSeg(null);
+    setTelaBloqueada(false);
+  }, []);
 
   useEffect(() => {
     const onAlterado = (e) => {
@@ -1286,14 +1305,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!usuarioLogado || !tempoExpiracaoMin || tempoExpiracaoMin <= 0) {
+    if (!usuarioLogado || telaBloqueada || !tempoExpiracaoMin || tempoExpiracaoMin <= 0) {
       setAvisoExpiracaoSeg(null);
       return;
     }
 
     const tempoMs = tempoExpiracaoMin * 60 * 1000;
     let ultimoRegistroLocal = 0;
-    let expirando = false;
+    let bloqueando = false;
 
     const marcarAtividade = () => {
       // Enquanto o aviso de 60s estiver visível, exige clique explícito em "Continuar Conectado"
@@ -1306,21 +1325,12 @@ export default function App() {
     };
 
     const verificarExpiracao = () => {
-      if (expirando) return;
+      if (bloqueando) return;
       const ultima = obterUltimaAtividadeSessao();
       const restanteSeg = Math.ceil((tempoMs - (Date.now() - ultima)) / 1000);
       if (restanteSeg <= 0) {
-        expirando = true;
-        setAvisoExpiracaoSeg(null);
-        try {
-          sessionStorage.setItem(
-            SESSAO_EXPIRADA_MSG_KEY,
-            `Sua sessão foi encerrada após ${formatarLabelExpiracao(tempoExpiracaoMin)} de inatividade. Entre novamente ou use sua impressão digital.`
-          );
-        } catch {
-          // ignore
-        }
-        handleSair();
+        bloqueando = true;
+        bloquearTela();
       } else if (restanteSeg <= AVISO_PREVIO_SEGUNDOS) {
         setAvisoExpiracaoSeg(restanteSeg);
       } else if (avisoExpiracaoRef.current !== null) {
@@ -1346,7 +1356,7 @@ export default function App() {
       window.removeEventListener('pageshow', verificarExpiracao);
       document.removeEventListener('visibilitychange', verificarExpiracao);
     };
-  }, [usuarioLogado, tempoExpiracaoMin]);
+  }, [usuarioLogado, telaBloqueada, tempoExpiracaoMin, bloquearTela]);
 
   // ── Navegação Mobile & Botão Voltar (HTML5 History API) ────────────────────
   useEffect(() => {
@@ -1518,6 +1528,8 @@ export default function App() {
   }
 
   function handleEntrar(usuario) {
+    limparTelaBloqueada();
+    setTelaBloqueada(false);
     registrarAtividadeSessao();
     setAvisoExpiracaoSeg(null);
     localStorage.setItem('mibChurchSessao', JSON.stringify(usuario));
@@ -1592,9 +1604,24 @@ export default function App() {
     return <PublicConfirmarEscala />;
   }
 
-  // Se não há usuário logado ou a sessão expirou/não carregou membros autorizados, exibe tela de login
-  if (!usuarioLogado || (!carregando && !membroLogado && pessoas.length === 0)) {
-    console.log('Renderizando TelaLogin - nenhum usuário logado ou sessão expirada');
+  // Se não há usuário logado, exibe tela de login
+  if (!usuarioLogado) {
+    console.log('Renderizando TelaLogin - nenhum usuário logado');
+    return <TelaLogin onEntrar={handleEntrar} />;
+  }
+  // Uma vez logado, se a sessão foi bloqueada por inatividade, exibe a Tela de Bloqueio dedicada
+  if (telaBloqueada) {
+    return (
+      <TelaBloqueio
+        usuarioLogado={usuarioLogado}
+        membroLogado={membroLogado}
+        onDesbloquear={desbloquearTela}
+        onSair={handleSair}
+      />
+    );
+  }
+  if (!carregando && !membroLogado && pessoas.length === 0) {
+    console.log('Renderizando TelaLogin - sessão sem membros autorizados');
     return <TelaLogin onEntrar={handleEntrar} />;
   }
   console.log('Renderizando Dashboard - usuário logado:', usuarioLogado.email);
@@ -2675,7 +2702,7 @@ export default function App() {
 
               <div className="p-5 space-y-4">
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Por segurança, devido à inatividade ({formatarLabelExpiracao(tempoExpiracaoMin)}), você será desconectado automaticamente em:
+                  Por segurança, devido à inatividade ({formatarLabelExpiracao(tempoExpiracaoMin)}), sua tela será bloqueada automaticamente em:
                 </p>
 
                 <div className="space-y-2">
@@ -2701,13 +2728,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setAvisoExpiracaoSeg(null);
-                      handleSair();
-                    }}
+                    onClick={bloquearTela}
                     className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer transition"
                   >
-                    Sair Agora
+                    Bloquear Agora
                   </button>
                 </div>
               </div>

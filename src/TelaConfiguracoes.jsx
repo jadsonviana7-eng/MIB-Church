@@ -9,7 +9,7 @@ import {
 } from './mascaras';
 import {
   Building2, MapPin, Briefcase, CreditCard, Search, X, Check, Trash2, Edit2, Palette, Sun, Moon, Globe, Activity, Bell, Smartphone,
-  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award, Fingerprint
+  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award, Fingerprint, KeyRound
 } from 'lucide-react';
 import {
   OPCOES_EXPIRACAO_SESSAO,
@@ -18,6 +18,12 @@ import {
   formatarLabelExpiracao
 } from './utils/sessaoExpiracao';
 import { obterMetaBiometria, removerBiometria } from './utils/biometriaAuth';
+import {
+  obterMetaPin,
+  cadastrarPinBloqueio,
+  removerPinBloqueio,
+  PIN_TAMANHO
+} from './utils/pinBloqueio';
 import { aplicarTema } from './themeUtils';
 import EditorCarteirinhaConfig from './EditorCarteirinhaConfig';
 import PainelWhatsAppConfig from './PainelWhatsAppConfig';
@@ -209,6 +215,58 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
   const [tempoExpiracaoMin, setTempoExpiracaoMin] = useState(() => obterTempoExpiracaoMin());
   const [msgExpiracao, setMsgExpiracao] = useState('');
   const [metaBiometria, setMetaBiometria] = useState(() => obterMetaBiometria());
+
+  const emailContaAtual = (() => {
+    if (membroLogado?.email) return String(membroLogado.email).trim().toLowerCase();
+    try {
+      const s = JSON.parse(localStorage.getItem('mibChurchSessao') || '{}');
+      return String(s?.email || '').trim().toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+
+  const [metaPin, setMetaPin] = useState(() => obterMetaPin(emailContaAtual));
+  const [editandoPin, setEditandoPin] = useState(false);
+  const [novoPin, setNovoPin] = useState('');
+  const [confirmarPin, setConfirmarPin] = useState('');
+  const [erroPin, setErroPin] = useState('');
+  const [salvandoPin, setSalvandoPin] = useState(false);
+
+  const handleSalvarPin = async (e) => {
+    e.preventDefault();
+    setErroPin('');
+    const p1 = novoPin.replace(/\D/g, '');
+    const p2 = confirmarPin.replace(/\D/g, '');
+    if (p1.length !== PIN_TAMANHO) {
+      return setErroPin(`Digite um PIN com exatamente ${PIN_TAMANHO} números.`);
+    }
+    if (p1 !== p2) {
+      return setErroPin('Os dois PINs não coincidem.');
+    }
+    setSalvandoPin(true);
+    try {
+      const meta = await cadastrarPinBloqueio(emailContaAtual, p1);
+      setMetaPin(meta);
+      setNovoPin('');
+      setConfirmarPin('');
+      setEditandoPin(false);
+      setMsgExpiracao('PIN de 6 dígitos salvo com sucesso! Use-o para desbloquear rapidamente este dispositivo.');
+      setTimeout(() => setMsgExpiracao(''), 5000);
+    } catch (err) {
+      setErroPin(err?.message || 'Erro ao salvar PIN.');
+    } finally {
+      setSalvandoPin(false);
+    }
+  };
+
+  const handleRemoverPin = () => {
+    removerPinBloqueio();
+    setMetaPin(obterMetaPin(emailContaAtual));
+    setEditandoPin(false);
+    setMsgExpiracao('PIN de desbloqueio removido deste dispositivo.');
+    setTimeout(() => setMsgExpiracao(''), 4000);
+  };
 
   const handleAlterarExpiracao = (minutos) => {
     const salvo = salvarTempoExpiracaoMin(minutos);
@@ -1712,6 +1770,104 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
                       >
                         Remover digital
                       </button>
+                    )}
+                  </div>
+
+                  {/* PIN Rápido de Desbloqueio (6 dígitos — ideal para Desktop) */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-[#2b3954] space-y-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                          <KeyRound size={17} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            PIN Rápido de Desbloqueio (6 dígitos)
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {metaPin?.configurado
+                              ? 'Ativo neste dispositivo — ideal para desbloquear rápido no computador'
+                              : 'Configure 6 números para desbloquear a tela sem digitar a senha completa'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditandoPin((prev) => !prev);
+                            setErroPin('');
+                            setNovoPin('');
+                            setConfirmarPin('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer transition"
+                        >
+                          {editandoPin ? 'Cancelar' : metaPin?.configurado ? 'Alterar PIN' : 'Configurar PIN'}
+                        </button>
+                        {metaPin?.configurado && !editandoPin && (
+                          <button
+                            type="button"
+                            onClick={handleRemoverPin}
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-[11px] font-bold cursor-pointer transition"
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {editandoPin && (
+                      <form onSubmit={handleSalvarPin} className="pt-2 border-t border-slate-200/70 dark:border-[#2b3954] space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
+                              Novo PIN (6 números)
+                            </label>
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              maxLength={PIN_TAMANHO}
+                              value={novoPin}
+                              onChange={(e) => setNovoPin(e.target.value.replace(/\D/g, '').slice(0, PIN_TAMANHO))}
+                              placeholder="••••••"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-sm font-black tracking-[0.4em] text-center text-slate-800 dark:text-white outline-none"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
+                              Confirmar PIN
+                            </label>
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              maxLength={PIN_TAMANHO}
+                              value={confirmarPin}
+                              onChange={(e) => setConfirmarPin(e.target.value.replace(/\D/g, '').slice(0, PIN_TAMANHO))}
+                              placeholder="••••••"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#17223b] text-sm font-black tracking-[0.4em] text-center text-slate-800 dark:text-white outline-none"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        {erroPin && (
+                          <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{erroPin}</p>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-400">
+                            Armazenado com criptografia SHA-256. Limite de 5 tentativas.
+                          </span>
+                          <button
+                            type="submit"
+                            disabled={salvandoPin || novoPin.length !== PIN_TAMANHO || confirmarPin.length !== PIN_TAMANHO}
+                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black cursor-pointer transition"
+                          >
+                            {salvandoPin ? 'Salvando...' : 'Salvar PIN'}
+                          </button>
+                        </div>
+                      </form>
                     )}
                   </div>
                 </div>

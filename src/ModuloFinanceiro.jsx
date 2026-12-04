@@ -459,48 +459,11 @@ export default function ModuloFinanceiro({ meses, submenu, usuarioLogado, membro
 
   return (
     <div className="space-y-4 pb-12">
-      {/* BARRA COMPACTA MOBILE / TABLET (< lg) VISÍVEL EM TODO O MÓDULO FINANCEIRO */}
-      <div className="lg:hidden bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] rounded-xl p-2.5 shadow-xs flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0 animate-pulse" />
-          <span className="text-xs font-black text-slate-800 dark:text-slate-100 truncate">
-            {abaAtiva === 'resumo' && 'Visão Geral & Gráficos'}
-            {abaAtiva === 'transacoes' && 'Transações Financeiras'}
-            {abaAtiva === 'categorias' && 'Categorias Financeiras'}
-            {abaAtiva === 'contas' && 'Contas & Caixas'}
-            {abaAtiva === 'relatorios' && 'Relatórios Financeiros'}
-            {abaAtiva === 'historico' && 'Histórico & Logs'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <select
-            value={abaAtiva}
-            onChange={(e) => handleMudarAba(e.target.value)}
-            className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {abasFinanceiro.map((aba) => (
-              <option key={aba.id} value={aba.id}>
-                {aba.label}
-              </option>
-            ))}
-          </select>
-
-          <button
-            onClick={carregarDadosIniciais}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 transition shrink-0 cursor-pointer"
-            title="Recarregar Dados"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin text-blue-600' : ''}`} />
-          </button>
-        </div>
-      </div>
-
       {/* LAYOUT PRINCIPAL COM PAINEL LATERAL FIXO E ADAPTATIVO À DIREITA NO DESKTOP (lg+) */}
       <div className="relative flex flex-col lg:flex-row gap-6 items-start w-full">
         {/* CONTEÚDO PRINCIPAL DO MÓDULO FINANCEIRO */}
         <div className="flex-1 min-w-0 w-full space-y-4 sm:space-y-6">
-          {/* CONTEINER DO TÍTULO DA PÁGINA (PAGE HEADER) NO TOPO - OCULTO NA ABA RESUMO/DASHBOARD */}
+          {/* CONTEINER DO TÍTULO DA PÁGINA (PAGE HEADER) NO TOPO - OCULTO NA ABA RESUMO NO DESKTOP */}
           {abaAtiva !== 'resumo' && (
             <PageHeader
               titulo={
@@ -520,6 +483,72 @@ export default function ModuloFinanceiro({ meses, submenu, usuarioLogado, membro
               onNavigate={() => handleMudarAba('resumo')}
             />
           )}
+
+          {/* 4 BOTÕES QUADRADOS DE ATALHO — SOMENTE NO MODO MOBILE (< lg) */}
+          <div className="lg:hidden grid grid-cols-4 gap-2.5">
+            {[
+              {
+                id: 'transacoes',
+                label: 'Transações',
+                permissao: 'Transações',
+                icon: DollarSign,
+                corAtivo: 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/25',
+                corIcone: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+              },
+              {
+                id: 'categorias',
+                label: 'Categorias',
+                permissao: 'Categorias',
+                icon: Tag,
+                corAtivo: 'bg-amber-600 border-amber-500 text-white shadow-md shadow-amber-600/25',
+                corIcone: 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+              },
+              {
+                id: 'contas',
+                label: 'Contas',
+                permissao: 'Contas',
+                icon: Landmark,
+                corAtivo: 'bg-cyan-600 border-cyan-500 text-white shadow-md shadow-cyan-600/25',
+                corIcone: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400'
+              },
+              {
+                id: 'relatorios',
+                label: 'Relatórios',
+                permissao: 'Relatórios financeiros',
+                icon: BarChart3,
+                corAtivo: 'bg-purple-600 border-purple-500 text-white shadow-md shadow-purple-600/25',
+                corIcone: 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400'
+              }
+            ]
+              .filter((btn) => hasAccess('Financeiro', btn.permissao))
+              .map((btn) => {
+                const Icone = btn.icon;
+                const ativo = abaAtiva === btn.id;
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    onClick={() => handleMudarAba(btn.id)}
+                    className={`rounded-2xl border py-2.5 px-1.5 sm:py-3 sm:px-2 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                      ativo
+                        ? btn.corAtivo
+                        : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 hover:border-blue-400 dark:hover:border-blue-500 shadow-xs'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition ${
+                        ativo ? 'bg-white/20 text-white' : btn.corIcone
+                      }`}
+                    >
+                      <Icone className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-extrabold leading-tight text-center truncate w-full">
+                      {btn.label}
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
 
           {/* ABA: VISÃO GERAL COM PAINEL DE FILTROS E NOVOS GRÁFICOS DINÂMICOS */}
           {abaAtiva === 'resumo' && (

@@ -249,20 +249,42 @@ export default function TelaLogin({ onEntrar }) {
     }
   }
 
+  /* ── helper de timeout para evitar travamento infinito em rede 4G/mobile ── */
+  function comTimeout(promise, ms, msgErro) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(msgErro)), ms))
+    ]);
+  }
+
   /* ── handlers ── */
   async function handleLogin(e) {
     e.preventDefault();
     if (!email.trim() || !senha.trim()) { setErro('Informe e-mail e senha.'); return; }
-    setLoading(true); setErro('');
+    setLoading(true); setErro(''); setInfo('');
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha.trim() });
-      if (error) { setErro(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message); return; }
+      const { data, error } = await comTimeout(
+        supabase.auth.signInWithPassword({ email: email.trim(), password: senha.trim() }),
+        20000,
+        'Tempo esgotado ao conectar com o servidor. Verifique sua internet e tente novamente.'
+      );
+      if (error) { setErro(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : traduzirErroAuth(error.message)); return; }
       if (data?.user) {
-        // Ao logar, busca a permissão oficial da tabela pessoas
-        const { data: pData } = await supabase.from('pessoas')
-          .select('nome, permissao, permissoes_json')
-          .eq('email', data.user.email)
-          .maybeSingle();
+        // Ao logar, busca a permissão oficial da tabela pessoas (com timeout seguro de 8s)
+        let pData = null;
+        try {
+          const resP = await comTimeout(
+            supabase.from('pessoas')
+              .select('nome, permissao, permissoes_json')
+              .eq('email', data.user.email)
+              .maybeSingle(),
+            8000,
+            'timeout_perfil'
+          );
+          pData = resP?.data || null;
+        } catch {
+          pData = null;
+        }
         const pId = normalizarPermissaoLogin(pData?.permissao);
         const perfil = perfisAcesso.find(p => p.id === pId) || perfisAcesso.find(p => p.id === 'membro');
         const sessaoUsuario = {
@@ -284,20 +306,26 @@ export default function TelaLogin({ onEntrar }) {
         } else {
           if (ativarBiometriaNoLogin && biometriaSuportada) {
             try {
-              const meta = await cadastrarBiometria({
-                email: data.user.email,
-                password: senha.trim(),
-                nome: pData?.nome || data.user.email
-              });
+              const meta = await comTimeout(
+                cadastrarBiometria({
+                  email: data.user.email,
+                  password: senha.trim(),
+                  nome: pData?.nome || data.user.email
+                }),
+                15000,
+                'Tempo esgotado na biometria.'
+              );
               setMetaBiometria(meta);
             } catch {
-              // Se o usuário cancelar o leitor digital, o login normal continua normalmente
+              // Se o leitor digital expirar ou for cancelado, o login normal continua imediatamente
             }
           }
           onEntrar(sessaoUsuario);
         }
       }
-    } catch { setErro('Erro ao conectar. Tente novamente.'); }
+    } catch (err) {
+      setErro(err?.message || 'Erro ao conectar. Tente novamente.');
+    }
     finally { setLoading(false); }
   }
 
@@ -307,10 +335,14 @@ export default function TelaLogin({ onEntrar }) {
     setInfo('');
     try {
       const cred = await autenticarComBiometria();
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cred.email,
-        password: cred.password
-      });
+      const { data, error } = await comTimeout(
+        supabase.auth.signInWithPassword({
+          email: cred.email,
+          password: cred.password
+        }),
+        20000,
+        'Tempo esgotado ao conectar com o servidor. Verifique sua internet e tente novamente.'
+      );
       if (error) {
         if (error.message === 'Invalid login credentials') {
           setEmail(cred.email);
@@ -322,10 +354,20 @@ export default function TelaLogin({ onEntrar }) {
         return;
       }
       if (data?.user) {
-        const { data: pData } = await supabase.from('pessoas')
-          .select('nome, permissao, permissoes_json')
-          .eq('email', data.user.email)
-          .maybeSingle();
+        let pData = null;
+        try {
+          const resP = await comTimeout(
+            supabase.from('pessoas')
+              .select('nome, permissao, permissoes_json')
+              .eq('email', data.user.email)
+              .maybeSingle(),
+            8000,
+            'timeout_perfil'
+          );
+          pData = resP?.data || null;
+        } catch {
+          pData = null;
+        }
         const pId = normalizarPermissaoLogin(pData?.permissao);
         const perfil = perfisAcesso.find(p => p.id === pId) || perfisAcesso.find(p => p.id === 'membro');
         onEntrar({

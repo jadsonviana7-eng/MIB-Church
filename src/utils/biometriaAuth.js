@@ -34,6 +34,14 @@ function abrirBanco() {
     if (typeof window === 'undefined' || !window.indexedDB) {
       return reject(new Error('IndexedDB indisponível neste navegador.'));
     }
+    let finalizado = false;
+    const timer = setTimeout(() => {
+      if (!finalizado) {
+        finalizado = true;
+        reject(new Error('Tempo esgotado ao acessar o cofre biométrico do dispositivo.'));
+      }
+    }, 5000);
+
     const req = window.indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -41,8 +49,27 @@ function abrirBanco() {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('Erro ao abrir cofre biométrico.'));
+    req.onsuccess = () => {
+      if (finalizado) {
+        req.result.close();
+        return;
+      }
+      finalizado = true;
+      clearTimeout(timer);
+      resolve(req.result);
+    };
+    req.onerror = () => {
+      if (finalizado) return;
+      finalizado = true;
+      clearTimeout(timer);
+      reject(req.error || new Error('Erro ao abrir cofre biométrico.'));
+    };
+    req.onblocked = () => {
+      if (finalizado) return;
+      finalizado = true;
+      clearTimeout(timer);
+      reject(new Error('Cofre biométrico ocupado em outra aba. Feche outras abas e tente novamente.'));
+    };
   });
 }
 
@@ -158,37 +185,60 @@ export async function cadastrarBiometria({ email, password, nome = '' }) {
   }
 
   const encoder = new TextEncoder();
-  const challenge = window.crypto.getRandomValues(new Uint8Array(32));
-  const userIdHash = await window.crypto.subtle.digest('SHA-256', encoder.encode(emailLimpo));
 
-  const credential = await navigator.credentials.create({
-    publicKey: {
-      challenge,
-      rp: {
-        name: 'MIB Church',
-        id: window.location.hostname
-      },
-      user: {
-        id: new Uint8Array(userIdHash).slice(0, 32),
-        name: emailLimpo,
-        displayName: String(nome || emailLimpo).trim()
-      },
-      pubKeyCredParams: [
-        { alg: -7, type: 'public-key' },   // ES256 (Android, iOS, Windows Hello)
-        { alg: -257, type: 'public-key' }  // RS256 (fallback)
-      ],
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform',
-        userVerification: 'required',
-        residentKey: 'preferred'
-      },
-      timeout: 60000,
-      attestation: 'none'
+  // Se já existe uma credencial WebAuthn válida salva para este e-mail, apenas atualiza a senha criptografada (instantâneo, sem travar no Android)
+  let credentialIdB64 = '';
+  try {
+    const existente = await lerDoCofre();
+    if (existente?.credentialIdB64 && existente?.email === emailLimpo) {
+      credentialIdB64 = existente.credentialIdB64;
     }
-  });
+  } catch {
+    // segue para criar nova credencial
+  }
 
-  if (!credential || !credential.rawId) {
-    throw new Error('Não foi possível registrar a impressão digital.');
+  if (!credentialIdB64) {
+    const challenge = window.crypto.getRandomValues(new Uint8Array(32));
+    const userIdHash = await window.crypto.subtle.digest('SHA-256', encoder.encode(emailLimpo));
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => controller.abort(), 25000) : null;
+
+    let credential;
+    try {
+      credential = await navigator.credentials.create({
+        signal: controller?.signal,
+        publicKey: {
+          challenge,
+          rp: {
+            name: 'MIB Church',
+            id: window.location.hostname
+          },
+          user: {
+            id: new Uint8Array(userIdHash).slice(0, 32),
+            name: emailLimpo,
+            displayName: String(nome || emailLimpo).trim()
+          },
+          pubKeyCredParams: [
+            { alg: -7, type: 'public-key' },   // ES256 (Android, iOS, Windows Hello)
+            { alg: -257, type: 'public-key' }  // RS256 (fallback)
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'preferred'
+          },
+          timeout: 25000,
+          attestation: 'none'
+        }
+      });
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+    }
+
+    if (!credential || !credential.rawId) {
+      throw new Error('Não foi possível registrar a impressão digital.');
+    }
+    credentialIdB64 = bufferToBase64Url(credential.rawId);
   }
 
   // Gera chave AES-GCM 256-bit não-exportável armazenada apenas no IndexedDB do dispositivo
@@ -207,7 +257,7 @@ export async function cadastrarBiometria({ email, password, nome = '' }) {
   );
 
   const registro = {
-    credentialIdB64: bufferToBase64Url(credential.rawId),
+    credentialIdB64,
     email: emailLimpo,
     nome: String(nome || '').trim(),
     ivB64: bufferToBase64Url(iv),
@@ -243,21 +293,30 @@ export async function autenticarComBiometria() {
   }
 
   const challenge = window.crypto.getRandomValues(new Uint8Array(32));
-  const assertion = await navigator.credentials.get({
-    publicKey: {
-      challenge,
-      rpId: window.location.hostname,
-      allowCredentials: [
-        {
-          id: base64UrlToBuffer(registro.credentialIdB64),
-          type: 'public-key',
-          transports: ['internal']
-        }
-      ],
-      userVerification: 'required',
-      timeout: 60000
-    }
-  });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const abortTimer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+
+  let assertion;
+  try {
+    assertion = await navigator.credentials.get({
+      signal: controller?.signal,
+      publicKey: {
+        challenge,
+        rpId: window.location.hostname,
+        allowCredentials: [
+          {
+            id: base64UrlToBuffer(registro.credentialIdB64),
+            type: 'public-key',
+            transports: ['internal']
+          }
+        ],
+        userVerification: 'required',
+        timeout: 30000
+      }
+    });
+  } finally {
+    if (abortTimer) clearTimeout(abortTimer);
+  }
 
   if (!assertion) {
     throw new Error('Verificação biométrica não concluída.');

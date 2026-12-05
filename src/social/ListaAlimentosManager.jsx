@@ -103,6 +103,10 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
 
   const [subAba, setSubAba] = useState('compromissos'); // 'compromissos' | 'itens'
   const [cartaoAgradecimento, setCartaoAgradecimento] = useState(null);
+  const mapaItens = useMemo(
+    () => Object.fromEntries(itens.map((i) => [i.id, i])),
+    [itens]
+  );
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
 
@@ -307,9 +311,9 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
     const cestasEntreguesDec = (entregues / porCesta).toFixed(1).replace('.', ',');
     const cestasCompletas = itensAtivos.length > 0
       ? Math.min(...itensAtivos.map((i) => {
-          const porItem = Math.max(1, Number(i.qtd_por_cesta) || 1);
-          return Math.floor(Number(statsPorItem[i.id]?.entregue || 0) / porItem);
-        }))
+        const porItem = Math.max(1, Number(i.qtd_por_cesta) || 1);
+        return Math.floor(Number(statsPorItem[i.id]?.entregue || 0) / porItem);
+      }))
       : 0;
     const pctMeta = metaTotal > 0 ? Math.min(100, Math.round((garantidos / metaTotal) * 100)) : 0;
     const pctEntregue = metaTotal > 0 ? Math.min(100, Math.round((entregues / metaTotal) * 100)) : 0;
@@ -356,7 +360,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
       .join('\n');
 
     const mensagem =
-      `Olá ${grupo.nome}, a paz do Senhor! 🙏\n\n` +
+      `Olá ${grupo.nome}, Shalom! 🙏\n\n` +
       `Passando com carinho para lembrar do seu compromisso na *Lista Solidária de Alimentos da MIB Church*:\n\n` +
       `${linhasItens}\n\n` +
       `Muito obrigado por abençoar famílias através da sua generosidade! ❤️`;
@@ -400,7 +404,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
         setCartaoAgradecimento({
           nomeDoador: comp.doador_nome || 'Querido(a) Apoiador(a)',
           telefone: comp.doador_telefone || '',
-          resumoDoacao: `${comp.quantidade || 1}x ${itemObj?.nome || 'Alimento'}`,
+          resumoDoacao: `${comp.quantidade || 1}x ${itemObj?.nome || comp.item_nome || 'Alimento'}`,
           categoria: configLista.titulo || 'Lista Solidária de Alimentos'
         });
       }
@@ -419,7 +423,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
       onToast?.(`Todos os itens de ${grupo.nome} foram marcados como entregues!`);
       carregar(true);
       const resumoItens = grupo.itens
-        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || 'Alimento'}`)
+        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || it.item_nome || 'Alimento'}`)
         .join(' • ');
       setCartaoAgradecimento({
         nomeDoador: grupo.nome || 'Querido(a) Apoiador(a)',
@@ -743,9 +747,9 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
               const ocasiao = [configLista.descricao_data, dtStr].filter(Boolean).join(' • ');
               abrirWhatsAppCompartilhar(
                 `🥫 *${configLista.titulo} — MIB Church*\n` +
-                  (ocasiao ? `📅 *Quando:* ${ocasiao}\n` : '') +
-                  (configLista.local_padrao ? `📍 *Local:* ${configLista.local_padrao}\n` : '') +
-                  `\nAcesse o link e marque os alimentos que deseja doar:\n${linkCompartilhar}`
+                (ocasiao ? `📅 *Quando:* ${ocasiao}\n` : '') +
+                (configLista.local_padrao ? `📍 *Local:* ${configLista.local_padrao}\n` : '') +
+                `\nAcesse o link e marque os alimentos que deseja doar:\n${linkCompartilhar}`
               );
             }}
             className="px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
@@ -875,18 +879,16 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
           <button
             type="button"
             onClick={() => setSubAba('compromissos')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-              subAba === 'compromissos' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${subAba === 'compromissos' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'
+              }`}
           >
             Doadores ({doadoresAgrupados.length})
           </button>
           <button
             type="button"
             onClick={() => setSubAba('itens')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${
-              subAba === 'itens' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${subAba === 'itens' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'
+              }`}
           >
             Itens da Lista ({itens.length})
           </button>
@@ -963,15 +965,14 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                           </span>
                         )}
                         <span
-                          className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                            tudoEntregue
+                          className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${tudoEntregue
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                               : atrasado
                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                                 : ehHoje
                                   ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                                   : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
+                            }`}
                         >
                           {tudoEntregue
                             ? `✓ ${grupo.entreguesCount} entregue(s)`
@@ -1181,9 +1182,8 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                       <button
                         type="button"
                         onClick={() => alternarAtivoItem(item)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
-                          item.ativo ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200 text-slate-600'
-                        }`}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer ${item.ativo ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200 text-slate-600'
+                          }`}
                       >
                         {item.ativo ? 'Visível' : 'Oculto'}
                       </button>
@@ -1363,11 +1363,10 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                              entregue
+                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${entregue
                                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                                 : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                            }`}
+                              }`}
                           >
                             {entregue ? '✓ Entregue' : '⏳ Pendente'}
                           </span>
@@ -1398,11 +1397,10 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                         <button
                           type="button"
                           onClick={() => alternarStatusItem(comp)}
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${
-                            entregue
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${entregue
                               ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                               : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          }`}
+                            }`}
                         >
                           {entregue ? <RotateCcw size={13} /> : <CheckCircle2 size={13} />}
                           <span>{entregue ? 'Reabrir' : 'Entregue'}</span>
@@ -1447,7 +1445,7 @@ export default function ListaAlimentosManager({ onToast, pessoas = [] }) {
                       nomeDoador: doadorModal.nome || 'Querido(a) Apoiador(a)',
                       telefone: doadorModal.telefone || '',
                       resumoDoacao: doadorModal.itens
-                        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || 'Alimento'}`)
+                        .map((it) => `${it.quantidade || 1}x ${mapaItens[it.item_id]?.nome || it.item_nome || 'Alimento'}`)
                         .join(' • '),
                       categoria: configLista.titulo || 'Lista Solidária de Alimentos'
                     })

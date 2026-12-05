@@ -253,7 +253,7 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
     const mesNome = NOMES_MESES[filtroMes];
     const linkConfirmacao = gerarLinkPublico(membro.pessoaId, membro.escalas[0]?.id);
 
-    let texto = `Olá, *${membro.nome}*! 🙌\n\n`;
+    let texto = `Shalom, *${membro.nome}*! 🙌\n\n`;
     texto += `Você foi escalado(a) para servir no ministério *${ministerio?.nome}* na *MIB Church* em *${mesNome}/${filtroAno}* (${membro.escalas.length} ${membro.escalas.length === 1 ? 'escala' : 'escalas'}):\n\n`;
 
     membro.escalas.forEach((esc, idx) => {

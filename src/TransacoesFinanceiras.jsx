@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Check, ChevronDown, RotateCcw } from 'lucide-react';
+import { Check, ChevronDown, RotateCcw, FileSpreadsheet } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { PageHeader, Card, CardHeader, SelectFiltro } from './ui';
 import { registrarLogFinanceiro } from './financeiroUtils';
 import { mascaraMoeda, desmascararMoeda } from './mascaras';
 import ModalImportarNFCe from './ModalImportarNFCe';
+import ModalImportarExtratoBB from './ModalImportarExtratoBB';
 
 // Cache em memória para abertura instantânea da aba de Transações
 const cacheTransacoes = {
@@ -164,6 +165,8 @@ export default function TransacoesFinanceiras({
     window.addEventListener('mib-financeiro-nova-transacao', onNovaTransacao);
     return () => window.removeEventListener('mib-financeiro-nova-transacao', onNovaTransacao);
   }, [podeEditar]);
+
+  const [modalExtratoAberto, setModalExtratoAberto] = useState(false);
 
   // Helper para evitar problemas de fuso horário ao converter para YYYY-MM-DD
   const formatarParaISO = (date) => {
@@ -658,7 +661,30 @@ export default function TransacoesFinanceiras({
               <RotateCcw size={13} strokeWidth={2.5} />
               <span>Limpar Filtros</span>
             </button>
+
+            {podeEditar && (
+              <button
+                type="button"
+                onClick={() => setModalExtratoAberto(true)}
+                className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 bg-blue-600 hover:bg-blue-700 text-white border border-blue-500/40"
+                title="Importar extrato bancário (.OFX / .CSV) do Banco do Brasil com conciliação e anti-duplicidade"
+              >
+                <FileSpreadsheet size={13} strokeWidth={2.5} />
+                <span>Importar Extrato</span>
+              </button>
+            )}
           </div>
+
+          {podeEditar && (
+            <button
+              type="button"
+              onClick={() => setModalExtratoAberto(true)}
+              className="md:hidden w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xs active:scale-95 cursor-pointer transition"
+            >
+              <FileSpreadsheet size={14} />
+              <span>Importar Extrato Bancário (OFX / CSV)</span>
+            </button>
+          )}
 
           {podeEditar && (
             <div className="hidden md:flex lg:hidden items-center gap-2 w-full md:w-auto">
@@ -1160,6 +1186,18 @@ export default function TransacoesFinanceiras({
           }}
         />
       )}
+
+      <ModalImportarExtratoBB
+        aberto={modalExtratoAberto}
+        onFechar={() => setModalExtratoAberto(false)}
+        contas={contasDisponiveis}
+        categorias={categoriasDisponiveis}
+        usuarioLogado={usuarioLogado}
+        onImportado={() => {
+          cacheTransacoes.porFiltro = {};
+          carregarTransacoes();
+        }}
+      />
     </div>
   );
 }

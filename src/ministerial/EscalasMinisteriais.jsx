@@ -1740,7 +1740,7 @@ export default function EscalasMinisteriais({
         const nomeSubstituto = substitutoSelecionado.pessoas?.nome || 'Voluntário';
         const nomeOriginal = modalSubstituicao.escala.pessoas?.nome || 'nosso voluntário';
 
-        const texto = `👋 Olá, *${nomeSubstituto}*!\n\n` +
+        const texto = `👋 Shalom, *${nomeSubstituto}*!\n\n` +
           `Você foi escalado(a) no ministério *${min?.nome || 'Ministério'}* para substituir *${nomeOriginal}* no culto abaixo:\n\n` +
           `📅 *Evento:* ${ev?.titulo || 'Culto'}\n` +
           `🗓️ *Data:* ${dataInfo.dia}/${dataInfo.mesIndex + 1}/${dataInfo.ano} às ${hora}\n` +
@@ -2236,7 +2236,7 @@ export default function EscalasMinisteriais({
       const pregadorQuery = item.isPregadorManual ? `&pregador=${encodeURIComponent(nomePessoa)}` : '';
       const linkConfirmacao = `${window.location.origin}/confirmar-escala?id=${encodeURIComponent(item.id)}&pessoa=${resolvedPessoaId || ''}&mes=${filtroMes}&ano=${filtroAno}${pregadorQuery}`;
 
-      let texto = `Olá, *${nomePessoa}*! 🙌\n\n`;
+      let texto = `Shalom, *${nomePessoa}*! 🙌\n\n`;
       if (escalasPessoaMes.length > 1) {
         texto += `Você foi escalado(a) para servir na *MIB Church* no mês de *${mesNomeCapitalizado}/${filtroAno}* (${escalasPessoaMes.length} escalas):\n\n`;
       } else {

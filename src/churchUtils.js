@@ -211,7 +211,7 @@ export function gerarLinkWhatsappAniversario(pessoa) {
     telLimpo = `55${telLimpo}`;
   }
   const primeiroNome = String(pessoa?.nome || '').trim().split(/\s+/)[0] || 'irmão(ã)';
-  const mensagem = `🎂🎈 Feliz aniversário, ${primeiroNome}! 🎉🎊\n\nA família MIB Church deseja que o Senhor abençoe grandemente a sua vida com muita saúde, paz, alegria e realizações neste novo ciclo! Que Deus continue guiando cada passo seu. 🙏💙`;
+  const mensagem = `🎂🎈 Feliz aniversário, ${primeiroNome}! 🎉🎊\n\nA família Betesda deseja que o Senhor abençoe grandemente a sua vida com muita saúde, paz, alegria e realizações neste novo ciclo! Que Deus continue guiando cada passo seu, rumo ao grande propósito que Ele tem para sua vida. 🙏💙`;
   const textoCodificado = encodeURIComponent(mensagem);
   const temTelefone = telLimpo.length >= 12;
   const url = temTelefone

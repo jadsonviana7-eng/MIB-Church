@@ -1,17 +1,19 @@
-const CACHE_VERSION = 'mib-church-v2.5';
+const CACHE_VERSION = 'mib-church-v2.6';
 const APP_SHELL = [
-  '/app',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
-  '/logo-betesda-inicio.png',
-  '/logo-betesda-mundau.png'
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-512-maskable.png',
+  '/favicon.svg'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) =>
+        Promise.allSettled(APP_SHELL.map((url) => cache.add(url)))
+      )
       .then(() => self.skipWaiting())
   );
 });

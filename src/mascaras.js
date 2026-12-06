@@ -20,15 +20,38 @@ export function mascaraCNPJ(valor) {
 }
 
 export function mascaraTelefone(valor) {
-  const n = soNumeros(valor).slice(0, 11);
-  if (n.length <= 10) {
-    return n
-      .replace(/(\d{2})(\d)/, '($1) $2')
-      .replace(/(\d{4})(\d)/, '$1-$2');
+  let n = soNumeros(valor);
+  // Se colar número com DDI +55 (13 dígitos começando com 55), remove o 55 automaticamente
+  if (n.length === 13 && n.startsWith('55')) {
+    n = n.slice(2);
   }
-  return n
-    .replace(/(\d{2})(\d)/, '($1) $2')
-    .replace(/(\d{5})(\d)/, '$1-$2');
+  n = n.slice(0, 11);
+  if (n.length === 0) return '';
+  if (n.length <= 2) return `(${n}`;
+  if (n.length === 3) return `(${n.slice(0, 2)}) ${n.slice(2)}`;
+  if (n.length <= 7) return `(${n.slice(0, 2)}) ${n.slice(2, 3)} ${n.slice(3)}`;
+  return `(${n.slice(0, 2)}) ${n.slice(2, 3)} ${n.slice(3, 7)}-${n.slice(7, 11)}`;
+}
+
+export const TELEFONE_PLACEHOLDER = '(00) 9 0000-0000';
+export const TELEFONE_PATTERN = '\\(\\d{2}\\) 9 \\d{4}-\\d{4}';
+export const MENSAGEM_TELEFONE_INVALIDO =
+  'Informe um telefone celular válido com DDD e o dígito 9 no formato (00) 9 0000-0000.';
+
+/**
+ * Valida se o telefone possui DDD válido (11-99), dígito 9 na 3ª posição e 11 dígitos no total: (00) 9 0000-0000.
+ */
+export function validarTelefoneCelular(valor) {
+  let n = soNumeros(valor);
+  if (n.length === 13 && n.startsWith('55')) {
+    n = n.slice(2);
+  }
+  if (n.length !== 11) return false;
+  const ddd = Number(n.slice(0, 2));
+  if (!Number.isFinite(ddd) || ddd < 11 || ddd > 99) return false;
+  if (n[2] !== '9') return false;
+  if (/^(\d)\1{10}$/.test(n)) return false;
+  return true;
 }
 
 export function mascaraCEP(valor) {

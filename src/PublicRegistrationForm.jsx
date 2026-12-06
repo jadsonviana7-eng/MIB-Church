@@ -12,6 +12,10 @@ import {
   desmascararCPF,
   desmascararTelefone,
   desmascararCEP,
+  validarTelefoneCelular,
+  TELEFONE_PLACEHOLDER,
+  TELEFONE_PATTERN,
+  MENSAGEM_TELEFONE_INVALIDO
 } from './mascaras';
 import {
   buscarDuplicidadeBanco,
@@ -34,7 +38,7 @@ export default function PublicRegistrationForm() {
   const [rg, setRg] = useState('');
   const [escolaridade, setEscolaridade] = useState('');
   const [profissao, setProfissao] = useState('');
-  
+
   // Estados para Upload e Recorte da Foto
   const [imageSrc, setImageSrc] = useState(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -97,7 +101,7 @@ export default function PublicRegistrationForm() {
       if (resAtuacoes.data) setListaAtuacoes(resAtuacoes.data);
 
       if (resIgreja.error) console.error('Erro ao carregar dados da igreja:', resIgreja.error);
-      
+
       setCarregandoDadosIgreja(false);
     }
     carregarDados();
@@ -160,8 +164,8 @@ export default function PublicRegistrationForm() {
       setMensagem('Por favor, informe seu nome completo.');
       return;
     }
-    if (!email.trim() && !telefone.trim()) {
-      setMensagem('Por favor, informe um e-mail ou telefone para contato.');
+    if (!telefone.trim() || !validarTelefoneCelular(telefone)) {
+      setMensagem(MENSAGEM_TELEFONE_INVALIDO);
       return;
     }
 
@@ -346,10 +350,10 @@ export default function PublicRegistrationForm() {
               {previewUrl ? (
                 <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
               ) : (
-                <img 
-                  src="https://guznbiqposfhqalqjggw.supabase.co/storage/v1/object/public/fotos-membros/Avatar.svg" 
-                  alt="Avatar padrão" 
-                  className="w-24 h-24 object-contain opacity-60" 
+                <img
+                  src="https://guznbiqposfhqalqjggw.supabase.co/storage/v1/object/public/fotos-membros/Avatar.svg"
+                  alt="Avatar padrão"
+                  className="w-24 h-24 object-contain opacity-60"
                 />
               )}
             </div>
@@ -426,7 +430,18 @@ export default function PublicRegistrationForm() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-gray-600 mb-1">Telefone / WhatsApp *</label>
-              <input type="text" placeholder="(00) 00000-0000" value={telefone} onChange={e => setTelefone(mascaraTelefone(e.target.value))} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-800 text-base" />
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={16}
+                required
+                pattern={TELEFONE_PATTERN}
+                title={MENSAGEM_TELEFONE_INVALIDO}
+                placeholder={TELEFONE_PLACEHOLDER}
+                value={telefone}
+                onChange={e => setTelefone(mascaraTelefone(e.target.value))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-800 text-base"
+              />
             </div>
             <div>
               <label className="block text-sm font-semibold text-gray-600 mb-1">E-mail</label>
@@ -564,4 +579,4 @@ export default function PublicRegistrationForm() {
       )}
     </div>
   );
-}
+}

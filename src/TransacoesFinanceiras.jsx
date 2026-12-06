@@ -1334,8 +1334,17 @@ export function ModalLancarTransacao({ tipo, onFechar, contas, categorias, pesso
 
   const ehLimpezaOuConsumo = useMemo(() => {
     if (tipo !== 'despesa' || !categoriaSelecionada?.nome) return false;
-    const nomeNorm = categoriaSelecionada.nome.toLowerCase();
-    return nomeNorm.includes('limpeza') || nomeNorm.includes('consumo');
+    const nomeNorm = categoriaSelecionada.nome
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return (
+      nomeNorm.includes('limpeza') ||
+      nomeNorm.includes('consumo') ||
+      nomeNorm.includes('combustivel') ||
+      nomeNorm.includes('viagem') ||
+      nomeNorm.includes('viagens')
+    );
   }, [tipo, categoriaSelecionada]);
 
   const handleQuantidadeChange = (novaQtd) => {

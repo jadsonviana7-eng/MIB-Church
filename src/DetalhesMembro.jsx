@@ -21,6 +21,8 @@ import {
   desmascararCPF,
   desmascararTelefone,
   desmascararCEP,
+  validarTelefoneCelular,
+  MENSAGEM_TELEFONE_INVALIDO
 } from './mascaras';
 import {
   verificarDuplicidadeLocal,
@@ -1390,6 +1392,10 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
 
   async function handleSalvarEdicao(e) {
     e.preventDefault();
+    if (telefone.trim() && !validarTelefoneCelular(telefone)) {
+      alert(MENSAGEM_TELEFONE_INVALIDO);
+      return;
+    }
     setSalvando(true);
 
     let urlFotoPublica = membro.foto_url;

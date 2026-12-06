@@ -12,6 +12,10 @@ import {
   desmascararCPF,
   desmascararTelefone,
   desmascararCEP,
+  validarTelefoneCelular,
+  TELEFONE_PLACEHOLDER,
+  TELEFONE_PATTERN,
+  MENSAGEM_TELEFONE_INVALIDO
 } from './mascaras';
 import {
   verificarDuplicidadeLocal,
@@ -155,6 +159,11 @@ function FormularioCadastro({
   async function handleSalvarFichaCompleta(e) {
     e.preventDefault();
     if (!nome.trim()) { alert('Por favor, informe o nome do membro.'); return; }
+    if (telefone.trim() && !validarTelefoneCelular(telefone)) {
+      alert(MENSAGEM_TELEFONE_INVALIDO);
+      setSecaoAtual('endereco');
+      return;
+    }
     if (criarAcesso && !email.trim()) { alert('Informe o e-mail para criar o acesso do membro.'); setSecaoAtual('endereco'); return; }
     if (criarAcesso && senhaAcesso.length < 6) { alert('A senha de acesso deve ter ao menos 6 caracteres.'); return; }
     if (criarAcesso && senhaAcesso !== confirmarSenhaAcesso) { alert('As senhas de acesso não coincidem.'); return; }
@@ -459,7 +468,17 @@ function FormularioCadastro({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-300 mb-1">Telefone / WhatsApp</label>
-                <input type="text" placeholder="(00) 00000-0000" value={telefone} onChange={e => setTelefone(mascaraTelefone(e.target.value))} className="w-full px-3 py-2 border border-slate-200 dark:border-[#334155] rounded-xl text-xs bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100" />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
+                  pattern={TELEFONE_PATTERN}
+                  title={MENSAGEM_TELEFONE_INVALIDO}
+                  placeholder={TELEFONE_PLACEHOLDER}
+                  value={telefone}
+                  onChange={e => setTelefone(mascaraTelefone(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-[#334155] rounded-xl text-xs bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-300 mb-1">E-mail</label>

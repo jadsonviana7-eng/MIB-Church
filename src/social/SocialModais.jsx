@@ -1,5 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
+import {
+  mascaraTelefone,
+  validarTelefoneCelular,
+  TELEFONE_PLACEHOLDER,
+  TELEFONE_PATTERN,
+  MENSAGEM_TELEFONE_INVALIDO
+} from '../mascaras';
 import { X, Loader2, HeartHandshake, Users, Package, Gift, Plus, Minus, Check, Sparkles, ArrowUpRight } from 'lucide-react';
 import { gerarSlugVaquinha, gerarTxIdSocial, calcularEstoqueCategoria, formatarMoedaBRL } from './socialUtils';
 
@@ -254,7 +261,7 @@ export function ModalBeneficiario({ aberto, onFechar, beneficiario, pessoas = []
     if (beneficiario) {
       setNome(beneficiario.nome || '');
       setCpf(beneficiario.cpf || '');
-      setTelefone(beneficiario.telefone || '');
+      setTelefone(mascaraTelefone(beneficiario.telefone || ''));
       setEndereco(beneficiario.endereco || '');
       setBairro(beneficiario.bairro || '');
       setCidade(beneficiario.cidade || '');
@@ -287,7 +294,7 @@ export function ModalBeneficiario({ aberto, onFechar, beneficiario, pessoas = []
     const p = pessoas.find(m => String(m.id) === String(id));
     if (p) {
       if (!nome) setNome(p.nome || '');
-      if (!telefone) setTelefone(p.telefone || p.celular || '');
+      if (!telefone) setTelefone(mascaraTelefone(p.telefone || p.celular || ''));
       if (!endereco) setEndereco(p.endereco || '');
       if (!bairro) setBairro(p.bairro || '');
       if (!cidade) setCidade(p.cidade || '');
@@ -297,6 +304,9 @@ export function ModalBeneficiario({ aberto, onFechar, beneficiario, pessoas = []
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!nome.trim()) return setErro('Informe o nome completo da pessoa ou responsável familiar.');
+    if (telefone.trim() && !validarTelefoneCelular(telefone)) {
+      return setErro(MENSAGEM_TELEFONE_INVALIDO);
+    }
     setSalvando(true);
     setErro('');
     try {
@@ -366,7 +376,7 @@ export function ModalBeneficiario({ aberto, onFechar, beneficiario, pessoas = []
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">WhatsApp / Telefone</label>
-              <input value={telefone} onChange={e => setTelefone(e.target.value)} placeholder="(87) 99999-9999" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 outline-none" />
+              <input type="tel" inputMode="tel" maxLength={16} pattern={TELEFONE_PATTERN} title={MENSAGEM_TELEFONE_INVALIDO} value={telefone} onChange={e => setTelefone(mascaraTelefone(e.target.value))} placeholder={TELEFONE_PLACEHOLDER} className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">CPF (protegido na listagem)</label>
@@ -945,7 +955,7 @@ export function ModalDoacaoSocial({ aberto, onFechar, vaquinhas = [], tiposAcao 
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">WhatsApp (opcional)</label>
-              <input value={doadorTelefone} onChange={e => setDoadorTelefone(e.target.value)} placeholder="(87) 99999-9999" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 outline-none" />
+              <input type="tel" inputMode="tel" maxLength={16} pattern={TELEFONE_PATTERN} title={MENSAGEM_TELEFONE_INVALIDO} value={doadorTelefone} onChange={e => setDoadorTelefone(mascaraTelefone(e.target.value))} placeholder={TELEFONE_PLACEHOLDER} className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 outline-none" />
             </div>
           </div>
 

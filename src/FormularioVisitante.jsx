@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from './supabaseClient';
+import { mascaraTelefone, validarTelefoneCelular, TELEFONE_PLACEHOLDER, TELEFONE_PATTERN, MENSAGEM_TELEFONE_INVALIDO } from './mascaras';
 import { utilitariosCache } from './utilitariosCache';
 import { Card, CardHeader, PageHeader, InfoTooltipButton } from './ui';
 import { 
@@ -86,24 +87,18 @@ export default function FormularioVisitante({ onVoltar }) {
     }
   }, [abaAtiva]);
 
-  // Formatador de celular: (99) 99999-9999
+  // Formatador de celular: (00) 9 0000-0000
   function handleTelefoneChange(e) {
-    let value = e.target.value.replace(/\D/g, '');
-    if (value.length > 11) value = value.substring(0, 11);
-    
-    if (value.length > 6) {
-      value = `(${value.substring(0, 2)}) ${value.substring(2, 7)}-${value.substring(7)}`;
-    } else if (value.length > 2) {
-      value = `(${value.substring(0, 2)}) ${value.substring(2)}`;
-    } else if (value.length > 0) {
-      value = `(${value}`;
-    }
-    setTelefone(value);
+    setTelefone(mascaraTelefone(e.target.value));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!nome.trim()) return;
+    if (telefone.trim() && !validarTelefoneCelular(telefone)) {
+      setStatusEnvio({ tipo: 'erro', texto: MENSAGEM_TELEFONE_INVALIDO });
+      return;
+    }
 
     setEnviando(true);
     setStatusEnvio(null);
@@ -354,10 +349,14 @@ export default function FormularioVisitante({ onVoltar }) {
                   Telefone / WhatsApp
                 </label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
+                  pattern={TELEFONE_PATTERN}
+                  title={MENSAGEM_TELEFONE_INVALIDO}
                   value={telefone}
                   onChange={handleTelefoneChange}
-                  placeholder="(00) 00000-0000"
+                  placeholder={TELEFONE_PLACEHOLDER}
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:ring-4 focus:ring-pink-500/10 focus:border-pink-500 outline-none text-sm text-slate-800 transition-all placeholder:text-slate-400 font-medium"
                 />
               </div>

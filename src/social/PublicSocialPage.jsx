@@ -1,6 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '../supabaseClient';
+import {
+  mascaraTelefone,
+  validarTelefoneCelular,
+  TELEFONE_PLACEHOLDER,
+  TELEFONE_PATTERN,
+  MENSAGEM_TELEFONE_INVALIDO
+} from '../mascaras';
 import { InfoTooltipButton } from '../ui';
 import ModalKitMidiasSociais from './ModalKitMidiasSociais';
 import {
@@ -582,6 +589,9 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
     e.preventDefault();
     if (!vaquinha) return;
     if (valorPixFinal <= 0) return setErro('Informe o valor doado via PIX.');
+    if (doadorTel.trim() && !validarTelefoneCelular(doadorTel)) {
+      return setErro(MENSAGEM_TELEFONE_INVALIDO);
+    }
     setEnviandoApoio(true);
     setErro('');
     try {
@@ -615,6 +625,9 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
 
   const registrarDoacaoItemPublica = async (e) => {
     e.preventDefault();
+    if (!doadorTel.trim() || !validarTelefoneCelular(doadorTel)) {
+      return setErro(MENSAGEM_TELEFONE_INVALIDO);
+    }
     const partes = [];
     let qtdTotal = 0;
 
@@ -1059,9 +1072,14 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none disabled:opacity-50"
                       />
                       <input
+                        type="tel"
+                        inputMode="tel"
+                        maxLength={16}
+                        pattern={TELEFONE_PATTERN}
+                        title={MENSAGEM_TELEFONE_INVALIDO}
                         value={doadorTel}
-                        onChange={(e) => setDoadorTel(e.target.value)}
-                        placeholder="Seu WhatsApp (opcional, para recibo)"
+                        onChange={(e) => setDoadorTel(mascaraTelefone(e.target.value))}
+                        placeholder={`Seu WhatsApp: ${TELEFONE_PLACEHOLDER} (opcional)`}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
                       />
                       <textarea
@@ -1207,7 +1225,18 @@ export default function PublicSocialPage({ mode = 'vaquinha' }) {
               ) : (
                 <form onSubmit={registrarDoacaoItemPublica} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input value={doadorNome} onChange={(e) => setDoadorNome(e.target.value)} placeholder="Seu nome *" required className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none" />
-                  <input value={doadorTel} onChange={(e) => setDoadorTel(e.target.value)} placeholder="Seu WhatsApp *" required className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none" />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={16}
+                    pattern={TELEFONE_PATTERN}
+                    title={MENSAGEM_TELEFONE_INVALIDO}
+                    value={doadorTel}
+                    onChange={(e) => setDoadorTel(mascaraTelefone(e.target.value))}
+                    placeholder={`WhatsApp * ${TELEFONE_PLACEHOLDER}`}
+                    required
+                    className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none"
+                  />
                   <select value={itemTipoId} onChange={(e) => setItemTipoId(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs outline-none">
                     <option value="">Categoria da doação (opcional)</option>
                     {tiposAcao.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}

@@ -2,6 +2,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '../supabaseClient';
 import {
+  mascaraTelefone,
+  validarTelefoneCelular,
+  TELEFONE_PLACEHOLDER,
+  TELEFONE_PATTERN,
+  MENSAGEM_TELEFONE_INVALIDO
+} from '../mascaras';
+import {
   getLinkCompartilhamentoListaAlimentos,
   getLinkComprovanteDoacao,
   gerarPayloadPixSocial,
@@ -213,7 +220,7 @@ export default function PublicListaAlimentos() {
     e.preventDefault();
     setErroPix('');
     if (!pixNome.trim()) return setErroPix('Informe seu nome completo.');
-    if (!pixTelefone.trim()) return setErroPix('Informe seu WhatsApp / telefone.');
+    if (!pixTelefone.trim() || !validarTelefoneCelular(pixTelefone)) return setErroPix(MENSAGEM_TELEFONE_INVALIDO);
     if (pixValorNum <= 0) return setErroPix('Informe o valor da doação em R$.');
 
     setEnviandoPix(true);
@@ -258,7 +265,7 @@ export default function PublicListaAlimentos() {
       return setErro('Marque pelo menos 1 alimento na lista antes de confirmar.');
     }
     if (!doadorNome.trim()) return setErro('Informe seu nome completo.');
-    if (!doadorTelefone.trim()) return setErro('Informe seu WhatsApp / telefone.');
+    if (!doadorTelefone.trim() || !validarTelefoneCelular(doadorTelefone)) return setErro(MENSAGEM_TELEFONE_INVALIDO);
     if (!dataEntrega) return setErro('Informe a data prevista de entrega.');
 
     const localFinal = modoLocal === 'templo'
@@ -658,9 +665,14 @@ export default function PublicListaAlimentos() {
                       <Phone size={13} /> WhatsApp / Telefone *
                     </label>
                     <input
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={16}
+                      pattern={TELEFONE_PATTERN}
+                      title={MENSAGEM_TELEFONE_INVALIDO}
                       value={doadorTelefone}
-                      onChange={(e) => setDoadorTelefone(e.target.value)}
-                      placeholder="(87) 99999-9999"
+                      onChange={(e) => setDoadorTelefone(mascaraTelefone(e.target.value))}
+                      placeholder={TELEFONE_PLACEHOLDER}
                       required
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
                     />
@@ -823,9 +835,14 @@ export default function PublicListaAlimentos() {
                       <Phone size={13} /> WhatsApp / Telefone *
                     </label>
                     <input
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={16}
+                      pattern={TELEFONE_PATTERN}
+                      title={MENSAGEM_TELEFONE_INVALIDO}
                       value={pixTelefone}
-                      onChange={(e) => setPixTelefone(e.target.value)}
-                      placeholder="(87) 99999-9999"
+                      onChange={(e) => setPixTelefone(mascaraTelefone(e.target.value))}
+                      placeholder={TELEFONE_PLACEHOLDER}
                       required
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
                     />

@@ -215,8 +215,6 @@ export default function TelaBloqueio({
   return (
     <div
       className="fixed inset-0 z-[300] min-h-dvh flex flex-col items-center justify-between bg-gradient-to-br from-[#06112b] via-[#0d2252] to-[#062c2b] text-white px-5 py-8 sm:py-10 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
       aria-label="Tela de bloqueio MIB Church"
     >
       {/* Brilhos decorativos sutis */}
@@ -226,14 +224,15 @@ export default function TelaBloqueio({
       </div>
 
       {/* Topo: Logo transparente + selo de sessão protegida */}
-      <div className="relative z-10 flex flex-col items-center gap-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="relative z-10 flex flex-col items-center gap-2.5" style={{ backgroundColor: 'transparent' }}>
+        <div className="flex items-center gap-2.5" style={{ backgroundColor: 'transparent' }}>
           <img
             src="/logo-mib-mundau.png"
             alt="Logo MIB Church"
+            style={{ backgroundColor: 'transparent' }}
             className="h-10 w-10 object-contain bg-transparent"
           />
-          <div className="text-left">
+          <div className="text-left" style={{ backgroundColor: 'transparent' }}>
             <span className="font-extrabold text-white text-base tracking-tight block leading-tight">
               MIB Church
             </span>
@@ -250,8 +249,8 @@ export default function TelaBloqueio({
       {/* Centro: Perfil do usuário + Desbloqueio Biométrico / PIN 6 dígitos / Senha */}
       <div className="relative z-10 w-full max-w-sm my-6 p-6 rounded-3xl bg-white/[0.06] backdrop-blur-xl border border-white/15 shadow-2xl space-y-5">
         {/* Avatar + Nome */}
-        <div className="flex flex-col items-center text-center space-y-2.5">
-          <div className="relative">
+        <div className="flex flex-col items-center text-center space-y-2.5" style={{ backgroundColor: 'transparent' }}>
+          <div className="relative" style={{ backgroundColor: 'transparent' }}>
             {fotoUrl ? (
               <img
                 src={fotoUrl}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import { Card, CardHeader } from './ui';
-import { mascaraTelefone } from './mascaras';
+import { mascaraTelefone, validarTelefoneCelular, TELEFONE_PLACEHOLDER, TELEFONE_PATTERN, MENSAGEM_TELEFONE_INVALIDO } from './mascaras';
 import { findInJsonGlobal } from './eventoInscricaoUtils';
 import { dispararBoasVindasEventoAutomatico } from './services/whatsappServerService';
 
@@ -67,7 +67,7 @@ export default function PublicEventRegistration() {
   };
 
   const handleFieldChange = (nome, valor) => {
-    const isPhone = ['telefone', 'celular', 'whatsapp'].some(k => nome.toLowerCase().includes(k));
+    const isPhone = ['telefone', 'celular', 'whatsapp', 'fone'].some(k => nome.toLowerCase().includes(k));
     setAnswers(prev => ({ ...prev, [nome]: isPhone ? mascaraTelefone(valor) : valor }));
   };
 
@@ -83,6 +83,16 @@ export default function PublicEventRegistration() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    // Valida todos os campos de telefone/WhatsApp antes de enviar
+    for (const campo of (evento?.campos_inscricao || [])) {
+      const isPhone = ['telefone', 'celular', 'whatsapp', 'fone'].some(k => String(campo.nome || '').toLowerCase().includes(k));
+      if (!isPhone) continue;
+      const valTel = String(respostas[campo.nome] || '').trim();
+      if ((campo.obrigatorio || valTel) && !validarTelefoneCelular(valTel)) {
+        alert(`${campo.nome}: ${MENSAGEM_TELEFONE_INVALIDO}`);
+        return;
+      }
+    }
     setEnviando(true);
 
     try {
@@ -413,9 +423,23 @@ export default function PublicEventRegistration() {
                   {campo.nome} {campo.obrigatorio && <span className="text-rose-500">*</span>}
                 </label>
 
-                {campo.tipo === 'texto' && (
-                  <input type="text" required={campo.obrigatorio} value={respostas[campo.nome] || ''} onChange={e => handleFieldChange(campo.nome, e.target.value)} className="w-full px-4 py-3.5 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-blue-500/10 outline-none transition-all text-sm font-medium" placeholder={`Digite seu ${campo.nome.toLowerCase()}`} />
-                )}
+                {campo.tipo === 'texto' && (() => {
+                  const isPhone = ['telefone', 'celular', 'whatsapp', 'fone'].some(k => String(campo.nome || '').toLowerCase().includes(k));
+                  return (
+                    <input
+                      type={isPhone ? 'tel' : 'text'}
+                      inputMode={isPhone ? 'tel' : undefined}
+                      maxLength={isPhone ? 16 : undefined}
+                      pattern={isPhone ? TELEFONE_PATTERN : undefined}
+                      title={isPhone ? MENSAGEM_TELEFONE_INVALIDO : undefined}
+                      required={campo.obrigatorio}
+                      value={respostas[campo.nome] || ''}
+                      onChange={e => handleFieldChange(campo.nome, e.target.value)}
+                      className="w-full px-4 py-3.5 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-blue-500/10 outline-none transition-all text-sm font-medium"
+                      placeholder={isPhone ? TELEFONE_PLACEHOLDER : `Digite seu ${campo.nome.toLowerCase()}`}
+                    />
+                  );
+                })()}
 
                 {campo.tipo === 'área de texto' && (
                   <textarea required={campo.obrigatorio} rows={4} value={respostas[campo.nome] || ''} onChange={e => handleFieldChange(campo.nome, e.target.value)} className="w-full px-4 py-3.5 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-blue-500/10 outline-none transition-all resize-none text-sm font-medium" placeholder={`Detalhes sobre ${campo.nome.toLowerCase()}`} />

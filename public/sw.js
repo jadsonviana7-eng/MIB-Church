@@ -1,10 +1,10 @@
-const CACHE_VERSION = 'mib-church-v2.6';
+const CACHE_VERSION = 'mib-church-v2.7';
 const APP_SHELL = [
   '/index.html',
-  '/manifest.webmanifest',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-512-maskable.png',
+  '/manifest.webmanifest?v=2',
+  '/icon-192.png?v=2',
+  '/icon-512.png?v=2',
+  '/icon-512-maskable.png?v=2',
   '/favicon.svg'
 ];
 

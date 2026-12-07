@@ -4,6 +4,9 @@ import { Fingerprint, Lock, Eye, EyeOff, LogOut, ShieldCheck, Loader2, KeyRound,
 import {
   suportaBiometria,
   obterMetaBiometria,
+  obterCredentialIdRapido,
+  verificarDigitalRapida,
+  lerCredenciaisCofreAposDigital,
   autenticarComBiometria,
   traduzirErroBiometria
 } from './utils/biometriaAuth';
@@ -25,10 +28,20 @@ export default function TelaBloqueio({
   const cargoExibicao = membroLogado?.tipo_membro || usuarioLogado?.perfil?.nome || 'Membro';
   const fotoUrl = membroLogado?.foto_url || '';
 
-  const [biometriaDisponivel, setBiometriaDisponivel] = useState(false);
-  const [metaBiometria, setMetaBiometria] = useState(() => obterMetaBiometria());
-  const [metaPin, setMetaPin] = useState(() => obterMetaPin(emailAtual));
-  const [modoUnlock, setModoUnlock] = useState('senha'); // 'bio' | 'pin' | 'senha'
+  const metaInicial = obterMetaBiometria();
+  const pinInicial = obterMetaPin(emailAtual);
+  const temBioInicial = Boolean(
+    metaInicial?.email && String(metaInicial.email).trim().toLowerCase() === emailAtual
+  );
+  const temPinInicial = Boolean(pinInicial?.configurado && !pinInicial?.bloqueadoPorErros);
+
+  const [biometriaDisponivel, setBiometriaDisponivel] = useState(temBioInicial);
+  const [metaBiometria, setMetaBiometria] = useState(metaInicial);
+  const [credentialIdPronto, setCredentialIdPronto] = useState(metaInicial?.credentialIdB64 || '');
+  const [metaPin, setMetaPin] = useState(pinInicial);
+  const [modoUnlock, setModoUnlock] = useState(() =>
+    temBioInicial ? 'bio' : temPinInicial ? 'pin' : 'senha'
+  );
   const [pinDigitos, setPinDigitos] = useState(() => Array(PIN_TAMANHO).fill(''));
   const pinRefs = useRef([]);
 
@@ -47,10 +60,17 @@ export default function TelaBloqueio({
 
   const pinDisponivel = Boolean(metaPin?.configurado && !metaPin?.bloqueadoPorErros);
 
+  // Pré-aquece em segundo plano o credentialId e confirma suporte de hardware sem travar a UI
   useEffect(() => {
     let ativo = true;
     const pinAtual = obterMetaPin(emailAtual);
     setMetaPin(pinAtual);
+
+    if (temBioInicial && !credentialIdPronto) {
+      obterCredentialIdRapido().then((cid) => {
+        if (ativo && cid) setCredentialIdPronto(cid);
+      });
+    }
 
     suportaBiometria().then((ok) => {
       if (!ativo) return;
@@ -60,14 +80,9 @@ export default function TelaBloqueio({
       const temBio = Boolean(
         ok && meta?.email && String(meta.email).trim().toLowerCase() === emailAtual
       );
-      const temPin = Boolean(pinAtual?.configurado && !pinAtual?.bloqueadoPorErros);
-
-      if (temBio) {
-        setModoUnlock('bio');
-      } else if (temPin) {
-        setModoUnlock('pin');
-      } else {
-        setModoUnlock('senha');
+      if (!temBio && modoUnlock === 'bio') {
+        const temPin = Boolean(pinAtual?.configurado && !pinAtual?.bloqueadoPorErros);
+        setModoUnlock(temPin ? 'pin' : 'senha');
       }
     });
     return () => { ativo = false; };
@@ -78,30 +93,39 @@ export default function TelaBloqueio({
     if (modoUnlock === 'pin') {
       const timer = setTimeout(() => {
         pinRefs.current[0]?.focus();
-      }, 80);
+      }, 40);
       return () => clearTimeout(timer);
     }
   }, [modoUnlock]);
 
   const handleDesbloquearBiometria = async () => {
+    if (carregandoBio) return;
     setCarregandoBio(true);
     setErro('');
     try {
-      const cred = await autenticarComBiometria();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session || !session.user) {
-        const { error: errLogin } = await supabase.auth.signInWithPassword({
-          email: cred.email,
-          password: cred.password
-        });
-        if (errLogin) {
-          setModoUnlock('senha');
-          setErro('Sua senha foi alterada. Digite sua nova senha para desbloquear.');
-          return;
-        }
+      // Caminho instantâneo (0ms): dispara o leitor nativo na mesma batida do toque!
+      if (credentialIdPronto) {
+        await verificarDigitalRapida(credentialIdPronto);
+      } else {
+        await autenticarComBiometria();
       }
+
+      // Desbloqueia IMEDIATAMENTE após o sistema operacional confirmar a digital
       resetarBloqueioPin(emailAtual);
       onDesbloquear?.();
+
+      // Em segundo plano (sem travar a tela), garante que o token do Supabase siga ativo
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (session?.user) return;
+        try {
+          const cred = await lerCredenciaisCofreAposDigital();
+          if (cred?.email && cred?.password) {
+            await supabase.auth.signInWithPassword({ email: cred.email, password: cred.password });
+          }
+        } catch {
+          // ignora falha silenciosa; App.jsx lida com sessão se necessário
+        }
+      }).catch(() => {});
     } catch (err) {
       setErro(traduzirErroBiometria(err));
     } finally {
@@ -128,7 +152,7 @@ export default function TelaBloqueio({
       if (res.bloqueado) {
         setModoUnlock('senha');
       } else {
-        setTimeout(() => pinRefs.current[0]?.focus(), 50);
+        setTimeout(() => pinRefs.current[0]?.focus(), 30);
       }
     } finally {
       setCarregandoPin(false);
@@ -140,7 +164,6 @@ export default function TelaBloqueio({
     const digits = String(rawVal || '').replace(/\D/g, '');
     setErro('');
 
-    // Colar vários dígitos de uma vez
     if (digits.length > 1) {
       const preenchido = Array(PIN_TAMANHO).fill('');
       for (let i = 0; i < Math.min(digits.length, PIN_TAMANHO); i++) {
@@ -214,15 +237,13 @@ export default function TelaBloqueio({
 
   return (
     <div
-      className="fixed inset-0 z-[300] min-h-dvh flex flex-col items-center justify-between bg-gradient-to-br from-[#06112b] via-[#0d2252] to-[#062c2b] text-white px-5 py-8 sm:py-10 overflow-y-auto"
+      style={{
+        background:
+          'radial-gradient(circle at 88% 12%, rgba(16, 185, 129, 0.18), transparent 42%), radial-gradient(circle at 12% 88%, rgba(37, 99, 235, 0.22), transparent 45%), linear-gradient(135deg, #06112b 0%, #0d2252 52%, #062c2b 100%)'
+      }}
+      className="fixed inset-0 z-[300] min-h-dvh flex flex-col items-center justify-between text-white px-5 py-8 sm:py-10 overflow-y-auto"
       aria-label="Tela de bloqueio MIB Church"
     >
-      {/* Brilhos decorativos sutis */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/15 blur-3xl" />
-        <div className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-blue-500/20 blur-3xl" />
-      </div>
-
       {/* Topo: Logo transparente + selo de sessão protegida */}
       <div className="relative z-10 flex flex-col items-center gap-2.5" style={{ backgroundColor: 'transparent' }}>
         <div className="flex items-center gap-2.5" style={{ backgroundColor: 'transparent' }}>
@@ -247,7 +268,7 @@ export default function TelaBloqueio({
       </div>
 
       {/* Centro: Perfil do usuário + Desbloqueio Biométrico / PIN 6 dígitos / Senha */}
-      <div className="relative z-10 w-full max-w-sm my-6 p-6 rounded-3xl bg-white/[0.06] backdrop-blur-xl border border-white/15 shadow-2xl space-y-5">
+      <div className="relative z-10 w-full max-w-sm my-6 p-6 rounded-3xl bg-[#0e1b38]/90 border border-white/15 shadow-2xl space-y-5">
         {/* Avatar + Nome */}
         <div className="flex flex-col items-center text-center space-y-2.5" style={{ backgroundColor: 'transparent' }}>
           <div className="relative" style={{ backgroundColor: 'transparent' }}>
@@ -283,14 +304,14 @@ export default function TelaBloqueio({
           </div>
         )}
 
-        {/* MODO 1: IMPRESSÃO DIGITAL */}
+        {/* MODO 1: IMPRESSÃO DIGITAL (DISPARO INSTANTÂNEO) */}
         {modoUnlock === 'bio' && biometriaCorrespondeConta && (
           <div className="space-y-2.5">
             <button
               type="button"
               onClick={handleDesbloquearBiometria}
               disabled={carregandoBio}
-              className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.98] text-white font-black text-sm flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/50 cursor-pointer disabled:opacity-60 transition"
+              className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.98] text-white font-black text-sm flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/50 cursor-pointer disabled:opacity-60 transition touch-manipulation"
             >
               {carregandoBio ? (
                 <Loader2 size={28} className="animate-spin" />
@@ -367,7 +388,7 @@ export default function TelaBloqueio({
             <button
               type="submit"
               disabled={carregandoSenha}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-60 transition"
+              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-60 transition touch-manipulation"
             >
               {carregandoSenha ? <Loader2 size={16} className="animate-spin" /> : <Lock size={15} />}
               <span>{carregandoSenha ? 'Verificando...' : 'Desbloquear'}</span>
@@ -381,7 +402,7 @@ export default function TelaBloqueio({
             <button
               type="button"
               onClick={() => { setErro(''); setModoUnlock('bio'); }}
-              className="text-xs font-bold text-emerald-300 hover:text-white flex items-center gap-1 cursor-pointer transition"
+              className="text-xs font-bold text-emerald-300 hover:text-white flex items-center gap-1 cursor-pointer transition touch-manipulation"
             >
               <Fingerprint size={13} /> Usar digital
             </button>
@@ -394,7 +415,7 @@ export default function TelaBloqueio({
                 setPinDigitos(Array(PIN_TAMANHO).fill(''));
                 setModoUnlock('pin');
               }}
-              className="text-xs font-bold text-emerald-300 hover:text-white flex items-center gap-1 cursor-pointer transition"
+              className="text-xs font-bold text-emerald-300 hover:text-white flex items-center gap-1 cursor-pointer transition touch-manipulation"
             >
               <Hash size={13} /> Usar PIN (6 dígitos)
             </button>
@@ -403,7 +424,7 @@ export default function TelaBloqueio({
             <button
               type="button"
               onClick={() => { setErro(''); setModoUnlock('senha'); }}
-              className="text-xs font-bold text-blue-200/80 hover:text-white flex items-center gap-1 cursor-pointer transition"
+              className="text-xs font-bold text-blue-200/80 hover:text-white flex items-center gap-1 cursor-pointer transition touch-manipulation"
             >
               <KeyRound size={13} /> Usar senha
             </button>
@@ -416,7 +437,7 @@ export default function TelaBloqueio({
         <button
           type="button"
           onClick={onSair}
-          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-blue-100 flex items-center gap-1.5 cursor-pointer transition"
+          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-blue-100 flex items-center gap-1.5 cursor-pointer transition touch-manipulation"
         >
           <LogOut size={14} /> Trocar de conta / Sair
         </button>

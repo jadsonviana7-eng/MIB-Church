@@ -271,10 +271,81 @@ export async function cadastrarBiometria({ email, password, nome = '' }) {
   const meta = {
     email: emailLimpo,
     nome: String(nome || '').trim(),
+    credentialIdB64,
     criadoEm: registro.criadoEm
   };
   localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
   return meta;
+}
+
+/**
+ * Pré-carrega o credentialIdB64 (ID público WebAuthn) para disparo instantâneo (0ms) na Tela de Bloqueio.
+ */
+export async function obterCredentialIdRapido() {
+  const meta = obterMetaBiometria();
+  if (meta?.credentialIdB64) return meta.credentialIdB64;
+  try {
+    const reg = await lerDoCofre();
+    if (reg?.credentialIdB64) {
+      if (meta) {
+        localStorage.setItem(META_STORAGE_KEY, JSON.stringify({ ...meta, credentialIdB64: reg.credentialIdB64 }));
+      }
+      return reg.credentialIdB64;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+/**
+ * Dispara o leitor biométrico nativo IMEDIATAMENTE (sem aguardar IndexedDB antes do gesto do usuário).
+ * Ideal para desbloqueio instantâneo na TelaBloqueio.
+ */
+export async function verificarDigitalRapida(credentialIdB64) {
+  if (!credentialIdB64 || !navigator.credentials) {
+    throw new Error('Nenhuma impressão digital configurada neste dispositivo.');
+  }
+  const challenge = window.crypto.getRandomValues(new Uint8Array(32));
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const abortTimer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+
+  try {
+    const assertion = await navigator.credentials.get({
+      signal: controller?.signal,
+      publicKey: {
+        challenge,
+        rpId: window.location.hostname,
+        allowCredentials: [
+          {
+            id: base64UrlToBuffer(credentialIdB64),
+            type: 'public-key',
+            transports: ['internal']
+          }
+        ],
+        userVerification: 'required',
+        timeout: 30000
+      }
+    });
+    if (!assertion) throw new Error('Verificação biométrica não concluída.');
+    return true;
+  } finally {
+    if (abortTimer) clearTimeout(abortTimer);
+  }
+}
+
+/**
+ * Descriptografa credenciais do cofre em segundo plano (após digital já validada) caso o token do Supabase tenha expirado.
+ */
+export async function lerCredenciaisCofreAposDigital() {
+  const registro = await lerDoCofre();
+  if (!registro?.key || !registro?.cipherB64 || !registro?.ivB64) return null;
+  const plainBuffer = await window.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: new Uint8Array(base64UrlToBuffer(registro.ivB64)) },
+    registro.key,
+    base64UrlToBuffer(registro.cipherB64)
+  );
+  return JSON.parse(new TextDecoder().decode(plainBuffer));
 }
 
 /**

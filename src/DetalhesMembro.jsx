@@ -1705,7 +1705,7 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
   const conjugeObj = listaPessoas.find((p) => String(p.id) === String(conjugeId));
 
   return (
-    <div className="w-full space-y-5 max-w-[1600px] mx-auto px-2 md:px-4">
+    <div className="w-full space-y-5 max-w-[1600px] mx-auto px-2 md:px-4 pt-4 sm:pt-5">
       {/* Modal Moderno e Interativo de Detalhes do Perfil Comportamental */}
       {perfilModalAberto && PERFIS_INFO[perfilModalAberto] && (() => {
         const info = PERFIS_INFO[perfilModalAberto];

@@ -38,7 +38,7 @@ html.dark .member-header {
   gap: 2px;
   flex-shrink: 0;
   box-sizing: border-box;
-  margin: 0 0 1rem 0;
+  margin: 1rem 0 1rem 0;
 }
 
 html.dark .tabs-sidebar {
@@ -62,7 +62,7 @@ html.dark .tabs-sidebar {
 /* Mobile */
 @media (max-width: 1023px) {
   .ficha-content {
-    padding: 1rem 0;
+    padding: 0 0 1rem 0;
   }
   .vinculos-sidebar {
     display: none !important;

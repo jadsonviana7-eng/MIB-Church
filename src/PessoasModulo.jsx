@@ -58,7 +58,7 @@ export default function PessoasModulo(props) {
 
   if (submenu === 'adicionar') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 pt-4 sm:pt-5 md:pt-0">
         <div className="hidden md:block">
           <PageHeader titulo="Novo Cadastro" breadcrumb={['Pessoas', 'Novo Cadastro']} onNavigate={() => onNavigate('todos')} />
         </div>
@@ -119,7 +119,7 @@ export default function PessoasModulo(props) {
   }
 
   return (
-    <>
+    <div className="pt-4 sm:pt-5 md:pt-0">
       <div className="hidden md:block">
         <PageHeader titulo="Membros"/>
       </div>
@@ -438,7 +438,7 @@ export default function PessoasModulo(props) {
         )}
       </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1158,7 +1158,7 @@ function RelatoriosPessoas({ pessoas, zonas, abrirPessoasFiltradas, relatorioSel
   const dados = agrupamentoPor(pessoasAtivas, (p) => valorCampoRelatorio(p, relatorioSelecionado, zonas));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pt-4 sm:pt-5 md:pt-0">
       {/* PageHeader visível apenas em telas maiores que md */}
       <div className="hidden md:block">
         <PageHeader titulo="Relatórios de Membresia" breadcrumb={breadcrumb} onNavigate={() => onNavigate('todos')} />

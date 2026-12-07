@@ -384,14 +384,14 @@ export default function HomePage({
   // Grid de Módulos (Substituído Configurações por Gestor Ministerial)
   const filteredModules = useMemo(() => {
     const rawModules = [
-      { id: 'pessoas', label: 'Pessoas', accessLabel: 'Pessoas', icon: MenuIcons.pessoas, submenu: 'todos', desc: 'Membros e aniversários' },
-      { id: 'celulas', label: 'Células', accessLabel: 'Células', icon: MenuIcons.celulas, submenu: 'lista', desc: 'Relatórios e reuniões' },
-      { id: 'financeiro', label: 'Financeiro', accessLabel: 'Financeiro', icon: MenuIcons.financeiro, submenu: 'resumo', desc: 'Fluxo e transações' },
-      { id: 'gestao', label: 'Gestor Ministerial', accessLabel: 'Gestão Ministerial', icon: MenuIcons.gestaoMinisterial, submenu: 'escalas', desc: 'Equipes e escalas' },
-      { id: 'escolas', label: 'Escolas', accessLabel: 'Escolas', icon: MenuIcons.escolas, submenu: 'resumo', desc: 'Ensino bíblico e turmas' },
-      { id: 'agenda', label: 'Agenda', accessLabel: 'Agenda', icon: MenuIcons.agenda, submenu: 'calendario', desc: 'Eventos e compromissos' },
-      { id: 'utilitarios', label: 'Utilitários', accessLabel: 'Utilitários', icon: MenuIcons.utilitarios, submenu: 'resumo', desc: 'Ferramentas e testes' },
-      { id: 'social', label: 'Ação Social', accessLabel: 'Social', icon: MenuIcons.social, submenu: 'resumo', desc: 'Vaquinhas e doações' },
+      { id: 'pessoas', label: 'Pessoas', accessLabel: 'Pessoas', icon: MenuIcons.pessoas, submenu: 'todos', iconTone: 'bg-blue-50 text-blue-600 border-blue-200/70 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-400/25' },
+      { id: 'celulas', label: 'Células', accessLabel: 'Células', icon: MenuIcons.celulas, submenu: 'lista', iconTone: 'bg-orange-50 text-orange-600 border-orange-200/70 dark:bg-orange-500/15 dark:text-orange-400 dark:border-orange-400/25' },
+      { id: 'financeiro', label: 'Financeiro', accessLabel: 'Financeiro', icon: MenuIcons.financeiro, submenu: 'resumo', iconTone: 'bg-emerald-50 text-emerald-600 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-400/25' },
+      { id: 'gestao', label: 'Gestor Ministerial', accessLabel: 'Gestão Ministerial', icon: MenuIcons.gestaoMinisterial, submenu: 'escalas', iconTone: 'bg-purple-50 text-purple-600 border-purple-200/70 dark:bg-purple-500/15 dark:text-purple-400 dark:border-purple-400/25' },
+      { id: 'escolas', label: 'Escolas', accessLabel: 'Escolas', icon: MenuIcons.escolas, submenu: 'resumo', iconTone: 'bg-yellow-50 text-yellow-600 border-yellow-200/70 dark:bg-yellow-400/15 dark:text-yellow-300 dark:border-yellow-300/25' },
+      { id: 'agenda', label: 'Agenda', accessLabel: 'Agenda', icon: MenuIcons.agenda, submenu: 'calendario', iconTone: 'bg-cyan-50 text-cyan-600 border-cyan-200/70 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-400/25' },
+      { id: 'utilitarios', label: 'Utilitários', accessLabel: 'Utilitários', icon: MenuIcons.utilitarios, submenu: 'resumo', iconTone: 'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-400/15 dark:text-slate-300 dark:border-slate-400/25' },
+      { id: 'social', label: 'Ação Social', accessLabel: 'Social', icon: MenuIcons.social, submenu: 'resumo', iconTone: 'bg-rose-50 text-rose-600 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-400/25' },
     ];
     return rawModules.filter(mod => hasAccess(mod.accessLabel));
   }, [hasAccess]);
@@ -644,17 +644,16 @@ export default function HomePage({
                   <button
                     key={mod.id}
                     onClick={() => onNavigate(mod.id, mod.submenu)}
-                    className={`p-3.5 bg-white rounded-xl border border-slate-100 shadow-3xs hover:shadow-2xs active:scale-95 transition-all flex flex-col items-center justify-center text-center group cursor-pointer ${
+                    className={`py-4 px-3.5 bg-white rounded-xl border border-slate-100 shadow-3xs hover:shadow-2xs active:scale-95 transition-all flex flex-col items-center justify-center text-center group cursor-pointer ${
                       idx === filteredModules.length - 1 && filteredModules.length % 2 !== 0 ? 'col-span-2' : ''
                     }`}
                   >
-                    <div className="w-10 h-10 bg-linear-to-br from-[#202046]/5 to-[#2f2f80]/10 dark:from-blue-500/20 dark:to-indigo-500/25 text-[#202046] dark:text-blue-300 border border-transparent dark:border-blue-400/20 rounded-lg flex items-center justify-center text-base mb-2 group-hover:scale-110 transition-transform">
-                      {mod.icon}
+                    <div className={`w-14 h-14 border rounded-xl flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform ${mod.iconTone}`}>
+                      {React.isValidElement(mod.icon)
+                        ? React.cloneElement(mod.icon, { className: 'w-9 h-9 shrink-0', strokeWidth: 1.6 })
+                        : mod.icon}
                     </div>
                     <h4 className="font-extrabold text-slate-800 dark:text-slate-100 text-[10px] leading-none tracking-tight">{mod.label}</h4>
-                    <span className="block text-[8px] text-slate-400 dark:text-slate-400 font-medium mt-1 line-clamp-1">
-                      {mod.desc}
-                    </span>
                   </button>
                 ))}
               </div>

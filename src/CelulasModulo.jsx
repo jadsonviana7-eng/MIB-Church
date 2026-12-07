@@ -88,7 +88,7 @@ export default function CelulasModulo({
   if (celulaSelecionadaId) {
     const celula = celulas.find((item) => String(item.id) === String(celulaSelecionadaId));
     return (
-      <>
+      <div className="pt-4 sm:pt-5 xl:pt-0">
         <DetalhesCelula
           celula={celula}
           celulas={celulas}
@@ -119,37 +119,39 @@ export default function CelulasModulo({
             }}
           />
         )}
-      </>
+      </div>
     );
   }
 
   if (submenu === 'painel') {
     return (
-      <PainelCelulas
-        celulas={celulas}
-        pessoas={pessoas}
-        zonas={zonas}
-        relatoriosCelula={relatoriosCelula}
-        setCelulaSelecionadaId={setCelulaSelecionadaId}
-        onNavigate={onNavigate}
-      />
+      <div className="pt-4 sm:pt-5">
+        <PainelCelulas
+          celulas={celulas}
+          pessoas={pessoas}
+          zonas={zonas}
+          relatoriosCelula={relatoriosCelula}
+          setCelulaSelecionadaId={setCelulaSelecionadaId}
+          onNavigate={onNavigate}
+        />
+      </div>
     );
   }
 
   if (submenu === 'adicionar') {
     return (
-      <>
+      <div className="pt-4 sm:pt-5 md:pt-0">
         <div className="hidden md:block">
           <PageHeader titulo="Adicionar Nova Célula" subtitulo="Cadastro da célula com liderança, agenda, endereço, zona e anotações." />
         </div>
         <FormularioCelula onCelulaCadastrada={obterDados} />
-      </>
+      </div>
     );
   }
 
   if (submenu === 'reunioes') {
     return (
-      <>
+      <div className="pt-4 sm:pt-5 md:pt-0">
         <ReunioesCelulas
           celulas={celulas}
           pessoas={pessoas}
@@ -175,7 +177,7 @@ export default function CelulasModulo({
             }}
           />
         )}
-      </>
+      </div>
     );
   }
 
@@ -193,7 +195,7 @@ export default function CelulasModulo({
 
   return (
     <>
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
+      <div className="pt-4 sm:pt-5 grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
         <Card className="p-0">
           <CardHeader
             titulo={`${celulasFiltradas.length} Células Cadastradas`}

@@ -18,4 +18,12 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 )
 
+if (typeof window.__hideMibSplash === 'function') {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      window.__hideMibSplash();
+    });
+  });
+}
+
 registerServiceWorker()

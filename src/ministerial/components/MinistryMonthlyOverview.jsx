@@ -58,15 +58,17 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
   const [filtroStatus, setFiltroStatus] = useState('todos'); // 'todos' | 'pendente' | 'confirmado' | 'recusado'
   const [modoVisualizacao, setModoVisualizacao] = useState('membros'); // 'membros' | 'eventos'
 
-  // Modal de Disparo em Lote
+  // Modal de Disparo em Lote (Fila Guiada)
   const [modalDisparoAberto, setModalDisparoAberto] = useState(false);
   const [pessoasSelecionadasLote, setPessoasSelecionadasLote] = useState(new Set());
   const [statusEnviosLote, setStatusEnviosLote] = useState({}); // { [pessoaId]: boolean }
-  const [disparandoLote, setDisparandoLote] = useState(false);
-  const [progressoLote, setProgressoLote] = useState({ atual: 0, total: 0, nome: '' });
-  const cancelarLoteRef = React.useRef(false);
+  const [filaGuiada, setFilaGuiada] = useState([]);
+  const [indiceFila, setIndiceFila] = useState(0);
   const [toastNotificacao, setToastNotificacao] = useState(null);
   const [copiadoId, setCopiadoId] = useState(null);
+
+  const disparandoLote = filaGuiada.length > 0 && indiceFila < filaGuiada.length;
+  const proximoDaFila = disparandoLote ? filaGuiada[indiceFila] : null;
 
   const corPrincipal = ministerio?.cor_principal || '#2563eb';
 
@@ -248,12 +250,12 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
     return `${base}/confirmar-escala?pessoa=${pessoaId}&mes=${filtroMes}&ano=${filtroAno}`;
   };
 
-  // Formatar texto personalizado para WhatsApp de um voluntário
+  // Formatar texto personalizado para WhatsApp de um voluntário (sem emojis que quebram como "?" no WhatsApp Desktop)
   const gerarTextoWhatsApp = (membro) => {
     const mesNome = NOMES_MESES[filtroMes];
     const linkConfirmacao = gerarLinkPublico(membro.pessoaId, membro.escalas[0]?.id);
 
-    let texto = `Shalom, *${membro.nome}*! 🙌\n\n`;
+    let texto = `Shalom, *${membro.nome}*!\n\n`;
     texto += `Você foi escalado(a) para servir no ministério *${ministerio?.nome}* na *MIB Church* em *${mesNome}/${filtroAno}* (${membro.escalas.length} ${membro.escalas.length === 1 ? 'escala' : 'escalas'}):\n\n`;
 
     membro.escalas.forEach((esc, idx) => {
@@ -262,9 +264,11 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
 
       const funcNome = esc.ministerio_funcoes?.nome || 'Voluntário';
       const fardaSel = ev?.fardamentos?.[ministerio?.id];
-      const statusIcon = (esc.status === 'confirmado' || esc.status === 'presente') ? '✅' : (esc.status === 'recusado' ? '❌' : '⏳');
+      const statusTexto = (esc.status === 'confirmado' || esc.status === 'presente')
+        ? '(Confirmado)'
+        : (esc.status === 'recusado' ? '(Recusado)' : '(Pendente)');
 
-      texto += `🗓️ *${idx + 1}. ${diaSemanaStr ? diaSemanaStr.toUpperCase() : ''}, ${dataStr} às ${horaStr}* ${statusIcon}\n`;
+      texto += `*${idx + 1}. ${diaSemanaStr ? diaSemanaStr.toUpperCase() : ''}, ${dataStr} às ${horaStr}* ${statusTexto}\n`;
       texto += ` • Evento: ${ev?.titulo || 'Culto'}\n`;
       texto += ` • Função: ${funcNome}\n`;
       if (fardaSel) texto += ` • Fardamento: ${fardaSel}\n`;
@@ -272,9 +276,9 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
       texto += `\n`;
     });
 
-    texto += `👉 *Por favor, confirme suas escalas no link oficial abaixo:*\n`;
+    texto += `*Por favor, confirme suas escalas no link oficial abaixo:*\n`;
     texto += `${linkConfirmacao}\n\n`;
-    texto += `_Que Deus abençoe seu ministério!_ 🙏`;
+    texto += `_Que Deus abençoe seu ministério!_`;
 
     return texto;
   };
@@ -285,14 +289,15 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
     const telLimpo = membro.telefone ? String(membro.telefone).replace(/\D/g, '') : '';
 
     if (telLimpo && telLimpo.length >= 10) {
-      const url = `https://wa.me/55${telLimpo}?text=${encodeURIComponent(texto)}`;
+      const telComDdi = telLimpo.startsWith('55') && telLimpo.length >= 12 ? telLimpo : `55${telLimpo}`;
+      const url = `https://wa.me/${telComDdi}?text=${encodeURIComponent(texto)}`;
       try {
         navigator.clipboard?.writeText?.(texto).catch(() => { });
       } catch (_) { }
       window.open(url, '_blank');
-      mostrarToast(`✓ WhatsApp aberto para ${membro.nome}!`);
+      mostrarToast(`WhatsApp aberto para ${membro.nome}!`);
     } else {
-      copiarTexto(texto, `✓ Link e mensagem de ${membro.nome} copiados! (Sem telefone cadastrado)`);
+      copiarTexto(texto, `Link e mensagem de ${membro.nome} copiados! (Sem telefone cadastrado)`);
     }
   };
 
@@ -316,9 +321,9 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
   // Copiar resumo geral do ministério para WhatsApp
   const copiarResumoGeralMinisterio = () => {
     const mesNome = NOMES_MESES[filtroMes];
-    let texto = `*📋 ESCALA MENSAL - ${ministerio?.nome?.toUpperCase()}*\n`;
+    let texto = `*ESCALA MENSAL - ${ministerio?.nome?.toUpperCase()}*\n`;
     texto += `*MIB Church · ${mesNome}/${filtroAno}*\n`;
-    texto += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+    texto += `--------------------\n\n`;
 
     eventosDoMes.forEach((ev) => {
       const escalasEv = escalasDoMes.filter(e => e.evento_id === ev.id);
@@ -328,22 +333,22 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
 
       const farda = ev.fardamentos?.[ministerio?.id];
 
-      texto += `📅 *${diaSemanaStr ? diaSemanaStr.toUpperCase() : ''}, ${dataStr} às ${horaStr}*\n`;
-      texto += `🏛️ *${ev.titulo}*\n`;
-      if (farda) texto += `👕 *Farda:* ${farda}\n`;
-      texto += `👥 *Equipe Escalada:*\n`;
+      texto += `*${diaSemanaStr ? diaSemanaStr.toUpperCase() : ''}, ${dataStr} às ${horaStr}*\n`;
+      texto += `*${ev.titulo}*\n`;
+      if (farda) texto += `*Farda:* ${farda}\n`;
+      texto += `*Equipe Escalada:*\n`;
 
       escalasEv.forEach(esc => {
         const funcNome = esc.ministerio_funcoes?.nome || 'Geral';
         const pNome = esc.pessoas?.nome || 'Voluntário';
-        const st = (esc.status === 'confirmado' || esc.status === 'presente') ? '✅' : (esc.status === 'recusado' ? '❌' : '⏳');
+        const st = (esc.status === 'confirmado' || esc.status === 'presente') ? '(Confirmado)' : (esc.status === 'recusado' ? '(Recusado)' : '(Pendente)');
         texto += `  • ${funcNome}: *${pNome}* ${st}\n`;
       });
 
       texto += `\n`;
     });
 
-    texto += `━━━━━━━━━━━━━━━━━━━━\n`;
+    texto += `--------------------\n`;
     texto += `_Escala oficial gerada pelo Gestor Ministerial MIB Church._`;
 
     copiarTexto(texto, '✓ Grade completa do mês copiada para WhatsApp!');
@@ -351,9 +356,10 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
 
   // Abrir Modal de Disparo em Lote
   const abrirModalDisparoLote = () => {
-    // Por padrão, seleciona todas as pessoas que têm telefone
     const todosIds = new Set(dadosPorMembro.map(m => m.pessoaId));
     setPessoasSelecionadasLote(todosIds);
+    setFilaGuiada([]);
+    setIndiceFila(0);
     setModalDisparoAberto(true);
   };
 
@@ -383,8 +389,8 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
     setStatusEnviosLote(prev => ({ ...prev, [membro.pessoaId]: true }));
   };
 
-  // Iniciar disparo automático sequencial de todos os membros marcados
-  const iniciarDisparoTodosMarcados = async () => {
+  // Iniciar Fila Guiada (1 clique por pessoa = sem bloqueio de pop-up no navegador)
+  const iniciarDisparoTodosMarcados = () => {
     const listaMarcados = dadosPorMembro.filter(m => pessoasSelecionadasLote.has(m.pessoaId));
     if (listaMarcados.length === 0) {
       alert('Selecione ao menos um voluntário para disparar.');
@@ -401,39 +407,57 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
       return;
     }
 
-    setDisparandoLote(true);
-    cancelarLoteRef.current = false;
+    // Prioriza quem ainda não foi enviado nesta sessão; se todos já foram enviados, reinicia com todos os marcados
+    const aindaNaoEnviados = comTelefone.filter(m => !statusEnviosLote[m.pessoaId]);
+    const fila = aindaNaoEnviados.length > 0 ? aindaNaoEnviados : comTelefone;
 
-    let enviados = 0;
-    for (let i = 0; i < comTelefone.length; i++) {
-      if (cancelarLoteRef.current) break;
-      const membro = comTelefone[i];
-      setProgressoLote({
-        atual: i + 1,
-        total: comTelefone.length,
-        nome: membro.nome
-      });
+    // Abre o 1º imediatamente no mesmo gesto do clique
+    const primeiro = fila[0];
+    enviarWhatsAppIndividual(primeiro);
+    setStatusEnviosLote(prev => ({ ...prev, [primeiro.pessoaId]: true }));
 
-      enviarWhatsAppIndividual(membro);
-      setStatusEnviosLote(prev => ({ ...prev, [membro.pessoaId]: true }));
-      enviados++;
-
-      if (i < comTelefone.length - 1) {
-        await new Promise(resolve => setTimeout(resolve, 1400));
-      }
-    }
-
-    setDisparandoLote(false);
-    if (!cancelarLoteRef.current) {
-      mostrarToast(`✓ Disparo finalizado: ${enviados} voluntário(s) notificado(s)!`);
+    if (fila.length === 1) {
+      setFilaGuiada([]);
+      setIndiceFila(0);
+      mostrarToast(`✓ WhatsApp aberto para ${primeiro.nome}!`);
     } else {
-      mostrarToast(`Disparo pausado (${enviados} enviados).`);
+      setFilaGuiada(fila);
+      setIndiceFila(1);
+    }
+  };
+
+  // Avançar para o próximo voluntário da Fila Guiada
+  const enviarProximoDaFila = () => {
+    if (!proximoDaFila) return;
+    enviarWhatsAppIndividual(proximoDaFila);
+    setStatusEnviosLote(prev => ({ ...prev, [proximoDaFila.pessoaId]: true }));
+
+    const proxIdx = indiceFila + 1;
+    if (proxIdx >= filaGuiada.length) {
+      const total = filaGuiada.length;
+      setFilaGuiada([]);
+      setIndiceFila(0);
+      mostrarToast(`✓ Fila concluída! Todos os ${total} voluntários foram avisados.`);
+    } else {
+      setIndiceFila(proxIdx);
+    }
+  };
+
+  // Pular o voluntário atual da fila sem marcar como enviado
+  const pularProximoDaFila = () => {
+    const proxIdx = indiceFila + 1;
+    if (proxIdx >= filaGuiada.length) {
+      setFilaGuiada([]);
+      setIndiceFila(0);
+      mostrarToast('Fila de envios finalizada.');
+    } else {
+      setIndiceFila(proxIdx);
     }
   };
 
   const pararDisparoLote = () => {
-    cancelarLoteRef.current = true;
-    setDisparandoLote(false);
+    setFilaGuiada([]);
+    setIndiceFila(0);
   };
 
   // Copiar todas as mensagens formatadas dos membros marcados
@@ -988,31 +1012,62 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
 
             {/* Corpo do Modal */}
             <div className="p-4 sm:p-6 space-y-4 flex-1 overflow-y-auto">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start gap-3">
-                <Sparkles size={18} className="text-emerald-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-emerald-950 space-y-1">
-                  <p className="font-bold">Como funciona o aviso em lote?</p>
-                  <p className="text-emerald-800 font-medium">
-                    Cada voluntário receberá uma mensagem personalizada no WhatsApp com todas as suas datas, funções, fardamentos e o <strong>link público exclusivo</strong> para confirmar a presença no mês.
+              <div className="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-3.5 flex items-start gap-3">
+                <Sparkles size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-950 dark:text-emerald-100 space-y-1">
+                  <p className="font-bold">Como funciona a Fila Guiada?</p>
+                  <p className="text-emerald-800 dark:text-emerald-200/90 font-medium">
+                    Ao iniciar a fila, o WhatsApp abre com a mensagem personalizada do 1º voluntário (datas, funções e link exclusivo). Depois de enviar no WhatsApp, volte aqui e toque em <strong>Enviar p/ Próximo</strong> até concluir todos — sem bloqueio do navegador!
                   </p>
                 </div>
               </div>
 
-              {/* Status de Disparo Ativo */}
-              {disparandoLote && (
-                <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-3.5 rounded-xl shadow-md space-y-2 animate-in fade-in">
-                  <div className="flex items-center justify-between text-xs font-black">
-                    <span className="flex items-center gap-2">
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Disparando WhatsApp para: {progressoLote.nome}
+              {/* Painel da Fila Guiada Ativa */}
+              {disparandoLote && proximoDaFila && (
+                <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-4 rounded-xl shadow-md space-y-3 animate-in fade-in">
+                  <div className="flex items-center justify-between gap-2 text-xs font-black">
+                    <span className="uppercase tracking-wider text-emerald-100">
+                      Fila Guiada em Andamento
                     </span>
-                    <span>{progressoLote.atual} de {progressoLote.total}</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-black/20">
+                      {indiceFila} de {filaGuiada.length} enviados
+                    </span>
                   </div>
-                  <div className="w-full bg-black/20 h-2 rounded-full overflow-hidden">
+
+                  <div className="w-full bg-black/25 h-2 rounded-full overflow-hidden">
                     <div
                       className="bg-white h-full transition-all duration-300"
-                      style={{ width: `${(progressoLote.atual / progressoLote.total) * 100}%` }}
+                      style={{ width: `${(indiceFila / filaGuiada.length) * 100}%` }}
                     />
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] uppercase tracking-wider text-emerald-100 font-bold">
+                        Próximo da fila ({indiceFila + 1}/{filaGuiada.length}):
+                      </span>
+                      <strong className="text-sm font-black block truncate">
+                        {proximoDaFila.nome}
+                      </strong>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={pularProximoDaFila}
+                        className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer"
+                      >
+                        Pular
+                      </button>
+                      <button
+                        type="button"
+                        onClick={enviarProximoDaFila}
+                        className="px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
+                      >
+                        <Send size={13} />
+                        <span>Enviar p/ Próximo</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1054,17 +1109,18 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
                 {dadosPorMembro.map(membro => {
                   const selecionado = pessoasSelecionadasLote.has(membro.pessoaId);
                   const jaEnviado = statusEnviosLote[membro.pessoaId];
-                  const telLimpo = membro.telefone ? String(membro.telefone).replace(/\D/g, '') : '';
-                  const temTel = telLimpo && telLimpo.length >= 10;
+                  const isProximoFila = proximoDaFila && proximoDaFila.pessoaId === membro.pessoaId;
 
                   return (
                     <div
                       key={membro.pessoaId}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition ${jaEnviado
-                        ? 'bg-emerald-50/60 border-emerald-200'
-                        : selecionado
-                          ? 'bg-slate-50 border-slate-300'
-                          : 'bg-white border-slate-200 opacity-60'
+                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition ${isProximoFila
+                        ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-400 dark:border-amber-500/70 ring-2 ring-amber-400/30'
+                        : jaEnviado
+                          ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50'
+                          : selecionado
+                            ? 'bg-slate-50 dark:bg-[#17223b] border-slate-300 dark:border-[#2b3954]'
+                            : 'bg-white dark:bg-[#111a30] border-slate-200 dark:border-[#24334f] opacity-60'
                         }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1077,21 +1133,26 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
                         />
 
                         <div className="min-w-0">
-                          <h5 className="font-bold text-xs text-slate-800 truncate">
-                            {membro.nome}
+                          <h5 className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate flex items-center gap-1.5">
+                            <span className="truncate">{membro.nome}</span>
+                            {isProximoFila && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">
+                                Próximo
+                              </span>
+                            )}
                           </h5>
-                          <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5 flex-wrap">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5 flex-wrap">
                             <span className="flex items-center gap-1"><Phone size={11} className="text-slate-400 shrink-0" /> {membro.telefone || 'Sem telefone'}</span>
                             <span>·</span>
                             <span className="flex items-center gap-1"><Calendar size={11} className="text-slate-400 shrink-0" /> {membro.escalas.length} {membro.escalas.length === 1 ? 'escala' : 'escalas'}</span>
-                            {membro.totalPendentes > 0 && <span className="text-amber-600 font-bold">({membro.totalPendentes} pendente)</span>}
+                            {membro.totalPendentes > 0 && <span className="text-amber-600 dark:text-amber-400 font-bold">({membro.totalPendentes} pendente)</span>}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         {jaEnviado ? (
-                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                          <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-900/50 px-2.5 py-1 rounded-lg flex items-center gap-1">
                             <Check size={12} /> Enviado
                           </span>
                         ) : null}
@@ -1137,28 +1198,39 @@ export default function MinistryMonthlyOverview({ ministerio, onVoltar }) {
                 </button>
               </div>
 
-              {/* BOTÃO OFICIAL DE ENVIAR P/ TODOS */}
-              <button
-                type="button"
-                onClick={disparandoLote ? pararDisparoLote : iniciarDisparoTodosMarcados}
-                disabled={pessoasSelecionadasLote.size === 0}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 active:scale-95 shadow-lg cursor-pointer ${disparandoLote
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/30 ring-2 ring-amber-500/20'
-                  : 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:via-teal-500 hover:to-emerald-600 text-white shadow-emerald-600/30 border border-emerald-400/30 ring-2 ring-emerald-500/20'
-                  }`}
-              >
-                {disparandoLote ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Pausar Disparo ({progressoLote.atual}/{progressoLote.total})</span>
-                  </>
-                ) : (
-                  <>
-                    <Send size={15} strokeWidth={2.5} />
-                    <span>Enviar P/ Todos ({pessoasSelecionadasLote.size} Marcados)</span>
-                  </>
+              {/* BOTÃO PRINCIPAL DA FILA GUIADA */}
+              <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+                {disparandoLote && (
+                  <button
+                    type="button"
+                    onClick={pararDisparoLote}
+                    className="py-3 px-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-black uppercase transition cursor-pointer"
+                  >
+                    Encerrar
+                  </button>
                 )}
-              </button>
+
+                <button
+                  type="button"
+                  onClick={disparandoLote ? enviarProximoDaFila : iniciarDisparoTodosMarcados}
+                  disabled={!disparandoLote && pessoasSelecionadasLote.size === 0}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 active:scale-95 shadow-lg cursor-pointer bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:via-teal-500 hover:to-emerald-600 text-white shadow-emerald-600/30 border border-emerald-400/30 ring-2 ring-emerald-500/20 disabled:opacity-50"
+                >
+                  {disparandoLote && proximoDaFila ? (
+                    <>
+                      <Send size={15} strokeWidth={2.5} />
+                      <span className="truncate max-w-[240px]">
+                        Próximo: {proximoDaFila.nome.split(' ')[0]} ({indiceFila + 1}/{filaGuiada.length})
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Send size={15} strokeWidth={2.5} />
+                      <span>Iniciar Fila ({pessoasSelecionadasLote.size} Marcados)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

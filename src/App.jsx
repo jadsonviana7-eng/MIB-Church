@@ -1735,8 +1735,13 @@ export default function App() {
       {/* ── CABEÇALHO SUPERIOR PREMIUM — visível apenas em desktop (md+) ── */}
       <header className="hidden md:flex print:hidden fixed top-0 inset-x-0 z-50 h-14 bg-gradient-to-r from-[#0d1e52] via-[#14296b] to-[#0d1e52] border-b border-blue-900/40 items-center justify-between px-6 shadow-sm backdrop-blur-md gap-4">
         {/* Logo e Nome do Sistema */}
-        <button type="button" onClick={() => navegar('dashboard')} className="flex items-center gap-3 transition hover:opacity-90 shrink-0">
-          <img src="/logo-mib-mundau.png" alt="Logo" className="h-10 w-10 object-contain bg-white rounded-xl p-1.5 shadow-md shadow-blue-950/20 border border-blue-900/10" />
+        <button type="button" onClick={() => navegar('dashboard')} className="flex items-center gap-3 transition hover:opacity-90 shrink-0 cursor-pointer">
+          <img
+            src="/logo-mib-mundau.png"
+            alt="Logo"
+            style={{ backgroundColor: 'transparent' }}
+            className="h-10 w-10 object-contain bg-transparent shrink-0"
+          />
           <div className="text-left">
             <span className="font-extrabold text-white text-sm tracking-tight block">MIB Church</span>
             <span className="text-[8px] font-black text-blue-400 uppercase tracking-widest block -mt-1">Sistema de Gestão</span>

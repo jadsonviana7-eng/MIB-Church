@@ -7,8 +7,10 @@ import {
   CheckCircle, Trophy, BookOpen, Flame, TrendingUp, HelpCircle,
   FileSpreadsheet, Printer, Save, Edit3, MessageSquare, Search, Check,
   RotateCcw, SlidersHorizontal, Layers, FileText, CheckCircle2,
-  LayoutGrid, List, ArrowLeft
+  LayoutGrid, List, ArrowLeft, Camera
 } from 'lucide-react';
+import ModalCorrigirAvaliacao from './ModalCorrigirAvaliacao';
+import GeradorAvaliacoes from './avaliacoes/GeradorAvaliacoes';
 
 const getIconForCourse = (nome) => {
   const lower = (nome || '').toLowerCase();
@@ -1514,6 +1516,8 @@ export default function EscolasModulo({
         turmaSelecionadaId && turmaAtiva ? (
           <DetalhesDaTurma
             turma={turmaAtiva}
+            turmas={turmas}
+            escolas={escolas}
             abaAtiva={abaAtivaTurma || 'avaliacoes'}
             setAbaAtiva={setAbaAtivaTurma}
             onVoltar={() => setTurmaSelecionadaId(null)}
@@ -1928,6 +1932,8 @@ export default function EscolasModulo({
 
 function DetalhesDaTurma({
   turma,
+  turmas = [],
+  escolas = [],
   abaAtiva,
   setAbaAtiva,
   onVoltar,
@@ -1972,6 +1978,8 @@ function DetalhesDaTurma({
   const [moduloAlvoNovaAvaliacao, setModuloAlvoNovaAvaliacao] = useState('');
   const [isModalGerenciarAvaliacoesAberto, setIsModalGerenciarAvaliacoesAberto] = useState(false);
   const [isModalLoteAberto, setIsModalLoteAberto] = useState(false);
+  const [isModalCorrigirFotoAberto, setIsModalCorrigirFotoAberto] = useState(false);
+  const [isModalGeradorProvaAberto, setIsModalGeradorProvaAberto] = useState(false);
   const [modalObs, setModalObs] = useState({ aberto: false, alunoId: null, targetId: null, alunoNome: '', titulo: '', obs: '' });
   const [isModalImprimirAberto, setIsModalImprimirAberto] = useState(false);
 
@@ -2882,6 +2890,29 @@ function DetalhesDaTurma({
                     <span className="hidden sm:inline">Gerenciar</span>
                   </button>
 
+                  {/* Botão de Gerador de Provas com IA */}
+                  <button
+                    type="button"
+                    onClick={() => setIsModalGeradorProvaAberto(true)}
+                    className="px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer shadow-md shadow-indigo-600/20 border border-indigo-400/30"
+                    title="Gerar prova, cartões-resposta por aluno e gabarito com IA"
+                  >
+                    <FileText size={13} />
+                    <span>Gerar Prova IA</span>
+                  </button>
+
+                  {/* Botão de Correção por Foto / Scanner */}
+                  <button
+                    type="button"
+                    onClick={() => setIsModalCorrigirFotoAberto(true)}
+                    disabled={disciplinas.length === 0}
+                    className="px-2.5 py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50 shadow-md shadow-emerald-600/20 border border-emerald-400/30"
+                    title="Corrigir cartão-resposta por foto ou scanner usando o gabarito"
+                  >
+                    <Camera size={13} />
+                    <span>Corrigir por Foto</span>
+                  </button>
+
                   {/* Botão de Lançamento em Lote */}
                   <button
                     type="button"
@@ -3392,6 +3423,96 @@ function DetalhesDaTurma({
             setTimeout(() => setMsgFeedback(null), 3500);
           }}
           onFechar={() => setIsModalLoteAberto(false)}
+        />
+      )}
+
+      {/* ── MODAL DE GERADOR DE PROVAS / CARTÕES / GABARITO COM IA ── */}
+      {isModalGeradorProvaAberto && (
+        <GeradorAvaliacoes
+          aberto={isModalGeradorProvaAberto}
+          onFechar={() => setIsModalGeradorProvaAberto(false)}
+          turmaAtual={turma}
+          turmas={turmas}
+          escolas={escolas}
+          disciplinas={disciplinas}
+          alunosTurma={alunos}
+        />
+      )}
+
+      {/* ── MODAL DE CORREÇÃO POR FOTO / SCANNER (GABARITO + CARTÃO-RESPOSTA) ── */}
+      {isModalCorrigirFotoAberto && (
+        <ModalCorrigirAvaliacao
+          aberto={isModalCorrigirFotoAberto}
+          onFechar={() => setIsModalCorrigirFotoAberto(false)}
+          disciplinas={disciplinas}
+          avaliacoesItens={avaliacoesItens}
+          alunos={alunos}
+          onAplicarNotaCorrigida={async ({ targetId, alunoId, nota, observacao }) => {
+            const key = `${targetId}_${alunoId}`;
+            const notaStr = String(nota);
+            const newNotasLocais = { ...notasLocais, [key]: notaStr };
+            const newObsLocais = { ...observacoesLocais, [key]: observacao || '' };
+
+            setNotasLocais(newNotasLocais);
+            setObservacoesLocais(newObsLocais);
+
+            if (!onSalvarAvaliacoes) {
+              setAlteracoesPendentes(true);
+              return { success: true };
+            }
+
+            const itemAlvo = (avaliacoesItens || []).find((it) => String(it.id) === String(targetId));
+            const discId = itemAlvo ? itemAlvo.turma_disciplina_id : targetId;
+            const itemsDoModulo = getItemsDoModulo(discId);
+
+            const registrosItens = [];
+            const registrosGerais = [];
+
+            if (itemAlvo) {
+              registrosItens.push({
+                avaliacao_item_id: itemAlvo.id,
+                aluno_id: alunoId,
+                nota: Number(nota),
+                observacao: (observacao || '').trim() || null
+              });
+
+              const notasValidas = [];
+              itemsDoModulo.forEach((it) => {
+                const v = newNotasLocais[`${it.id}_${alunoId}`];
+                if (v !== undefined && v !== null && v !== '') {
+                  const num = parseFloat(String(v).replace(',', '.'));
+                  if (!isNaN(num)) {
+                    notasValidas.push({ nota: num, peso: Number(it.peso) || 1.0 });
+                  }
+                }
+              });
+              const totalPesos = notasValidas.reduce((acc, c) => acc + c.peso, 0);
+              const somaPond = notasValidas.reduce((acc, c) => acc + c.nota * c.peso, 0);
+              const mediaMod = totalPesos > 0 ? Math.round((somaPond / totalPesos) * 10) / 10 : Number(nota);
+
+              registrosGerais.push({
+                turma_disciplina_id: discId,
+                aluno_id: alunoId,
+                nota: mediaMod,
+                observacao: (observacao || '').trim() || null
+              });
+            } else {
+              registrosGerais.push({
+                turma_disciplina_id: discId,
+                aluno_id: alunoId,
+                nota: Number(nota),
+                observacao: (observacao || '').trim() || null
+              });
+            }
+
+            const res = await onSalvarAvaliacoes({ registrosItens, registrosGerais });
+            if (res?.success) {
+              setAlteracoesPendentes(false);
+              setMsgFeedback({ tipo: 'sucesso', texto: `Nota ${String(nota).replace('.', ',')} lançada via correção por foto!` });
+              setTimeout(() => setMsgFeedback(null), 3500);
+            }
+            return res;
+          }}
         />
       )}
 
@@ -4092,6 +4213,7 @@ function ModalImprimirCaderneta({ turma, disciplinas = [], avaliacoesItens = [],
 
 /* PAINEL CENTRAL DE AVALIAÇÕES (QUANDO NENHUMA TURMA ESTÁ ABERTA) */
 function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas, setFiltroCursoTurmas, onAbrirCadernetaTurma }) {
+  const [isModalGeradorAberto, setIsModalGeradorAberto] = useState(false);
   const turmasFiltradas = filtroCursoTurmas ? turmas.filter(t => String(t.escola_id) === String(filtroCursoTurmas)) : turmas;
 
   return (
@@ -4104,13 +4226,22 @@ function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas,
             <span>Central de Avaliações & Cadernetas de Notas</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-            Selecione uma turma abaixo para lançar notas de disciplinas ou visualizar o boletim consolidado.
+            Selecione uma turma abaixo para lançar notas de disciplinas ou gere novas provas e cartões-resposta com IA.
           </p>
         </div>
 
-        {/* Filtro de Curso */}
-        {escolas.length > 0 && (
-          <div className="flex items-center gap-2">
+        {/* Ações e Filtro de Curso */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsModalGeradorAberto(true)}
+            className="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 cursor-pointer"
+          >
+            <Sparkles size={14} />
+            <span>Gerar Prova / Cartões IA</span>
+          </button>
+
+          {escolas.length > 0 && (
             <select
               value={filtroCursoTurmas || ''}
               onChange={e => setFiltroCursoTurmas(e.target.value || null)}
@@ -4119,9 +4250,18 @@ function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas,
               <option value="" className="dark:bg-[#0b1329]">Todos os Cursos</option>
               {escolas.map(e => <option key={e.id} value={e.id} className="dark:bg-[#0b1329]">{e.nome}</option>)}
             </select>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {isModalGeradorAberto && (
+        <GeradorAvaliacoes
+          aberto={isModalGeradorAberto}
+          onFechar={() => setIsModalGeradorAberto(false)}
+          turmas={turmas}
+          escolas={escolas}
+        />
+      )}
 
       {/* GRID DE CARDS DAS TURMAS */}
       {turmasFiltradas.length === 0 ? (

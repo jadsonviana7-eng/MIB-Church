@@ -1,0 +1,516 @@
+#av-impressao {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 18mm 14mm 22mm 14mm;
+    @top-left {
+      content: string(av-escola);
+      font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #253775;
+      border-bottom: 2px solid #f26f21;
+      padding-bottom: 2.5mm;
+      margin-bottom: 3mm;
+      vertical-align: bottom;
+      text-align: left;
+    }
+    @top-center {
+      content: "";
+      border-bottom: 2px solid #f26f21;
+      padding-bottom: 2.5mm;
+      margin-bottom: 3mm;
+      vertical-align: bottom;
+    }
+    @top-right {
+      content: string(av-titulo);
+      font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+      font-size: 8.5pt;
+      color: #475569;
+      border-bottom: 2px solid #f26f21;
+      padding-bottom: 2.5mm;
+      margin-bottom: 3mm;
+      vertical-align: bottom;
+      text-align: right;
+      white-space: nowrap;
+    }
+    @bottom-left {
+      content: "Ministério Internacional Betesda · Santana do Mundaú";
+      font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+      font-size: 8pt;
+      color: #253775;
+      border-top: 1px solid #253775;
+      padding-top: 2mm;
+      padding-bottom: 5mm;
+      vertical-align: top;
+      text-align: left;
+      white-space: nowrap;
+    }
+    @bottom-center {
+      content: "";
+      border-top: 1px solid #253775;
+      padding-top: 2mm;
+      padding-bottom: 5mm;
+      vertical-align: top;
+    }
+    @bottom-right {
+      content: "Página " counter(page) " de " counter(pages);
+      font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+      font-size: 8pt;
+      font-weight: 700;
+      color: #253775;
+      border-top: 1px solid #253775;
+      padding-top: 2mm;
+      padding-bottom: 5mm;
+      vertical-align: top;
+      text-align: right;
+      white-space: nowrap;
+    }
+  }
+
+  @page :first {
+    margin-top: 12mm;
+    @top-left {
+      content: none;
+      border-bottom: none;
+    }
+    @top-center {
+      content: none;
+      border-bottom: none;
+    }
+    @top-right {
+      content: none;
+      border-bottom: none;
+    }
+  }
+
+  body.mib-print-avaliacao .av-string-escola {
+    string-set: av-escola attr(data-text);
+  }
+
+  body.mib-print-avaliacao .av-string-titulo {
+    string-set: av-titulo attr(data-text);
+  }
+
+  body.mib-print-avaliacao {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.mib-print-avaliacao > *:not(#av-impressao) {
+    display: none !important;
+  }
+
+  body.mib-print-avaliacao #av-impressao {
+    display: block !important;
+    font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.35;
+    color: #111827 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* ── CABEÇALHO OFICIAL ELB (LOGO À ESQUERDA + TÍTULOS CENTRALIZADOS) ── */
+  body.mib-print-avaliacao .av-header-grid {
+    display: grid;
+    grid-template-columns: 30mm 1fr 12mm;
+    align-items: center;
+    gap: 4mm;
+    margin-bottom: 4mm;
+  }
+
+  body.mib-print-avaliacao .av-logo {
+    width: 28mm;
+    height: auto;
+    max-height: 28mm;
+    object-fit: contain;
+    display: block;
+  }
+
+  body.mib-print-avaliacao .av-header-text {
+    text-align: center;
+  }
+
+  body.mib-print-avaliacao .av-escola-nome {
+    display: block;
+    font-size: 10pt;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #f26f21;
+    margin-bottom: 1.5mm;
+  }
+
+  body.mib-print-avaliacao .av-titulo {
+    font-size: 19pt;
+    font-weight: 800;
+    color: #253775;
+    margin: 0;
+    line-height: 1.15;
+  }
+
+  body.mib-print-avaliacao .av-subtitulo {
+    font-size: 10pt;
+    font-weight: 500;
+    color: #334155;
+    margin: 1.5mm 0 0 0;
+  }
+
+  /* Linha Nome e Data */
+  body.mib-print-avaliacao .av-identificacao {
+    display: flex;
+    align-items: baseline;
+    gap: 4mm;
+    margin: 2.5mm 0 2mm;
+    font-size: 9.5pt;
+  }
+
+  body.mib-print-avaliacao .av-ident-campo {
+    display: flex;
+    align-items: baseline;
+    gap: 2mm;
+    flex: 1;
+  }
+
+  body.mib-print-avaliacao .av-ident-label {
+    font-weight: 700;
+    color: #253775;
+    white-space: nowrap;
+  }
+
+  body.mib-print-avaliacao .av-ident-linha {
+    flex: 1;
+    border-bottom: 1px solid #94a3b8;
+    min-height: 4mm;
+    padding: 0 2mm;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  body.mib-print-avaliacao .av-ident-data {
+    display: flex;
+    align-items: baseline;
+    gap: 1.5mm;
+    white-space: nowrap;
+  }
+
+  body.mib-print-avaliacao .av-data-traco {
+    display: inline-block;
+    width: 11mm;
+    border-bottom: 1px solid #94a3b8;
+  }
+
+  body.mib-print-avaliacao .av-meta-barra {
+    text-align: center;
+    font-size: 9pt;
+    font-weight: 700;
+    color: #253775;
+    margin: 2mm 0 2.5mm;
+  }
+
+  body.mib-print-avaliacao .av-divisor-laranja {
+    height: 0;
+    border: 0;
+    border-top: 2.4px solid #f26f21;
+    margin: 0 0 5mm 0;
+  }
+
+  /* ── PROVA EM 2 COLUNAS ── */
+  body.mib-print-avaliacao .av-colunas {
+    columns: 2;
+    column-gap: 9mm;
+    column-rule: 1px solid #253775;
+  }
+
+  /* Banner de Divisão por Lição (igual ao modelo oficial II_Avaliacao_Modulo_I.pdf) */
+  body.mib-print-avaliacao .av-licao-banner {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+    background: #eef2f7 !important;
+    border-left: 3.5px solid #f26f21;
+    padding: 2.2mm 3mm;
+    margin: 0 0 3.5mm 0;
+  }
+
+  body.mib-print-avaliacao .av-licao-titulo {
+    display: block;
+    font-size: 9.2pt;
+    font-weight: 800;
+    color: #253775;
+    text-transform: uppercase;
+    line-height: 1.2;
+  }
+
+  body.mib-print-avaliacao .av-licao-sub {
+    display: block;
+    font-size: 8.3pt;
+    color: #475569;
+    margin-top: 0.5mm;
+    line-height: 1.25;
+  }
+
+  body.mib-print-avaliacao .av-gabarito-licao {
+    font-size: 11.5pt;
+    font-weight: 800;
+    color: #253775;
+    margin: 4.5mm 0 2mm 0;
+  }
+
+  body.mib-print-avaliacao .av-q {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 4.5mm;
+  }
+
+  body.mib-print-avaliacao .av-q-topo {
+    display: flex;
+    align-items: flex-start;
+    gap: 2.2mm;
+    margin-bottom: 2mm;
+  }
+
+  body.mib-print-avaliacao .av-q-num {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 6mm;
+    height: 4.8mm;
+    padding: 0 1.4mm;
+    border-radius: 1.2mm;
+    background: #253775 !important;
+    color: #fff !important;
+    font-size: 8.5pt;
+    font-weight: 700;
+    line-height: 1;
+    margin-top: 0.4mm;
+  }
+
+  body.mib-print-avaliacao .av-q-enunciado {
+    margin: 0;
+    font-size: 9.8pt;
+    color: #111827;
+    line-height: 1.35;
+  }
+
+  body.mib-print-avaliacao .av-alts {
+    padding-left: 8.2mm;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4mm;
+  }
+
+  body.mib-print-avaliacao .av-alt {
+    display: flex;
+    align-items: flex-start;
+    gap: 2mm;
+    margin: 0;
+    font-size: 9.5pt;
+    line-height: 1.3;
+  }
+
+  body.mib-print-avaliacao .av-alt-box {
+    display: inline-flex;
+    flex: none;
+    width: 4.5mm;
+    height: 4.5mm;
+    align-items: center;
+    justify-content: center;
+    border: 1.1px solid #253775;
+    border-radius: 1.2mm;
+    font-size: 8pt;
+    font-weight: 700;
+    color: #253775;
+    margin-top: 0.2mm;
+  }
+
+  body.mib-print-avaliacao .av-linhas-disc {
+    margin-top: 2mm;
+    padding-left: 0;
+  }
+
+  body.mib-print-avaliacao .av-pontos {
+    height: 6.2mm;
+    border-bottom: 1px dotted #94a3b8;
+  }
+
+  /* ── CARTÃO DE RESPOSTAS OFICIAL ── */
+  body.mib-print-avaliacao .av-cartao {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  body.mib-print-avaliacao .av-cartao:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  body.mib-print-avaliacao .av-instrucoes-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6mm;
+    background: #eef2f7 !important;
+    border-radius: 2.5mm;
+    padding: 3.5mm 4.5mm;
+    margin-bottom: 6mm;
+  }
+
+  body.mib-print-avaliacao .av-instrucoes-texto {
+    font-size: 8.5pt;
+    color: #1e293b;
+    line-height: 1.45;
+  }
+
+  body.mib-print-avaliacao .av-instrucoes-titulo {
+    font-size: 8.5pt;
+    font-weight: 800;
+    color: #253775;
+    text-transform: uppercase;
+    margin-bottom: 1mm;
+    display: block;
+  }
+
+  body.mib-print-avaliacao .av-legenda-marcacao {
+    display: flex;
+    align-items: center;
+    gap: 5mm;
+    shrink: 0;
+    font-size: 7.8pt;
+    font-weight: 700;
+    color: #253775;
+    text-align: center;
+  }
+
+  body.mib-print-avaliacao .av-legenda-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.5mm;
+  }
+
+  body.mib-print-avaliacao .av-legenda-icons {
+    display: flex;
+    gap: 1.8mm;
+  }
+
+  body.mib-print-avaliacao .av-mark-ok {
+    width: 5.5mm;
+    height: 5.5mm;
+    border-radius: 1.4mm;
+    background: #111827 !important;
+    border: 1.2px solid #111827;
+    display: inline-block;
+  }
+
+  body.mib-print-avaliacao .av-mark-err {
+    width: 5.5mm;
+    height: 5.5mm;
+    border-radius: 1.4mm;
+    background: #fff !important;
+    border: 1.2px solid #253775;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8.5pt;
+    font-weight: 800;
+    color: #111827;
+  }
+
+  body.mib-print-avaliacao .av-grade {
+    columns: 2;
+    column-gap: 10mm;
+    column-rule: 1px solid #253775;
+    margin-top: 2mm;
+  }
+
+  body.mib-print-avaliacao .av-grade-row {
+    display: flex;
+    align-items: center;
+    gap: 4.5mm;
+    height: 9.2mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.mib-print-avaliacao .av-grade-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 8mm;
+    height: 5.8mm;
+    border-radius: 1.4mm;
+    background: #253775 !important;
+    color: #fff !important;
+    font-size: 8.5pt;
+    font-weight: 700;
+    flex: none;
+  }
+
+  body.mib-print-avaliacao .av-grade-box {
+    display: inline-flex;
+    flex: none;
+    width: 6.2mm;
+    height: 6.2mm;
+    align-items: center;
+    justify-content: center;
+    border: 1.25px solid #253775;
+    border-radius: 1.5mm;
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: #334155;
+  }
+
+  body.mib-print-avaliacao .av-grade-disc {
+    font-size: 8.8pt;
+    color: #64748b;
+  }
+
+  body.mib-print-avaliacao .av-cartao-rodape {
+    margin-top: 12mm;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10mm;
+    font-size: 9pt;
+    color: #253775;
+  }
+
+  body.mib-print-avaliacao .av-assinatura {
+    width: 68mm;
+    text-align: center;
+    border-top: 1px solid #64748b;
+    padding-top: 1.5mm;
+    font-size: 8.5pt;
+    color: #475569;
+  }
+
+  body.mib-print-avaliacao .av-nota-box {
+    display: flex;
+    gap: 6mm;
+    font-weight: 700;
+    color: #253775;
+  }
+
+  /* ── GABARITO DO PROFESSOR ── */
+  body.mib-print-avaliacao .av-gabarito-item {
+    margin: 0 0 2.8mm 0;
+    font-size: 10pt;
+    line-height: 1.4;
+    color: #111827;
+  }
+
+  body.mib-print-avaliacao .av-gabarito-item b {
+    color: #253775;
+  }
+}

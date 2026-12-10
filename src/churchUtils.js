@@ -204,18 +204,40 @@ export function ehAniversarianteHoje(dataNascimento) {
   return d.getMonth() + 1 === mesHoje && d.getDate() === diaHoje;
 }
 
-export function gerarLinkWhatsappAniversario(pessoa) {
+export const MENSAGENS_ANIVERSARIO = [
+  (primeiroNome) =>
+    `🎂🎈 Feliz aniversário, ${primeiroNome}! 🎉🎊\n\nA família Betesda deseja que o Senhor abençoe grandemente a sua vida com muita saúde, paz, alegria e realizações neste novo ciclo! Que Deus continue guiando cada passo seu, rumo ao grande propósito que Ele tem para sua vida. 🙏💙`,
+  (primeiroNome) =>
+    `🎉✨ Parabéns pelo seu dia, ${primeiroNome}! 🎂🙏\n\nLouvamos a Deus pela sua vida e por fazer parte da família Betesda! Que este novo ano seja marcado por muitas bênçãos, vitórias e pela presença constante do Espírito Santo. "O Senhor te abençoe e te guarde; o Senhor faça resplandecer o Seu rosto sobre ti." (Nm 6.24-25) 💙🙌`,
+  (primeiroNome) =>
+    `🎈🥳 Feliz aniversário, ${primeiroNome}! 🎂✨\n\nHoje celebramos o presente que é a sua vida! Toda a família Betesda ora para que o Senhor renove suas forças, multiplique suas alegrias e cumpra todos os planos de paz e esperança que Ele preparou para este novo tempo. Um grande abraço! 🙏💛`
+];
+
+export function gerarLinkWhatsappAniversario(pessoa, indicePersonalizado = null) {
   const rawTel = String(pessoa?.telefone || pessoa?.whatsapp || pessoa?.celular || '').replace(/\D/g, '');
   let telLimpo = rawTel;
   if (telLimpo.length === 10 || telLimpo.length === 11) {
     telLimpo = `55${telLimpo}`;
   }
   const primeiroNome = String(pessoa?.nome || '').trim().split(/\s+/)[0] || 'irmão(ã)';
-  const mensagem = `🎂🎈 Feliz aniversário, ${primeiroNome}! 🎉🎊\n\nA família Betesda deseja que o Senhor abençoe grandemente a sua vida com muita saúde, paz, alegria e realizações neste novo ciclo! Que Deus continue guiando cada passo seu, rumo ao grande propósito que Ele tem para sua vida. 🙏💙`;
+
+  let indice = 0;
+  if (typeof indicePersonalizado === 'number' && Number.isFinite(indicePersonalizado)) {
+    indice = ((indicePersonalizado % MENSAGENS_ANIVERSARIO.length) + MENSAGENS_ANIVERSARIO.length) % MENSAGENS_ANIVERSARIO.length;
+  } else {
+    const chave = `${pessoa?.id || pessoa?.nome || ''}-${new Date().getFullYear()}`;
+    let hash = 0;
+    for (let i = 0; i < chave.length; i++) {
+      hash = (hash * 31 + chave.charCodeAt(i)) >>> 0;
+    }
+    indice = hash % MENSAGENS_ANIVERSARIO.length;
+  }
+
+  const mensagem = MENSAGENS_ANIVERSARIO[indice](primeiroNome);
   const textoCodificado = encodeURIComponent(mensagem);
   const temTelefone = telLimpo.length >= 12;
   const url = temTelefone
     ? `https://api.whatsapp.com/send?phone=${telLimpo}&text=${textoCodificado}`
     : `https://api.whatsapp.com/send?text=${textoCodificado}`;
-  return { url, temTelefone };
+  return { url, temTelefone, mensagem, indice };
 }

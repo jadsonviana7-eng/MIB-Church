@@ -455,7 +455,7 @@ export default function OverviewDashboard({
     <div className={`space-y-6 relative ${abaAtiva === 'visao_geral' ? 'lg:pr-[272px] xl:pr-[328px]' : ''}`}>
 
       {/* 1. CABEÇALHO DE BOAS-VINDAS PREMIUM */}
-      <div className="relative overflow-hidden rounded-b-3xl rounded-t-none bg-linear-to-r from-[#202046] via-[#2a2a6b] to-[#3b3b8c] dark:from-[#0f2454] dark:via-[#1d4ed8] dark:to-[#0284c7] dark:border dark:border-t-0 dark:border-blue-400/30 p-6 sm:p-8 text-white shadow-xl dark:shadow-[0_12px_32px_-8px_rgba(37,99,235,0.45)] animate-in fade-in duration-500">
+      <div className="relative md:-mt-2 overflow-hidden rounded-b-3xl rounded-t-none bg-linear-to-r from-[#202046] via-[#2a2a6b] to-[#3b3b8c] dark:from-[#0f2454] dark:via-[#1d4ed8] dark:to-[#0284c7] dark:border dark:border-t-0 dark:border-blue-400/30 p-6 sm:p-8 text-white shadow-xl dark:shadow-[0_12px_32px_-8px_rgba(37,99,235,0.45)] animate-in fade-in duration-500">
         <div className="absolute right-0 top-0 -mr-16 -mt-16 h-56 w-56 rounded-full bg-white/5 dark:bg-cyan-300/20 blur-3xl pointer-events-none"></div>
         <div className="absolute left-1/3 bottom-0 -ml-16 -mb-16 h-44 w-44 rounded-full bg-blue-500/10 dark:bg-blue-300/20 blur-2xl pointer-events-none"></div>
 
@@ -682,8 +682,8 @@ export default function OverviewDashboard({
             key={tab.id}
             onClick={() => setAbaAtiva(tab.id)}
             className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-300 whitespace-nowrap cursor-pointer ${abaAtiva === tab.id
-                ? 'bg-[#1e3a8a] text-white shadow-md shadow-blue-900/10 dark:bg-blue-600 dark:shadow-blue-900/30'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
+              ? 'bg-[#1e3a8a] text-white shadow-md shadow-blue-900/10 dark:bg-blue-600 dark:shadow-blue-900/30'
+              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/80'
               }`}
           >
             {tab.icon}
@@ -1001,8 +1001,8 @@ export default function OverviewDashboard({
                             <tr
                               key={relatorio.id}
                               className={`border-b border-slate-50 dark:border-slate-800/50 last:border-0 transition-colors ${isNovo
-                                  ? 'bg-blue-50/30 dark:bg-blue-950/25 hover:bg-blue-50/50 dark:hover:bg-blue-950/45'
-                                  : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/50'
+                                ? 'bg-blue-50/30 dark:bg-blue-950/25 hover:bg-blue-50/50 dark:hover:bg-blue-950/45'
+                                : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/50'
                                 }`}
                             >
                               <td

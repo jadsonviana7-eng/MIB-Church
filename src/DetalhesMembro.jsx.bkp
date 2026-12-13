@@ -30,7 +30,7 @@ const MOTIVOS_EXCLUSAO = [
 const MODULOS_SISTEMA = [
   { modulo: 'Visão Geral', blocos: ['Dashboard', 'Indicadores e gráficos'] },
   { modulo: 'Pessoas', blocos: ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro'] },
-  { modulo: 'Células', blocos: ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula'] },
+  { modulo: 'Células', blocos: ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula'] },
   { modulo: 'Financeiro', blocos: ['Resumo', 'Transações', 'Receitas', 'Contribuições', 'Relatórios financeiros', 'Categorias', 'Contas/Caixas', 'Importar'] },
   { modulo: 'Escolas', blocos: ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas'] },
   { modulo: 'Agenda', blocos: ['Calendário', 'Eventos'] },
@@ -140,7 +140,7 @@ function calcularPermissoesPorCargo(membro) {
   if (chave.includes('admin')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula']);
+    push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula']);
     push('Configurações', ['Listas auxiliares', 'Preferências do sistema']);
     push('Financeiro', ['Receitas', 'Contribuições', 'Relatórios financeiros']);
     return itens;
@@ -149,7 +149,7 @@ function calcularPermissoesPorCargo(membro) {
   if (chave.includes('pastor')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
     push('Financeiro', ['Resumo', 'Transações', 'Receitas', 'Contribuições', 'Relatórios financeiros', 'Categorias', 'Contas/Caixas', 'Importar']);
     push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas']);
     push('Utilitários', ['Escalas Ministerial', 'Relatório Semanal', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração', 'Mural de Orações']);
@@ -158,7 +158,7 @@ function calcularPermissoesPorCargo(membro) {
 
   if (chave.includes('secretaria')) {
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula']);
+    push('Células', ['Células Ativas', 'Nova célula']);
     return itens;
   }
 
@@ -169,7 +169,7 @@ function calcularPermissoesPorCargo(membro) {
   }
 
   if (chave.includes('lider') || chave.includes('supervisor')) {
-    push('Células', ['Lista de células', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Células Ativas', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
     push('Pessoas', ['Ficha do membro']);
     return itens;
   }
@@ -177,7 +177,7 @@ function calcularPermissoesPorCargo(membro) {
   if (chave.includes('membro')) {
     push('Utilitários', ['Escalas Ministerial', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração']);
     push('Pessoas', ['Ver todos', 'Aniversariantes']);
-    push('Células', ['Lista de células']);
+    push('Células', ['Células Ativas']);
     return itens;
   }
 

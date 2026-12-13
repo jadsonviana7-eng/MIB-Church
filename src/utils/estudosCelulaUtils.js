@@ -2,6 +2,43 @@ import { supabase } from '../supabaseClient';
 
 export const LIMITE_ESTUDOS_VISIVEIS = 3;
 
+const _estudosCachePorChave = new Map();
+const _estudosRequisicoesEmCurso = new Map();
+
+function chaveCacheEstudos(celulaIds = null) {
+  if (!Array.isArray(celulaIds) || celulaIds.length === 0) return 'all';
+  return [...new Set(celulaIds.map(String))].sort().join(',');
+}
+
+/**
+ * Retorna dados em cache em memória para renderização imediata da aba Estudos.
+ */
+export function obterCacheEstudos(celulaIds = null) {
+  const chave = chaveCacheEstudos(celulaIds);
+  const direto = _estudosCachePorChave.get(chave);
+  if (direto) return direto;
+
+  // Se já existe cache global ('all'), filtra instantaneamente pelas células solicitadas
+  if (chave !== 'all') {
+    const globalCache = _estudosCachePorChave.get('all');
+    if (globalCache) {
+      const idsSet = new Set(celulaIds.map(String));
+      return {
+        estudos: globalCache.estudos,
+        liberacoes: (globalCache.liberacoes || []).filter((l) => idsSet.has(String(l.celula_id))),
+        tabelaDisponivel: globalCache.tabelaDisponivel,
+        erro: globalCache.erro,
+        atualizadoEm: globalCache.atualizadoEm
+      };
+    }
+  }
+  return null;
+}
+
+export function invalidarCacheEstudos() {
+  _estudosCachePorChave.clear();
+}
+
 export function formatarNumeroEstudo(num) {
   const n = Number(num) || 0;
   return `#${String(n).padStart(2, '0')}`;
@@ -19,41 +56,72 @@ export function formatarDataBR(dataStr) {
 }
 
 /**
- * Carrega estudos cadastrados e registros de liberação por célula.
+ * Carrega estudos cadastrados e registros de liberação por célula em paralelo,
+ * atualizando o cache em memória e evitando requisições duplicadas em voo.
  */
-export async function carregarEstudosELiberacoes(celulaIds = null) {
-  try {
-    const { data: estudos, error: erroEstudos } = await supabase
-      .from('estudos_celula')
-      .select('*')
-      .order('numero_sequencial', { ascending: false })
-      .order('data_postagem', { ascending: false })
-      .order('created_at', { ascending: false });
+export async function carregarEstudosELiberacoes(celulaIds = null, { forcar = false } = {}) {
+  const chave = chaveCacheEstudos(celulaIds);
 
-    if (erroEstudos) {
-      return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: erroEstudos };
-    }
-
-    let queryLib = supabase
-      .from('estudos_celula_liberacoes')
-      .select('*')
-      .order('liberado_em', { ascending: false });
-
-    if (Array.isArray(celulaIds) && celulaIds.length > 0) {
-      queryLib = queryLib.in('celula_id', celulaIds.map(String));
-    }
-
-    const { data: liberacoes, error: erroLib } = await queryLib;
-
-    return {
-      estudos: estudos || [],
-      liberacoes: erroLib ? [] : (liberacoes || []),
-      tabelaDisponivel: !erroLib,
-      erro: erroLib || null
-    };
-  } catch (err) {
-    return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: err };
+  if (!forcar && _estudosRequisicoesEmCurso.has(chave)) {
+    return _estudosRequisicoesEmCurso.get(chave);
   }
+
+  const promessa = (async () => {
+    try {
+      const reqEstudos = supabase
+        .from('estudos_celula')
+        .select('*')
+        .order('numero_sequencial', { ascending: false })
+        .order('data_postagem', { ascending: false })
+        .order('created_at', { ascending: false });
+
+      let queryLib = supabase
+        .from('estudos_celula_liberacoes')
+        .select('*')
+        .order('liberado_em', { ascending: false });
+
+      if (Array.isArray(celulaIds) && celulaIds.length > 0) {
+        queryLib = queryLib.in('celula_id', celulaIds.map(String));
+      }
+
+      const [
+        { data: estudos, error: erroEstudos },
+        { data: liberacoes, error: erroLib }
+      ] = await Promise.all([reqEstudos, queryLib]);
+
+      if (erroEstudos) {
+        return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: erroEstudos };
+      }
+
+      const resultado = {
+        estudos: estudos || [],
+        liberacoes: erroLib ? [] : (liberacoes || []),
+        tabelaDisponivel: !erroLib,
+        erro: erroLib || null,
+        atualizadoEm: Date.now()
+      };
+
+      if (!erroEstudos) {
+        _estudosCachePorChave.set(chave, resultado);
+      }
+
+      return resultado;
+    } catch (err) {
+      return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: err };
+    } finally {
+      _estudosRequisicoesEmCurso.delete(chave);
+    }
+  })();
+
+  _estudosRequisicoesEmCurso.set(chave, promessa);
+  return promessa;
+}
+
+/**
+ * Pré-carrega estudos em segundo plano para abertura imediata da aba Estudos.
+ */
+export function prefetchEstudosELiberacoes(celulaIds = null) {
+  return carregarEstudosELiberacoes(celulaIds).catch(() => null);
 }
 
 /**
@@ -106,24 +174,24 @@ export async function liberarEstudoAoSalvarRelatorio({ celulaId, relatorioId, li
   if (!celulaId) return null;
 
   try {
-    const { data: estudosAtivos, error: errEst } = await supabase
-      .from('estudos_celula')
-      .select('*')
-      .eq('ativo', true)
-      .order('numero_sequencial', { ascending: false })
-      .order('data_postagem', { ascending: false })
-      .order('created_at', { ascending: false });
+    const [
+      { data: estudosAtivos, error: errEst },
+      { data: liberacoesExistentes, error: errLib }
+    ] = await Promise.all([
+      supabase
+        .from('estudos_celula')
+        .select('*')
+        .eq('ativo', true)
+        .order('numero_sequencial', { ascending: false })
+        .order('data_postagem', { ascending: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('estudos_celula_liberacoes')
+        .select('estudo_id')
+        .eq('celula_id', String(celulaId))
+    ]);
 
-    if (errEst || !estudosAtivos || estudosAtivos.length === 0) {
-      return null;
-    }
-
-    const { data: liberacoesExistentes, error: errLib } = await supabase
-      .from('estudos_celula_liberacoes')
-      .select('estudo_id')
-      .eq('celula_id', String(celulaId));
-
-    if (errLib) {
+    if (errEst || errLib || !estudosAtivos || estudosAtivos.length === 0) {
       return null;
     }
 
@@ -152,6 +220,9 @@ export async function liberarEstudoAoSalvarRelatorio({ celulaId, relatorioId, li
       console.warn('Erro ao registrar liberação do estudo:', errInsert);
       return null;
     }
+
+    invalidarCacheEstudos();
+    prefetchEstudosELiberacoes();
 
     return estudoAlvo;
   } catch (err) {

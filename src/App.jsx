@@ -28,6 +28,7 @@ import { Settings, Bell, ChevronLeft, Sun, Moon, Clock, ShieldAlert } from 'luci
 import { alternarTemaModo, obterTemaCarregado } from './themeUtils';
 import { normalizarTexto, faixaDaIdade, meses, valorCampoRelatorio } from './churchUtils';
 import { setAppBadge, clearAppBadge, requestBadgePermission, syncAndroidNotificationBadge } from './badgeUtils';
+import { prefetchEstudosELiberacoes } from './utils/estudosCelulaUtils';
 import {
   obterTempoExpiracaoMin,
   registrarAtividadeSessao,
@@ -301,7 +302,7 @@ export default function App() {
           .eq('pessoa_id', membroLogado.id)
           .eq('lider', true)
           .limit(1);
-        
+
         if (error) {
           console.warn('Erro ao verificar liderança ministerial:', error);
           setIsLiderMinisterio(false);
@@ -567,7 +568,7 @@ export default function App() {
           if (mData && mData.length > 0) {
             ministeriosLideradosIds = mData.map(m => m.ministerio_id).filter(Boolean);
           }
-        } catch (_) {}
+        } catch (_) { }
 
         const podeVerSubstituicoes = isPastorOuAdmin || ministeriosLideradosIds.length > 0;
 
@@ -855,7 +856,7 @@ export default function App() {
       if (modulo === 'Células') {
         if (acao === 'excluir') return false; // NUNCA excluir célula
         if (acao === 'editar' || acao === 'adicionar') return true; // ATUALIZAR DADOS DA CÉLULA / SALVAR REUNIÃO
-        return !bloco || ['Lista de células', 'Reuniões', 'Estudos', 'Relatórios', 'Painel Geral'].includes(bloco);
+        return !bloco || ['Células Ativas', 'Reuniões', 'Estudos', 'Relatórios', 'Painel Geral'].includes(bloco);
       }
       if (modulo === 'Financeiro') return false; // RESTRIÇÃO TOTAL
       if (modulo === 'Utilitários') {
@@ -1009,7 +1010,7 @@ export default function App() {
 
   const submenusCelulas = useMemo(() => [
     ['painel', 'Painel Geral'],
-    ['lista', 'Lista de células'],
+    ['lista', 'Células Ativas'],
     ['adicionar', 'Nova célula'],
     ['reunioes', 'Reuniões'],
     ['estudos', 'Estudos'],
@@ -1090,6 +1091,9 @@ export default function App() {
         setCarregando(false);
         return;
       }
+
+      // Pré-carrega estudos de célula em paralelo em segundo plano sem bloquear o carregamento principal
+      prefetchEstudosELiberacoes();
 
       const [
         { data: dadosPessoas, error: erroPessoas },
@@ -1179,8 +1183,8 @@ export default function App() {
       try {
         if (activeSessaoId) return;
 
-        const novaSessaoId = (typeof crypto !== 'undefined' && crypto.randomUUID) 
-          ? crypto.randomUUID() 
+        const novaSessaoId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
           : undefined;
 
         const payload = {
@@ -1361,7 +1365,7 @@ export default function App() {
 
   // ── Navegação Mobile & Botão Voltar (HTML5 History API) ────────────────────
   useEffect(() => {
-    const isPublic = 
+    const isPublic =
       window.location.pathname === '/confirmar-escala' ||
       window.location.pathname.startsWith('/confirmar-escala/') ||
       window.location.pathname === '/cadastro-publico' ||
@@ -1390,7 +1394,7 @@ export default function App() {
           modulo: 'dashboard',
           isRoot: true
         }, '', window.location.href);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const handlePopState = (event) => {
@@ -1520,7 +1524,7 @@ export default function App() {
         celulaSelecionadaId: null,
         reuniaoSelecionadaId: null
       }, '');
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function abrirPessoasFiltradas(novosFiltros) {
@@ -1633,7 +1637,7 @@ export default function App() {
       case 'pessoas': return membroSelecionadoId ? 'Ficha do Membro' : 'Pessoas';
       case 'celulas': {
         if (celulaSelecionadaId) return 'Detalhes da Célula';
-        if (celulasSubmenu === 'lista') return 'Lista de Células';
+        if (celulasSubmenu === 'lista') return 'Células Ativas';
         if (celulasSubmenu === 'reunioes') return 'Reuniões de Célula';
         if (celulasSubmenu === 'estudos') return 'Estudos de Célula';
         if (celulasSubmenu === 'relatorios') return 'Relatórios de Células';
@@ -1828,14 +1832,14 @@ export default function App() {
               usuarioLogado={usuarioLogado}
               membroLogado={membroLogado}
               onSair={handleSair}
-              onVerPerfil={() => { 
+              onVerPerfil={() => {
                 if (normalizarPermissao(membroLogado?.permissao) === 'membro') {
                   setModuloAtual('dashboard');
                   setMembroSelecionadoId(membroLogado?.id);
                 } else {
-                  setModuloAtual('pessoas'); 
-                  setPessoasSubmenu('todos'); 
-                  setMembroSelecionadoId(membroLogado?.id); 
+                  setModuloAtual('pessoas');
+                  setPessoasSubmenu('todos');
+                  setMembroSelecionadoId(membroLogado?.id);
                 }
               }}
             />
@@ -2362,25 +2366,25 @@ export default function App() {
 
         {/* Botão Busca */}
         {normalizarPermissao(membroLogado?.permissao) !== 'membro' && (
-        <button
-          onClick={() => { setBuscaMobile(''); setBuscaMobileAberta(true); }}
-          className="flex flex-col items-center gap-1 text-slate-400 relative active:scale-95 transition-transform cursor-pointer"
-        >
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="m15.75 15.75-2.489-2.489m0 0a3.375 3.375 0 1 0-4.773-4.773 3.375 3.375 0 0 0 4.774 4.774ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-          </svg>
-          <span className="text-[10px] font-bold uppercase tracking-tight">Busca</span>
-        </button>
+          <button
+            onClick={() => { setBuscaMobile(''); setBuscaMobileAberta(true); }}
+            className="flex flex-col items-center gap-1 text-slate-400 relative active:scale-95 transition-transform cursor-pointer"
+          >
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="m15.75 15.75-2.489-2.489m0 0a3.375 3.375 0 1 0-4.773-4.773 3.375 3.375 0 0 0 4.774 4.774ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span className="text-[10px] font-bold uppercase tracking-tight">Busca</span>
+          </button>
         )}
 
         {/* Botão Configurações */}
         {hasAccess('Configurações') && (
-        <button onClick={() => navegar('configuracoes')} className={`flex flex-col items-center gap-1 transition-colors ${moduloAtual === 'configuracoes' ? 'text-[#1e3a8a] dark:text-blue-400' : 'text-slate-400 dark:text-slate-400'}`}>
-          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
-            <path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 0 0-.986.57c-.166.115-.334.11-.414.03L6.463 5.01a1.875 1.875 0 0 0-2.652 0l-.825.825a1.875 1.875 0 0 0 0 2.652l.828.828c.08.08.084.248-.03.414a7.446 7.446 0 0 0-.57.986c-.088.182-.228.277-.348.297L1.817 11.078a1.875 1.875 0 0 0-1.567 1.85v1.144c0 .917.663 1.699 1.567 1.85l1.051.176c.12.02.26.115.348.297.252.522.583 1.008.986 1.45a.447.447 0 0 1 .03.415l-.828.828a1.875 1.875 0 0 0 0 2.652l.825.825a1.875 1.875 0 0 0 2.652 0l.828-.828c.08-.08.248-.084.415-.03.442.403.928.734 1.45.986.182.088.277.228.297.348l.176 1.051a1.875 1.875 0 0 0 1.85 1.567h1.144a1.875 1.875 0 0 0 1.85-1.567l.176-1.051c.02-.12.115-.26.297-.348a7.493 7.493 0 0 0 .986-.57c.166-.115.334-.11.414-.03l.828.828a1.875 1.875 0 0 0 2.652 0l.825-.825a1.875 1.875 0 0 0 0-2.652l-.828-.828c-.08-.08-.084-.248.03-.414a7.446 7.446 0 0 0 .57-.986c.088-.182.228-.277.348-.297l1.051-.176a1.875 1.875 0 0 0 1.567-1.85v-1.144a1.875 1.875 0 0 0-1.567-1.85l-1.051-.176c-.12-.02-.26-.115-.348-.297a7.446 7.446 0 0 0-.57-.986.447.447 0 0 1-.03-.414l.828-.828a1.875 1.875 0 0 0 0-2.652l-.825-.825a1.875 1.875 0 0 0-2.652 0l-.828.828c-.08.08-.248.084-.414.03a7.493 7.493 0 0 0-1.45-.986c-.182-.088-.277-.228-.297-.348l-.176-1.051a1.875 1.875 0 0 0-1.85-1.567h-1.144ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" />
-          </svg>
-          <span className="text-[10px] font-bold uppercase tracking-tight">Ajustes</span>
-        </button>
+          <button onClick={() => navegar('configuracoes')} className={`flex flex-col items-center gap-1 transition-colors ${moduloAtual === 'configuracoes' ? 'text-[#1e3a8a] dark:text-blue-400' : 'text-slate-400 dark:text-slate-400'}`}>
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+              <path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 0 0-.986.57c-.166.115-.334.11-.414.03L6.463 5.01a1.875 1.875 0 0 0-2.652 0l-.825.825a1.875 1.875 0 0 0 0 2.652l.828.828c.08.08.084.248-.03.414a7.446 7.446 0 0 0-.57.986c-.088.182-.228.277-.348.297L1.817 11.078a1.875 1.875 0 0 0-1.567 1.85v1.144c0 .917.663 1.699 1.567 1.85l1.051.176c.12.02.26.115.348.297.252.522.583 1.008.986 1.45a.447.447 0 0 1 .03.415l-.828.828a1.875 1.875 0 0 0 0 2.652l.825.825a1.875 1.875 0 0 0 2.652 0l.828-.828c.08-.08.248-.084.415-.03.442.403.928.734 1.45.986.182.088.277.228.297.348l.176 1.051a1.875 1.875 0 0 0 1.85 1.567h1.144a1.875 1.875 0 0 0 1.85-1.567l.176-1.051c.02-.12.115-.26.297-.348a7.493 7.493 0 0 0 .986-.57c.166-.115.334-.11.414-.03l.828.828a1.875 1.875 0 0 0 2.652 0l.825-.825a1.875 1.875 0 0 0 0-2.652l-.828-.828c-.08-.08-.084-.248.03-.414a7.446 7.446 0 0 0 .57-.986c.088-.182.228-.277.348-.297l1.051-.176a1.875 1.875 0 0 0 1.567-1.85v-1.144a1.875 1.875 0 0 0-1.567-1.85l-1.051-.176c-.12-.02-.26-.115-.348-.297a7.446 7.446 0 0 0-.57-.986.447.447 0 0 1-.03-.414l.828-.828a1.875 1.875 0 0 0 0-2.652l-.825-.825a1.875 1.875 0 0 0-2.652 0l-.828.828c-.08.08-.248.084-.414.03a7.493 7.493 0 0 0-1.45-.986c-.182-.088-.277-.228-.297-.348l-.176-1.051a1.875 1.875 0 0 0-1.85-1.567h-1.144ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" />
+            </svg>
+            <span className="text-[10px] font-bold uppercase tracking-tight">Ajustes</span>
+          </button>
         )}
       </nav>
 
@@ -2427,10 +2431,10 @@ export default function App() {
                   hasAccess={hasAccess}
                 />
               ) : (
-                <DashboardMembro 
-                  membroLogado={membroLogado} 
-                  onNavigate={navegar} 
-                  onVerPerfil={() => setMembroSelecionadoId(membroLogado.id)} 
+                <DashboardMembro
+                  membroLogado={membroLogado}
+                  onNavigate={navegar}
+                  onVerPerfil={() => setMembroSelecionadoId(membroLogado.id)}
                 />
               )
             ) : !isDesktop ? (

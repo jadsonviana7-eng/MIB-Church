@@ -7,7 +7,7 @@ import {
   CheckCircle, Trophy, BookOpen, Flame, TrendingUp, HelpCircle,
   FileSpreadsheet, Printer, Save, Edit3, MessageSquare, Search, Check,
   RotateCcw, SlidersHorizontal, Layers, FileText, CheckCircle2,
-  LayoutGrid, List, ArrowLeft, Camera
+  LayoutGrid, List, ArrowLeft, Camera, GraduationCap, School, Medal
 } from 'lucide-react';
 import ModalCorrigirAvaliacao from './ModalCorrigirAvaliacao';
 import GeradorAvaliacoes from './avaliacoes/GeradorAvaliacoes';
@@ -4325,7 +4325,7 @@ function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas,
 /* COMPONENTE DE DASHBOARD */
 function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
   const [abaAtivaDashboard, setAbaAtivaDashboard] = useState('geral');
-  const [modoDemo, setModoDemo] = useState(true);
+  const [modoDemo, setModoDemo] = useState(false);
   const [stats, setStats] = useState(() => cacheEscolas.dashboardStats || {
     totalAlunos: 0,
     totalMatriculas: 0,
@@ -4459,8 +4459,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
         const todasAvaliacoes = resAvaliacoes.data || [];
 
         if (matriculas.length === 0) {
-          // Se não há matrículas reais, força o modo demonstração
-          setModoDemo(true);
+          // Se não há matrículas reais, exibe dados de demonstração como fallback silencioso
           setStats(demoStats);
           return;
         }
@@ -4678,7 +4677,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
 
   return (
     <div className="space-y-6">
-      {/* CABEÇALHO DO DASHBOARD COM O INTERRUPTOR DE MODO DEMO */}
+      {/* CABEÇALHO DO DASHBOARD */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-[#131d31] p-4 rounded-xl border border-slate-200 dark:border-[#24334f] shadow-3xs !rounded-t-none">
         <div>
           <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-base flex items-center gap-2 flex-wrap">
@@ -4687,21 +4686,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               texto="Acompanhe a frequência, notas, destaques e tendências vocacionais dos alunos."
               size={15}
             />
-            {modoDemo && (
-              <span className="px-2 py-0.5 text-[8px] font-black uppercase tracking-wider bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800/40 rounded-md">
-                Demonstração
-              </span>
-            )}
           </h3>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-center bg-slate-50 dark:bg-[#0b1329] border border-slate-200/60 dark:border-[#2b3954] px-3 py-1.5 rounded-lg">
-          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-tight">Modo Demo</span>
-          <button
-            onClick={() => setModoDemo(v => !v)}
-            className={`w-10 h-6 flex items-center rounded-full p-1 transition-colors duration-300 cursor-pointer ${modoDemo ? 'bg-gradient-to-r from-blue-600 to-indigo-600' : 'bg-slate-300 dark:bg-slate-700'}`}
-          >
-            <div className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-300 ${modoDemo ? 'translate-x-4' : 'translate-x-0'}`} />
-          </button>
         </div>
       </div>
 
@@ -4753,37 +4738,57 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               label="Total de Alunos"
               valor={activeStats.totalAlunos}
               detalhe="Alunos matriculados"
-              icone={<span className="text-3xl">🎓</span>}
+              alinharDireita
+              icone={
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <GraduationCap className="w-6 h-6 sm:w-8 sm:h-8" />
+                </div>
+              }
             />
             <div
               onClick={() => onNavigate('cursos')}
-              className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98] h-full"
               title="Ir para Cursos"
             >
               <StatCard
                 label="Cursos Disponíveis"
                 valor={escolas.length || 4}
                 detalhe="Escolas ativas"
-                icone={<span className="text-3xl">🏫</span>}
+                alinharDireita
+                icone={
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <School className="w-6 h-6 sm:w-8 sm:h-8" />
+                  </div>
+                }
               />
             </div>
             <div
               onClick={() => onNavigate('turmas')}
-              className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98] h-full"
               title="Ir para Turmas"
             >
               <StatCard
                 label="Turmas Ativas"
                 valor={turmas.filter(t => t.status === 'Em andamento').length || 3}
                 detalhe="Em andamento"
-                icone={<span className="text-3xl">👥</span>}
+                alinharDireita
+                icone={
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-violet-50 dark:bg-violet-950/60 border border-violet-100 dark:border-violet-800/60 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+                    <Users className="w-6 h-6 sm:w-8 sm:h-8" />
+                  </div>
+                }
               />
             </div>
             <StatCard
               label="Frequência Média"
               valor={`${activeStats.frequenciaGeral}%`}
               detalhe="Presenças em aula"
-              icone={<span className="text-3xl">📈</span>}
+              alinharDireita
+              icone={
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-100 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8" />
+                </div>
+              }
             />
           </div>
 
@@ -4927,8 +4932,16 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
                   {activeStats.destaquesAlunos.map((aluno, i) => (
                     <div key={i} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/50 dark:hover:bg-[#17223b]/50 transition">
                       <div className="flex items-center gap-3">
-                        <div className="text-slate-400 dark:text-slate-500 font-bold text-xs w-5 text-center">
-                          {i === 0 ? '🏆' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`}
+                        <div className="text-slate-400 dark:text-slate-500 font-bold text-xs w-5 flex items-center justify-center">
+                          {i === 0 ? (
+                            <Trophy className="w-4 h-4 text-amber-500" />
+                          ) : i === 1 ? (
+                            <Medal className="w-4 h-4 text-slate-400" />
+                          ) : i === 2 ? (
+                            <Medal className="w-4 h-4 text-amber-700 dark:text-amber-500" />
+                          ) : (
+                            `${i + 1}º`
+                          )}
                         </div>
                         <Avatar nome={aluno.nome} foto={aluno.foto} size="w-10 h-10 border border-slate-150 dark:border-[#24334f]" />
                         <div>
@@ -5050,9 +5063,10 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
               </div>
               <button
                 onClick={() => onNavigate('alunos')}
-                className="shrink-0 px-5 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl text-xs font-bold transition shadow-lg shadow-cyan-950/20 border border-cyan-400/30 cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl text-xs font-bold transition shadow-lg shadow-cyan-950/20 border border-cyan-400/30 cursor-pointer"
               >
-                🎓 Acessar Fichas dos Alunos
+                <GraduationCap className="w-4 h-4" />
+                <span>Acessar Fichas dos Alunos</span>
               </button>
             </div>
           </Card>

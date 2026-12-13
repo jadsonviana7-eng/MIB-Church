@@ -35,6 +35,8 @@ import {
   formatarNumeroEstudo,
   htmlParaTextoPuro,
   htmlParaTextoWhatsApp,
+  invalidarCacheEstudos,
+  obterCacheEstudos,
   sanitizarHtmlEstudo,
   textoParaHtmlEstudo
 } from '../utils/estudosCelulaUtils';
@@ -49,15 +51,6 @@ export default function EstudosCelulaView({
   const permissao = String(membroLogado?.permissao || '').toLowerCase().trim();
   const podeGerenciar = ['admin', 'pastor', 'secretaria', 'secretario'].includes(permissao);
 
-  const [carregando, setCarregando] = useState(true);
-  const [tabelaDisponivel, setTabelaDisponivel] = useState(true);
-  const [estudos, setEstudos] = useState([]);
-  const [liberacoes, setLiberacoes] = useState([]);
-
-  // Alterna visualização para o Pastor testar a visão do líder
-  const [simularVisaoLider, setSimularVisaoLider] = useState(false);
-
-  // Célula selecionada (para líderes com 1+ células ou simulação)
   const celulasDoUsuario = useMemo(() => {
     if (!membroLogado?.id) return [];
     return celulas.filter(
@@ -72,6 +65,25 @@ export default function EstudosCelulaView({
     if (celulasDoUsuario.length > 0) return celulasDoUsuario;
     return celulas;
   }, [celulasDoUsuario, celulas]);
+
+  const idsFiltro = useMemo(
+    () => (podeGerenciar ? null : celulasBaseLider.map((c) => String(c.id)).sort()),
+    [podeGerenciar, celulasBaseLider]
+  );
+  const idsFiltroKey = useMemo(
+    () => (idsFiltro === null ? 'all' : idsFiltro.join(',')),
+    [idsFiltro]
+  );
+
+  const cacheInicial = obterCacheEstudos(idsFiltro);
+
+  const [carregando, setCarregando] = useState(!cacheInicial);
+  const [tabelaDisponivel, setTabelaDisponivel] = useState(cacheInicial ? cacheInicial.tabelaDisponivel : true);
+  const [estudos, setEstudos] = useState(() => cacheInicial?.estudos || []);
+  const [liberacoes, setLiberacoes] = useState(() => cacheInicial?.liberacoes || []);
+
+  // Alterna visualização para o Pastor testar a visão do líder
+  const [simularVisaoLider, setSimularVisaoLider] = useState(false);
 
   const [celulaSelecionadaId, setCelulaSelecionadaId] = useState('');
 
@@ -102,15 +114,25 @@ export default function EstudosCelulaView({
   const [subindoArquivo, setSubindoArquivo] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
-  const carregarTudo = useCallback(async () => {
-    setCarregando(true);
-    const idsFiltro = podeGerenciar ? null : celulasBaseLider.map((c) => String(c.id));
-    const res = await carregarEstudosELiberacoes(idsFiltro);
+  const carregarTudo = useCallback(async ({ forcar = false, silencioso = false } = {}) => {
+    const idsAlvo = idsFiltroKey === 'all' ? null : idsFiltroKey.split(',').filter(Boolean);
+    const cacheAtual = !forcar ? obterCacheEstudos(idsAlvo) : null;
+
+    if (cacheAtual) {
+      setEstudos(cacheAtual.estudos || []);
+      setLiberacoes(cacheAtual.liberacoes || []);
+      setTabelaDisponivel(cacheAtual.tabelaDisponivel);
+      setCarregando(false);
+    } else if (!silencioso) {
+      setCarregando(true);
+    }
+
+    const res = await carregarEstudosELiberacoes(idsAlvo, { forcar });
     setEstudos(res.estudos || []);
     setLiberacoes(res.liberacoes || []);
     setTabelaDisponivel(res.tabelaDisponivel);
     setCarregando(false);
-  }, [podeGerenciar, celulasBaseLider]);
+  }, [idsFiltroKey]);
 
   useEffect(() => {
     carregarTudo();
@@ -210,7 +232,8 @@ export default function EstudosCelulaView({
       }
 
       setModalFormAberto(false);
-      await carregarTudo();
+      invalidarCacheEstudos();
+      await carregarTudo({ forcar: true, silencioso: true });
     } catch (err) {
       window.alert('Erro ao salvar estudo: ' + (err?.message || err));
     } finally {
@@ -230,7 +253,8 @@ export default function EstudosCelulaView({
     try {
       const { error } = await supabase.from('estudos_celula').delete().eq('id', estudo.id);
       if (error) throw error;
-      await carregarTudo();
+      invalidarCacheEstudos();
+      await carregarTudo({ forcar: true, silencioso: true });
     } catch (err) {
       window.alert('Erro ao excluir estudo: ' + (err?.message || err));
     }
@@ -998,8 +1022,9 @@ export default function EstudosCelulaView({
           membroLogado={membroLogado}
           onFechar={() => setModalReuniaoAberto(false)}
           onSalvo={async () => {
+            invalidarCacheEstudos();
             if (obterDados) await obterDados();
-            await carregarTudo();
+            await carregarTudo({ forcar: true, silencioso: true });
             setModalReuniaoAberto(false);
           }}
         />

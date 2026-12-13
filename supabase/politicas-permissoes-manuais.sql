@@ -174,7 +174,7 @@ CREATE POLICY "celulas_select_policy" ON public.celulas
   USING (
     public.obter_perfil() = 'admin'
     OR COALESCE(
-         public.obter_permissao_manual('Células|Lista de células', 'ver'),
+         public.obter_permissao_manual('Células|Células Ativas', 'ver'),
          public.obter_perfil() IN ('pastor', 'secretario', 'tesoureiro')
          OR (public.obter_perfil() = 'lider' AND lider_id = public.obter_id_pessoa())
          OR (public.obter_perfil() = 'membro' AND id = (SELECT celula_id FROM public.pessoas WHERE id = public.obter_id_pessoa()))

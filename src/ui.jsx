@@ -23,7 +23,27 @@ import {
   Sector
 } from 'recharts';
 
-export const chartColors = ['#9f509d','#008261', '#ff7a49','#2e4b7f', '#fa5972','#655197', '#d44e90', '#ffa600'];
+export const chartColors = [
+  '#3b82f6', // Azul Royal
+  '#10b981', // Esmeralda
+  '#f59e0b', // Âmbar
+  '#8b5cf6', // Violeta
+  '#06b6d4', // Ciano
+  '#f43f5e', // Coral / Rosa
+  '#6366f1', // Índigo
+  '#14b8a6', // Teal
+];
+
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: 'rgba(15, 23, 42, 0.95)',
+  borderColor: 'rgba(51, 65, 85, 0.85)',
+  borderRadius: '0.75rem',
+  color: '#f8fafc',
+  fontSize: '12px',
+  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.35)',
+};
+const CHART_TOOLTIP_ITEM_STYLE = { color: '#f8fafc', fontWeight: 700 };
+const CHART_TOOLTIP_LABEL_STYLE = { color: '#93c5fd', fontWeight: 800, marginBottom: '2px' };
 
 /** Mesmo bucket e padrão de nome das fotos de membros (raiz do bucket, sem subpasta). */
 export async function uploadImagemCelula(arquivo, prefix = 'nova') {
@@ -261,11 +281,13 @@ export function DoughnutCard({ titulo, dados, startAngle = 0, endAngle = 360, hi
                 activeIndex={activeIndex}
                 activeShape={renderActiveShape}
                 data={chartData}
-                innerRadius={isHalfCircle ? "60%" : "50%"}
+                innerRadius={isHalfCircle ? "60%" : "52%"}
                 outerRadius={isHalfCircle ? "120%" : "100%"}
                 cy={isHalfCircle ? "85%" : "50%"}
                 cx="50%"
-                paddingAngle={1}
+                paddingAngle={2}
+                cornerRadius={4}
+                stroke="none"
                 dataKey="value"
                 startAngle={startAngle}
                 endAngle={endAngle}
@@ -284,6 +306,9 @@ export function DoughnutCard({ titulo, dados, startAngle = 0, endAngle = 360, hi
                 ))}
               </Pie>
               <Tooltip 
+                contentStyle={CHART_TOOLTIP_STYLE}
+                itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                labelStyle={CHART_TOOLTIP_LABEL_STYLE}
                 formatter={(val, name) => [
                   `${val} (${total > 0 ? ((val / total) * 100).toFixed(0) : 0}%)${onSliceClick ? ' • Clique para filtrar' : ''}`, 
                   name
@@ -295,7 +320,7 @@ export function DoughnutCard({ titulo, dados, startAngle = 0, endAngle = 360, hi
             className="absolute inset-x-0 flex flex-col items-center pointer-events-none"
             style={isHalfCircle ? { top: '78%', transform: 'translateY(-50%)' } : { top: '50%', transform: 'translateY(-50%)' }}
           >
-            <span className={`${hideLegend ? 'text-5xl' : 'text-4xl'} font-black text-[var(--text-heading)]`}>{total}</span>
+            <span className={`${hideLegend ? 'text-5xl' : 'text-4xl'} font-black text-[var(--text-heading)] dark:text-white`}>{total}</span>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total</span>
           </div>
         </div>
@@ -369,11 +394,14 @@ export function CombinationCard({ titulo, dados, periodo, setPeriodo, hideHeader
       <div className="p-6 h-80 min-w-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
           <ComposedChart data={chartData} style={{ outline: 'none' }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-            <XAxis dataKey="name" tick={{fontSize: 11}} axisLine={false} tickLine={false} />
-            <YAxis tick={{fontSize: 11}} axisLine={false} tickLine={false} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.22)" />
+            <XAxis dataKey="name" tick={{fontSize: 11, fill: 'var(--text-muted)'}} axisLine={false} tickLine={false} />
+            <YAxis tick={{fontSize: 11, fill: 'var(--text-muted)'}} axisLine={false} tickLine={false} />
             <Tooltip 
-              cursor={{fill: '#f8fafc'}}
+              cursor={{fill: 'rgba(148, 163, 184, 0.12)'}}
+              contentStyle={CHART_TOOLTIP_STYLE}
+              itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+              labelStyle={CHART_TOOLTIP_LABEL_STYLE}
               formatter={(val, name) => [
                 `${val}${onBarClick ? ' • Clique para filtrar' : ''}`, 
                 name || 'Total'
@@ -382,14 +410,14 @@ export function CombinationCard({ titulo, dados, periodo, setPeriodo, hideHeader
             <Bar 
               dataKey="value" 
               fill={chartColors[0]} 
-              radius={[6, 6, 0, 0]} 
+              radius={[8, 8, 0, 0]} 
               barSize={40} 
-              activeBar={{ fillOpacity: 0.8, stroke: chartColors[0], strokeWidth: 2 }}
+              activeBar={{ fillOpacity: 0.85, stroke: chartColors[0], strokeWidth: 2 }}
               animationDuration={500}
               style={{ cursor: onBarClick ? 'pointer' : 'default' }}
               onClick={(entry) => onBarClick && onBarClick(entry)}
             />
-            <Line type="monotone" dataKey="value" stroke={chartColors[2]} strokeWidth={3} dot={{ r: 4, fill: chartColors[2] }} />
+            <Line type="monotone" dataKey="value" stroke={chartColors[2]} strokeWidth={3} dot={{ r: 4, fill: chartColors[2], strokeWidth: 0 }} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -418,11 +446,14 @@ export function ColumnChart({ titulo, dados, hideHeaderOnMobile = false, hideLeg
         <div className="w-full h-80 min-w-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
           <BarChart data={chartData} style={{ outline: 'none' }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-            <XAxis dataKey="name" tick={{fontSize: 10}} axisLine={false} tickLine={false} />
-            <YAxis tick={{fontSize: 11}} axisLine={false} tickLine={false} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.22)" />
+            <XAxis dataKey="name" tick={{fontSize: 10, fill: 'var(--text-muted)'}} axisLine={false} tickLine={false} />
+            <YAxis tick={{fontSize: 11, fill: 'var(--text-muted)'}} axisLine={false} tickLine={false} />
             <Tooltip 
-              cursor={{fill: '#f8fafc'}}
+              cursor={{fill: 'rgba(148, 163, 184, 0.12)'}}
+              contentStyle={CHART_TOOLTIP_STYLE}
+              itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+              labelStyle={CHART_TOOLTIP_LABEL_STYLE}
               formatter={(val, name) => [
                 `${val}${onBarClick ? ' • Clique para filtrar' : ''}`, 
                 name || 'Total'
@@ -430,8 +461,8 @@ export function ColumnChart({ titulo, dados, hideHeaderOnMobile = false, hideLeg
             />
             <Bar 
               dataKey="value" 
-              radius={[6, 6, 0, 0]}
-              activeBar={{ fillOpacity: 0.8 }}
+              radius={[8, 8, 0, 0]}
+              activeBar={{ fillOpacity: 0.85 }}
               style={{ cursor: onBarClick ? 'pointer' : 'default' }}
               onClick={(entry) => onBarClick && onBarClick(entry)}
             >
@@ -630,9 +661,36 @@ export function CampoInput({ label, value, onChange, disabled, mask, type = 'tex
   );
 }
 
-export function StatCard({ label, valor, detalhe, icone, className = "", onClick = null }) {
+export function StatCard({ label, valor, detalhe, icone, className = "", onClick = null, alinharDireita = false }) {
   const isHorizontal = className.includes('horizontal');
   const clickClasses = onClick ? 'cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all' : '';
+
+  if (alinharDireita) {
+    return (
+      <Card onClick={onClick} className={`p-3.5 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-xs hover:shadow-md transition-all duration-200 h-full ${clickClasses} ${className}`.trim()}>
+        {icone && <div className="shrink-0 flex items-center justify-center">{icone}</div>}
+        <div className="flex-1 min-w-0 flex flex-col items-end justify-center text-right">
+          <span className={`font-black text-slate-800 dark:text-slate-100 tracking-tight leading-none shrink-0 ${
+            typeof valor === 'string' && valor.length > 8
+              ? 'text-lg sm:text-xl xl:text-2xl'
+              : 'text-2xl sm:text-3xl xl:text-4xl'
+          }`}>
+            {valor}
+          </span>
+          <div className="flex flex-col items-end min-w-0 mt-2">
+            <p className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-snug break-words">
+              {label}
+            </p>
+            {detalhe && (
+              <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500 font-semibold mt-0.5 leading-tight break-words">
+                {detalhe}
+              </span>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
+  }
 
   if (isHorizontal) {
     return (

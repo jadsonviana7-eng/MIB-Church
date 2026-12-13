@@ -274,7 +274,7 @@ CREATE POLICY "celulas_select_policy" ON public.celulas
       public.obter_perfil() = 'membro'
       AND id = (SELECT celula_id FROM public.pessoas WHERE id = public.obter_id_pessoa())
     )
-    OR COALESCE(public.obter_permissao_manual('Células|Lista de células', 'ver'), false)
+    OR COALESCE(public.obter_permissao_manual('Células|Células Ativas', 'ver'), false)
   );
 
 CREATE POLICY "celulas_insert_policy" ON public.celulas

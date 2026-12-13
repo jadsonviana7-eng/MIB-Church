@@ -259,7 +259,7 @@ CREATE POLICY "celulas_select_policy" ON public.celulas
   FOR SELECT TO authenticated
   USING (
     public.obter_perfil() = 'admin'
-    OR COALESCE(public.obter_permissao_manual('Células|Lista de células', 'ver'), false)
+    OR COALESCE(public.obter_permissao_manual('Células|Células Ativas', 'ver'), false)
     OR (
       public.obter_perfil() IN ('pastor', 'secretario', 'tesoureiro')
       OR (public.obter_perfil() IN ('lider', 'lider-celula', 'supervisor') AND (lider_id = public.obter_id_pessoa() OR co_lider_id = public.obter_id_pessoa() OR auxiliar_id = public.obter_id_pessoa()))

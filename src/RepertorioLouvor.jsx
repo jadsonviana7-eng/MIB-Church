@@ -549,40 +549,51 @@ export default function RepertorioLouvor({ onVoltar, hideHeader = false, hideSid
 
     const { dataFormatada, horaFormatada, diaSemana } = formatarDataHoraEvento(evento.data_evento);
 
-    let texto = `🎶 *REPERTÓRIO DE LOUVOR · MIB CHURCH*\n`;
-    texto += `📌 *${evento.titulo}*\n`;
-    texto += `📅 ${diaSemana}, ${dataFormatada}${horaFormatada !== '--:--' ? ` às ${horaFormatada}` : ''}\n`;
-    if (evento.pregador) texto += `📖 Palavra: ${evento.pregador}\n`;
-    if (evento.local) texto += `📍 Local: ${evento.local}\n`;
-    if (repertorio.tema_culto) texto += `🎯 Tema: ${repertorio.tema_culto}\n`;
-    texto += `\n─────────────────────\n`;
+    let texto = `*REPERTÓRIO DE LOUVOR — MIB CHURCH*\n\n`;
+    texto += `*Culto:* ${evento.titulo}\n`;
+    texto += `*Data:* ${diaSemana}, ${dataFormatada}${horaFormatada !== '--:--' ? ` às ${horaFormatada}` : ''}\n`;
+    if (evento.local) texto += `*Local:* ${evento.local}\n`;
+    if (evento.pregador) texto += `*Palavra:* ${evento.pregador}\n`;
+    if (repertorio.tema_culto) texto += `*Tema:* ${repertorio.tema_culto}\n`;
+    texto += `\n────────────────────\n\n`;
 
     const musicasLista = Array.isArray(repertorio.musicas) ? repertorio.musicas : [];
     if (musicasLista.length > 0) {
-      texto += `\n📋 *ORDEM DO LOUVOR NO CULTO (${musicasLista.length} músicas):*\n\n`;
-      musicasLista.forEach((m, idx) => {
-        const emoji = m.tipo === 'Celebração' ? '⚡' : m.tipo === 'Pós pregação' ? '🕊️' : '🙏';
+      const totalLabel = `${musicasLista.length} ${musicasLista.length === 1 ? 'música' : 'músicas'}`;
+      texto += `*ORDEM DO LOUVOR (${totalLabel})*\n\n`;
+
+      const blocosMusicas = musicasLista.map((m, idx) => {
         const pastaNome = m.biblioteca || m.pasta || '';
-        const pastaInfo = pastaNome ? ` [${pastaNome}]` : '';
-        const tomInfo = m.tom ? `Tom: *${m.tom}*` : 'Tom: *N/A*';
-        const bpmInfo = m.bpm ? ` | BPM: *${m.bpm}*` : '';
-        const tipoInfo = m.tipo ? ` | Tipo: *${m.tipo}*` : '';
+        const detalhes = [
+          m.tom ? `Tom: *${m.tom}*` : 'Tom: *N/A*',
+          m.tipo || null,
+          m.bpm ? `${m.bpm} BPM` : null,
+          pastaNome || null
+        ].filter(Boolean);
 
-        texto += `${idx + 1}. ${emoji} *${m.titulo}* - ${m.artista || 'Geral'}\n`;
-        texto += `   ↳ ${tomInfo}${tipoInfo}${bpmInfo}${pastaInfo}\n`;
-        if (m.observacao) {
-          texto += `   ↳ 📝 _Obs: ${m.observacao}_\n`;
+        const linhas = [`*${idx + 1}. ${m.titulo}*`];
+        if (m.artista && m.artista.trim()) {
+          linhas.push(`   _${m.artista.trim()}_`);
         }
+        linhas.push(`   ${detalhes.join('  •  ')}`);
+        if (m.observacao && m.observacao.trim()) {
+          linhas.push(`   Obs: _${m.observacao.trim()}_`);
+        }
+        return linhas.join('\n');
       });
+
+      texto += `${blocosMusicas.join('\n\n')}\n`;
     } else {
-      texto += `\n(Nenhuma música definida ainda no repertório)\n`;
+      texto += `_(Nenhuma música definida ainda no repertório)_\n`;
     }
 
-    if (repertorio.observacoes_gerais) {
-      texto += `\n📝 *Observações:* ${repertorio.observacoes_gerais}\n`;
+    texto += `\n────────────────────\n`;
+
+    if (repertorio.observacoes_gerais && repertorio.observacoes_gerais.trim()) {
+      texto += `\n*Observações:* ${repertorio.observacoes_gerais.trim()}\n`;
     }
 
-    texto += `\n🔥 _"Cantai-lhe um cântico novo; tocai bem e com júbilo." (Sl 33:3)_`;
+    texto += `\n_"Cantai-lhe um cântico novo; tocai bem e com júbilo." (Sl 33:3)_`;
 
     // Também copia para a área de transferência silenciosamente como backup
     try {

@@ -59,7 +59,7 @@ Fixa à esquerda (`fixed left-0 top-14 bottom-0 z-40 w-16`), composta por botõe
 
 1. **Visão Geral** (`dashboard`)
 2. **Pessoas** (`Ver todos`, `Adicionar pessoa`, `Link de Autocadastro`, `Membros Inativos`, `Aniversariantes`, `Cargos`, `Zonas`, `Atuações`, `Relatórios`)
-3. **Células** (`Painel Geral`, `Lista de células`, `Nova célula`, `Reuniões`, `Relatórios`)
+3. **Células** (`Painel Geral`, `Células Ativas`, `Nova célula`, `Reuniões`, `Relatórios`)
 4. **Financeiro** (`Resumo`, `Transações`, `Relatórios financeiros`, `Categorias`, `Contas`, `Importar`, `Logs`)
 5. **Gestão Ministerial** (`Dashboard`, `Ministérios`, `Escalas`, `Relatórios`, `Histórico`)
 6. **Escolas** (`Visão Geral`, `Cursos`, `Turmas`, `Disciplinas`, `Professores`, `Alunos`, `Aulas`, `Avaliações`, `Ficha do Aluno`, `Inscrições Públicas`)

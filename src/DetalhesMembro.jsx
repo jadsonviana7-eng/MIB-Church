@@ -43,7 +43,7 @@ const MOTIVOS_EXCLUSAO = [
 const MODULOS_SISTEMA = [
   { modulo: 'Visão Geral', blocos: ['Dashboard', 'Indicadores e gráficos'] },
   { modulo: 'Pessoas', blocos: ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro'] },
-  { modulo: 'Células', blocos: ['Lista de células', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula'] },
+  { modulo: 'Células', blocos: ['Células Ativas', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula'] },
   { modulo: 'Financeiro', blocos: ['Resumo', 'Transações', 'Receitas', 'Contribuições', 'Relatórios financeiros', 'Categorias', 'Contas/Caixas', 'Importar', 'Gestor financeiro'] },
   { modulo: 'Escolas', blocos: ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas'] },
   { modulo: 'Agenda', blocos: ['Calendário', 'Eventos'] },
@@ -155,7 +155,7 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('admin')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula']);
+    push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula']);
     push('Configurações', ['Listas auxiliares', 'Preferências do sistema']);
     push('Financeiro', ['Receitas', 'Contribuições', 'Relatórios financeiros', 'Gestor financeiro']);
     push('Gestão Ministerial', ['Dashboard', 'Equipes', 'Escalas', 'Histórico', 'Relatórios', 'Configurações']);
@@ -165,7 +165,7 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('pastor')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
     push('Financeiro', ['Resumo', 'Transações', 'Receitas', 'Contribuições', 'Relatórios financeiros', 'Categorias', 'Contas/Caixas', 'Importar', 'Gestor financeiro']);
     push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas']);
     push('Utilitários', ['Escalas Ministerial', 'Relatório Semanal', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração', 'Mural de Orações']);
@@ -176,7 +176,7 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('secretar')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
     push('Financeiro', ['Minhas Contribuições']);
     push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas']);
     push('Agenda', ['Eventos', 'Calendário', 'Mural de Avisos', 'Inscrições']);
@@ -199,7 +199,7 @@ function calcularPermissoesPorPerfil(membro) {
   }
 
   if (chave.includes('lider') || chave.includes('supervisor')) {
-    push('Células', ['Lista de células', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Células Ativas', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula']);
     push('Pessoas', ['Ficha do membro']);
     push('Gestão Ministerial', ['Escalas (Minhas Escalas / Escalar se for Líder de Ministério)']);
     return itens;
@@ -208,7 +208,7 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('membro')) {
     push('Utilitários', ['Escalas Ministerial', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração']);
     push('Pessoas', ['Ver todos', 'Aniversariantes']);
-    push('Células', ['Lista de células']);
+    push('Células', ['Células Ativas']);
     push('Gestão Ministerial', ['Escalas (Minhas Escalas / Escalar se for Líder de Ministério)']);
     return itens;
   }
@@ -1242,7 +1242,7 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                   setHistoricoPerfil(data);
                 }
               })
-              .catch(() => {})
+              .catch(() => { })
           );
         }
 
@@ -1796,8 +1796,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                           type="button"
                           onClick={() => setPerfilModalAberto(cod)}
                           className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 border ${ativo
-                              ? 'bg-white text-slate-900 border-white shadow-sm'
-                              : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
+                            ? 'bg-white text-slate-900 border-white shadow-sm'
+                            : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
                             }`}
                         >
                           <span>{item.emoji}</span>
@@ -2001,8 +2001,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                           type="button"
                           onClick={() => setCerebralModalAberto(k)}
                           className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 border ${ativo
-                              ? 'bg-white text-slate-900 border-white shadow-sm'
-                              : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
+                            ? 'bg-white text-slate-900 border-white shadow-sm'
+                            : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
                             }`}
                         >
                           <span>{item.emoji}</span>
@@ -2153,8 +2153,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                         type="button"
                         onClick={() => setTemperamentoModalAberto(k)}
                         className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 border ${ativo
-                            ? 'bg-white text-slate-900 border-white shadow-sm'
-                            : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
+                          ? 'bg-white text-slate-900 border-white shadow-sm'
+                          : 'bg-black/15 hover:bg-black/25 text-white/90 border-white/15'
                           }`}
                       >
                         <span>{item.emoji}</span>
@@ -2576,8 +2576,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                   type="button"
                                   onClick={() => toggleCargo(cNome)}
                                   className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border cursor-pointer ${selecionado
-                                      ? 'bg-teal-50 dark:bg-blue-950/60 border-[#055F6D] dark:border-blue-500 text-[#055F6D] dark:text-blue-300 font-bold shadow-xs'
-                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100/70 dark:hover:bg-slate-800'
+                                    ? 'bg-teal-50 dark:bg-blue-950/60 border-[#055F6D] dark:border-blue-500 text-[#055F6D] dark:text-blue-300 font-bold shadow-xs'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100/70 dark:hover:bg-slate-800'
                                     }`}
                                 >
                                   <span className={`w-1.5 h-1.5 rounded-full ${selecionado ? 'bg-[#055F6D] dark:bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'}`} />
@@ -3228,8 +3228,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                     <span className="truncate">{ap.nome}</span>
                                   </span>
                                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${i === 0
-                                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
-                                      : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
                                     }`}>
                                     {ap.afinidade}% afinidade
                                   </span>
@@ -3481,10 +3481,10 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                               type="button"
                               onClick={() => m.turmas?.id && carregarBoletimEscola(m.turmas.id)}
                               className={`text-left p-3.5 rounded-2xl border flex justify-between items-center gap-3 transition-all cursor-pointer ${selecionada
-                                  ? 'ring-2 ring-blue-500/40 border-blue-400 dark:border-blue-500 bg-blue-50/50 dark:bg-blue-950/40 shadow-sm'
-                                  : isDesistente
-                                    ? 'border-rose-100 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/30 hover:border-rose-300'
-                                    : 'border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/30 dark:bg-emerald-950/30 hover:border-emerald-300 dark:hover:border-emerald-700'
+                                ? 'ring-2 ring-blue-500/40 border-blue-400 dark:border-blue-500 bg-blue-50/50 dark:bg-blue-950/40 shadow-sm'
+                                : isDesistente
+                                  ? 'border-rose-100 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/30 hover:border-rose-300'
+                                  : 'border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/30 dark:bg-emerald-950/30 hover:border-emerald-300 dark:hover:border-emerald-700'
                                 }`}
                             >
                               <div className="min-w-0">
@@ -3704,8 +3704,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                     </div>
                                     <span
                                       className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 uppercase ${aula.presente
-                                          ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
-                                          : 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
+                                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
                                         }`}
                                     >
                                       {aula.presente ? 'Presente' : 'Falta'}
@@ -3878,11 +3878,10 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                 {d.local_entrega || 'Templo MIB Church'}
                               </td>
                               <td className="p-3 text-right">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  d.status === 'entregue'
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.status === 'entregue'
                                     ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
                                     : 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300'
-                                }`}>
+                                  }`}>
                                   {d.status === 'entregue' ? '✓ Entregue' : '⏳ Comprometido'}
                                 </span>
                               </td>
@@ -3947,8 +3946,8 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-150 dark:border-slate-700">
                           <p className="text-[10px] font-bold text-slate-400 uppercase">Média Geral</p>
                           <p className={`text-xl font-black ${cadernetaDados?.mediaGeral === null ? 'text-slate-400' :
-                              cadernetaDados.mediaGeral >= 7.0 ? 'text-emerald-600 dark:text-emerald-400' :
-                                cadernetaDados.mediaGeral >= 5.0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'
+                            cadernetaDados.mediaGeral >= 7.0 ? 'text-emerald-600 dark:text-emerald-400' :
+                              cadernetaDados.mediaGeral >= 5.0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'
                             }`}>
                             {cadernetaDados?.mediaGeral !== null ? cadernetaDados.mediaGeral.toFixed(1) : '---'}
                           </p>

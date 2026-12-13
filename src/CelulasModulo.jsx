@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import { Card, CardHeader, AvatarCelula, PageHeader, Avatar, SelectFiltro, uploadImagemCelula } from './ui';
+import { Card, CardHeader, AvatarCelula, PageHeader, Avatar, SelectFiltro, uploadImagemCelula, chartColors } from './ui';
 import { nomePessoa, nomeZona, valorOfertaRelatorio, agrupamentoPor } from './churchUtils';
 import { extrairMetadadosReuniao, montarObservacoesComMetadados } from './reuniaoHelpers';
 import { mascaraMoeda, desmascararMoeda, mascaraTelefone, desmascararTelefone } from './mascaras';
@@ -10,28 +10,75 @@ import ModalLancarReuniao from './ModalLancarReuniao';
 import FormularioCelula from './FormularioCelula';
 import PainelCelulas from './PainelCelulas';
 import EstudosCelulaView from './celulas/EstudosCelulaView';
-import { 
-  CalendarDays, 
-  Users, 
-  UserCheck, 
-  UserMinus, 
-  Compass, 
-  Layers, 
-  PlusCircle, 
-  Activity, 
-  Award, 
-  MapPin, 
-  Clock, 
-  FileSpreadsheet, 
-  Printer, 
-  Sparkles, 
-  TrendingUp, 
-  ChevronLeft, 
+import { prefetchEstudosELiberacoes } from './utils/estudosCelulaUtils';
+import {
+  CalendarDays,
+  Users,
+  UserCheck,
+  UserMinus,
+  Compass,
+  Layers,
+  PlusCircle,
+  Activity,
+  Award,
+  MapPin,
+  Clock,
+  FileSpreadsheet,
+  Printer,
+  Sparkles,
+  TrendingUp,
+  ChevronLeft,
   ChevronRight,
   TrendingDown,
   UserPlus,
-  Pencil
+  Pencil,
+  BookOpen
 } from 'lucide-react';
+
+const ATALHOS_CELULAS_STYLES = {
+  sky: {
+    mobileIcon: 'bg-sky-50 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400 border-sky-200/80 dark:border-sky-800/60',
+    mobileActive: 'bg-gradient-to-br from-sky-600 to-blue-600 border-sky-500 text-white shadow-md shadow-sky-600/20',
+    deskIcon: 'bg-sky-50 dark:bg-sky-950/60 border-sky-100 dark:border-sky-800/60 text-sky-600 dark:text-sky-400 group-hover:bg-sky-100 dark:group-hover:bg-sky-900/60',
+    deskActive: 'bg-gradient-to-r from-sky-600 to-blue-600 border-sky-500 text-white shadow-md shadow-sky-600/20',
+    deskBadge: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+  },
+  blue: {
+    mobileIcon: 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-blue-200/80 dark:border-blue-800/60',
+    mobileActive: 'bg-gradient-to-br from-[#1e3a8a] to-indigo-600 border-blue-500 text-white shadow-md shadow-blue-900/20',
+    deskIcon: 'bg-blue-50 dark:bg-blue-950/60 border-blue-100 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 group-hover:bg-blue-100 dark:group-hover:bg-blue-900/60',
+    deskActive: 'bg-gradient-to-r from-[#1e3a8a] to-indigo-600 border-blue-500 text-white shadow-md shadow-blue-900/20',
+    deskBadge: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+  },
+  emerald: {
+    mobileIcon: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-800/60',
+    mobileActive: 'bg-gradient-to-br from-emerald-600 to-teal-600 border-emerald-500 text-white shadow-md shadow-emerald-600/20',
+    deskIcon: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-100 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-900/60',
+    deskActive: 'bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-500 text-white shadow-md shadow-emerald-600/20',
+    deskBadge: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+  },
+  amber: {
+    mobileIcon: 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border-amber-200/80 dark:border-amber-800/60',
+    mobileActive: 'bg-gradient-to-br from-amber-500 to-orange-600 border-amber-400 text-white shadow-md shadow-amber-500/20',
+    deskIcon: 'bg-amber-50 dark:bg-amber-950/60 border-amber-100 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 group-hover:bg-amber-100 dark:group-hover:bg-amber-900/60',
+    deskActive: 'bg-gradient-to-r from-amber-500 to-orange-600 border-amber-400 text-white shadow-md shadow-amber-500/20',
+    deskBadge: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+  },
+  violet: {
+    mobileIcon: 'bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 border-violet-200/80 dark:border-violet-800/60',
+    mobileActive: 'bg-gradient-to-br from-violet-600 to-purple-600 border-violet-500 text-white shadow-md shadow-violet-600/20',
+    deskIcon: 'bg-violet-50 dark:bg-violet-950/60 border-violet-100 dark:border-violet-800/60 text-violet-600 dark:text-violet-400 group-hover:bg-violet-100 dark:group-hover:bg-violet-900/60',
+    deskActive: 'bg-gradient-to-r from-violet-600 to-purple-600 border-violet-500 text-white shadow-md shadow-violet-600/20',
+    deskBadge: 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60'
+  },
+  rose: {
+    mobileIcon: 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/60',
+    mobileActive: 'bg-gradient-to-br from-rose-600 to-pink-600 border-rose-500 text-white shadow-md shadow-rose-600/20',
+    deskIcon: 'bg-rose-50 dark:bg-rose-950/60 border-rose-100 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 group-hover:bg-rose-100 dark:group-hover:bg-rose-900/60',
+    deskActive: 'bg-gradient-to-r from-rose-600 to-pink-600 border-rose-500 text-white shadow-md shadow-rose-600/20',
+    deskBadge: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+  }
+};
 
 export default function CelulasModulo({
   submenu,
@@ -50,6 +97,7 @@ export default function CelulasModulo({
   obterDados,
   onNavigate,
   membroLogado,
+  hasAccess = () => true,
   onMarcarReuniaoComoVista = () => { }
 }) {
   const [celulaEditando, setCelulaEditando] = useState(null);
@@ -68,6 +116,11 @@ export default function CelulasModulo({
     }
   }, [reuniaoSelecionadaId, relatoriosCelula, onMarcarReuniaoComoVista]);
 
+  // Pré-carrega estudos em segundo plano para abertura instantânea da aba Estudos
+  useEffect(() => {
+    prefetchEstudosELiberacoes();
+  }, []);
+
   const isLiderCelula = useMemo(() => {
     if (!membroLogado) return false;
     const p = (membroLogado.permissao || '').toLowerCase();
@@ -85,6 +138,71 @@ export default function CelulasModulo({
     }
     setReuniaoParaVer(relatorio);
   };
+
+  const atalhosCelulas = useMemo(() => ([
+    {
+      id: 'painel',
+      accessLabel: 'Painel Geral',
+      titulo: 'Painel Geral',
+      shortLabel: 'Painel',
+      subtitulo: 'Visão geral e metas',
+      icon: Activity,
+      color: 'sky'
+    },
+    {
+      id: 'lista',
+      accessLabel: 'Células Ativas',
+      titulo: 'Células Ativas',
+      shortLabel: 'Células',
+      subtitulo: 'Células e liderança',
+      badge: celulas.length,
+      icon: Layers,
+      color: 'blue'
+    },
+    {
+      id: 'adicionar',
+      accessLabel: 'Nova célula',
+      titulo: 'Nova Célula',
+      shortLabel: 'Nova Célula',
+      subtitulo: 'Cadastrar nova célula',
+      icon: PlusCircle,
+      color: 'emerald'
+    },
+    {
+      id: 'reunioes',
+      accessLabel: 'Reuniões',
+      titulo: 'Reuniões',
+      shortLabel: 'Reuniões',
+      subtitulo: 'Presença e ofertas',
+      badge: relatoriosCelula.length,
+      icon: CalendarDays,
+      color: 'amber'
+    },
+    {
+      id: 'estudos',
+      accessLabel: 'Estudos',
+      titulo: 'Estudos',
+      shortLabel: 'Estudos',
+      subtitulo: 'Roteiros semanais',
+      icon: BookOpen,
+      color: 'violet'
+    },
+    {
+      id: 'relatorios',
+      accessLabel: 'Relatórios',
+      titulo: 'Relatórios',
+      shortLabel: 'Relatórios',
+      subtitulo: 'Frequência e ofertas',
+      icon: FileSpreadsheet,
+      color: 'rose'
+    }
+  ]).filter((item) => hasAccess('Células', item.accessLabel)), [hasAccess, celulas.length, relatoriosCelula.length]);
+
+  const submenuAtivo = ['painel', 'adicionar', 'reunioes', 'estudos', 'relatorios'].includes(submenu)
+    ? submenu
+    : 'lista';
+
+  const temPageHeaderFlushDesktop = ['adicionar', 'reunioes', 'estudos', 'relatorios'].includes(submenuAtivo);
 
   if (celulaSelecionadaId) {
     const celula = celulas.find((item) => String(item.id) === String(celulaSelecionadaId));
@@ -128,9 +246,25 @@ export default function CelulasModulo({
     );
   }
 
-  if (submenu === 'painel') {
-    return (
-      <div className="pt-4 sm:pt-5">
+  const cardFiltrosLista = (
+    <Card className="p-5 space-y-4 h-fit">
+      <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+        <h3 className="font-semibold text-sm text-[var(--text-heading)] uppercase tracking-wider">Filtros</h3>
+        <button type="button" onClick={limparFiltros} className="text-xs font-medium text-[#2563eb] cursor-pointer">Limpar</button>
+      </div>
+      <SelectFiltro label="Perfil / Público" valor={filtrosCelula.faixaEtaria} onChange={(v) => alterarFiltroCelula('faixaEtaria', v)} opcoes={['Mista', 'Adultos', 'Jovens', 'Adolescentes', 'Crianças', 'Casais', 'Empresarial']} />
+      <SelectFiltro label="Gênero" valor={filtrosCelula.genero} onChange={(v) => alterarFiltroCelula('genero', v)} opcoes={['Mista', 'Masculina', 'Feminina']} />
+      <SelectFiltro label="Dia da semana" valor={filtrosCelula.diaSemana} onChange={(v) => alterarFiltroCelula('diaSemana', v)} opcoes={['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']} />
+      <div>
+        <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Horário</label>
+        <input type="time" value={filtrosCelula.horario} onChange={(e) => alterarFiltroCelula('horario', e.target.value)} className="w-full rounded-xl border border-slate-200 dark:border-[#2b3954] px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0b1329] focus:outline-none focus:ring-2 focus:ring-emerald-500/20" />
+      </div>
+    </Card>
+  );
+
+  const renderConteudoSubmenu = () => {
+    if (submenuAtivo === 'painel') {
+      return (
         <PainelCelulas
           celulas={celulas}
           pessoas={pessoas}
@@ -139,24 +273,27 @@ export default function CelulasModulo({
           setCelulaSelecionadaId={setCelulaSelecionadaId}
           onNavigate={onNavigate}
         />
-      </div>
-    );
-  }
+      );
+    }
 
-  if (submenu === 'adicionar') {
-    return (
-      <div className="pt-4 sm:pt-5 md:pt-0">
-        <div className="hidden md:block">
-          <PageHeader titulo="Adicionar Nova Célula" subtitulo="Cadastro da célula com liderança, agenda, endereço, zona e anotações." />
+    if (submenuAtivo === 'adicionar') {
+      return (
+        <div>
+          <div className="hidden md:block">
+            <PageHeader
+              titulo="Adicionar Nova Célula"
+              breadcrumb={['Células', 'Nova Célula']}
+              onNavigate={() => onNavigate('lista')}
+              subtitulo="Cadastro da célula com liderança, agenda, endereço, zona e anotações."
+            />
+          </div>
+          <FormularioCelula onCelulaCadastrada={obterDados} />
         </div>
-        <FormularioCelula onCelulaCadastrada={obterDados} />
-      </div>
-    );
-  }
+      );
+    }
 
-  if (submenu === 'reunioes') {
-    return (
-      <div className="pt-4 sm:pt-5 md:pt-0">
+    if (submenuAtivo === 'reunioes') {
+      return (
         <ReunioesCelulas
           celulas={celulas}
           pessoas={pessoas}
@@ -167,30 +304,11 @@ export default function CelulasModulo({
           onVerReuniao={abrirReuniao}
           membroLogado={membroLogado}
         />
-        {reuniaoParaVer && (
-          <ModalVerReuniao
-            reuniao={reuniaoParaVer}
-            celula={celulas.find(c => c.id === reuniaoParaVer.celula_id) || {}}
-            membros={pessoas.filter(p => p.celula_id === reuniaoParaVer.celula_id)}
-            membroLogado={membroLogado}
-            onFechar={() => {
-              setReuniaoParaVer(null);
-              if (setReuniaoSelecionadaId) setReuniaoSelecionadaId(null);
-            }}
-            onSalvo={async () => {
-              await obterDados();
-              setReuniaoParaVer(null);
-              if (setReuniaoSelecionadaId) setReuniaoSelecionadaId(null);
-            }}
-          />
-        )}
-      </div>
-    );
-  }
+      );
+    }
 
-  if (submenu === 'estudos') {
-    return (
-      <div className="pt-4 sm:pt-5 md:pt-0">
+    if (submenuAtivo === 'estudos') {
+      return (
         <EstudosCelulaView
           celulas={celulas}
           pessoas={pessoas}
@@ -198,25 +316,23 @@ export default function CelulasModulo({
           obterDados={obterDados}
           onVoltar={() => onNavigate('lista')}
         />
-      </div>
-    );
-  }
+      );
+    }
 
-  if (submenu === 'relatorios') {
+    if (submenuAtivo === 'relatorios') {
+      return (
+        <RelatoriosCelulas
+          celulas={celulas}
+          pessoas={pessoas}
+          relatoriosCelula={relatoriosCelula}
+          zonas={zonas}
+          onNavigate={onNavigate}
+        />
+      );
+    }
+
     return (
-      <RelatoriosCelulas
-        celulas={celulas}
-        pessoas={pessoas}
-        relatoriosCelula={relatoriosCelula}
-        zonas={zonas}
-        onNavigate={onNavigate}
-      />
-    );
-  }
-
-  return (
-    <>
-      <div className="pt-4 sm:pt-5 grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
+      <div className="space-y-5">
         <Card className="p-0">
           <CardHeader
             titulo={`${celulasFiltradas.length} Células Cadastradas`}
@@ -290,24 +406,146 @@ export default function CelulasModulo({
             </div>
           )}
         </Card>
-        <Card className={`p-5 space-y-4 h-fit ${
-          isLiderCelula
-            ? 'hidden xl:block'
-            : ''
-        }`}>
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <h3 className="font-semibold text-sm text-[var(--text-heading)] uppercase tracking-wider">Filtros</h3>
-            <button type="button" onClick={limparFiltros} className="text-xs font-medium text-[#2563eb]">Limpar</button>
+        {!isLiderCelula && (
+          <div className="lg:hidden">
+            {cardFiltrosLista}
           </div>
-          <SelectFiltro label="Perfil / Público" valor={filtrosCelula.faixaEtaria} onChange={(v) => alterarFiltroCelula('faixaEtaria', v)} opcoes={['Mista', 'Adultos', 'Jovens', 'Adolescentes', 'Crianças', 'Casais', 'Empresarial']} />
-          <SelectFiltro label="Gênero" valor={filtrosCelula.genero} onChange={(v) => alterarFiltroCelula('genero', v)} opcoes={['Mista', 'Masculina', 'Feminina']} />
-          <SelectFiltro label="Dia da semana" valor={filtrosCelula.diaSemana} onChange={(v) => alterarFiltroCelula('diaSemana', v)} opcoes={['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']} />
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Horário</label>
-            <input type="time" value={filtrosCelula.horario} onChange={(e) => alterarFiltroCelula('horario', e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20" />
-          </div>
-        </Card>
+        )}
       </div>
+    );
+  };
+
+  return (
+    <>
+      <div className={`pt-4 sm:pt-5 ${temPageHeaderFlushDesktop ? 'lg:pt-0' : ''}`}>
+        {/* ATALHOS RÁPIDOS MOBILE / TABLET (padrão dos outros módulos) */}
+        {atalhosCelulas.length > 0 && (
+          <div className="lg:hidden mb-4 print:hidden">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {atalhosCelulas.map((item) => {
+                const Icone = item.icon;
+                const ativo = submenuAtivo === item.id;
+                const st = ATALHOS_CELULAS_STYLES[item.color] || ATALHOS_CELULAS_STYLES.blue;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className={`group flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border transition-all cursor-pointer active:scale-[0.97] ${ativo
+                        ? st.mobileActive
+                        : 'bg-white dark:bg-[#17223b] border-slate-200/80 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 shadow-xs'
+                      }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${ativo ? 'bg-white/20 border-white/25 text-white' : st.mobileIcon
+                        }`}
+                    >
+                      <Icone className="w-4 h-4" />
+                    </div>
+                    <span className={`text-[11px] font-bold leading-tight text-center truncate w-full ${ativo ? 'text-white' : ''}`}>
+                      {item.shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px] lg:items-start gap-6">
+          <div className="min-w-0">
+            {renderConteudoSubmenu()}
+          </div>
+
+          <aside className={`hidden lg:block lg:sticky lg:top-6 space-y-5 print:hidden ${temPageHeaderFlushDesktop ? 'lg:mt-8' : ''}`}>
+            {atalhosCelulas.length > 0 && (
+              <Card className="p-0 overflow-hidden bg-white dark:bg-[#17223b] border border-slate-200/80 dark:border-[#2b3954] shadow-sm">
+                <div className="px-5 py-4 border-b border-slate-100 dark:border-[#2b3954] bg-gradient-to-r from-[#1e3a8a]/5 via-transparent to-indigo-500/5 dark:from-blue-500/10 dark:to-indigo-500/10 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Compass className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                      Atalhos de Células
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Acesso rápido às páginas
+                    </p>
+                  </div>
+                </div>
+                <div className="p-3.5 space-y-2.5">
+                  {atalhosCelulas.map((item) => {
+                    const Icone = item.icon;
+                    const ativo = submenuAtivo === item.id;
+                    const st = ATALHOS_CELULAS_STYLES[item.color] || ATALHOS_CELULAS_STYLES.blue;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onNavigate(item.id)}
+                        className={`w-full text-left flex items-center justify-between gap-3 p-3 rounded-2xl border transition-all cursor-pointer group ${ativo
+                            ? st.deskActive
+                            : 'bg-slate-50/70 dark:bg-[#121c33] border-slate-200/70 dark:border-[#253452] hover:bg-white dark:hover:bg-[#192644] hover:border-slate-300 dark:hover:border-slate-600'
+                          }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${ativo ? 'bg-white/20 border-white/25 text-white' : st.deskIcon
+                              }`}
+                          >
+                            <Icone className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className={`text-sm font-bold leading-tight truncate ${ativo ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+                              {item.titulo}
+                            </p>
+                            <p className={`text-[11px] mt-0.5 truncate ${ativo ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                              {item.subtitulo}
+                            </p>
+                          </div>
+                        </div>
+                        {typeof item.badge === 'number' ? (
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-black border ${ativo
+                                ? 'bg-white/20 border-white/25 text-white'
+                                : st.deskBadge
+                              }`}
+                          >
+                            {item.badge}
+                          </span>
+                        ) : (
+                          <ChevronRight className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${ativo ? 'text-white/90' : 'text-slate-400 dark:text-slate-500'}`} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
+
+            {submenuAtivo === 'lista' && cardFiltrosLista}
+          </aside>
+        </div>
+      </div>
+
+      {/* Modal Ver Reunião */}
+      {reuniaoParaVer && (
+        <ModalVerReuniao
+          reuniao={reuniaoParaVer}
+          celula={celulas.find(c => c.id === reuniaoParaVer.celula_id) || {}}
+          membros={pessoas.filter(p => p.celula_id === reuniaoParaVer.celula_id)}
+          membroLogado={membroLogado}
+          onFechar={() => {
+            setReuniaoParaVer(null);
+            if (setReuniaoSelecionadaId) setReuniaoSelecionadaId(null);
+          }}
+          onSalvo={async () => {
+            await obterDados();
+            setReuniaoParaVer(null);
+            if (setReuniaoSelecionadaId) setReuniaoSelecionadaId(null);
+          }}
+        />
+      )}
 
       {/* Modal Editar Célula */}
       {celulaEditando && (
@@ -350,13 +588,25 @@ function ReunioesCelulas({ celulas, pessoas, relatoriosCelula, obterDados, onVol
       {/* PageHeader visível apenas em telas maiores que md */}
       <div className="hidden md:block">
         <PageHeader titulo="Reuniões realizadas" breadcrumb={['Células', 'Reuniões']} onNavigate={onVoltar} subtitulo="Histórico de encontros cadastrados pelas células.">
-          <button type="button" onClick={() => setModalAberto(true)} className="btn-primary text-xs font-semibold px-4 py-2 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setModalAberto(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 border border-emerald-400/20 transition cursor-pointer"
+          >
             + Adicionar Reunião
           </button>
         </PageHeader>
       </div>
       <Card className="p-0 overflow-hidden">
-        <CardHeader titulo={`${relatoriosCelula.length} reuniões no histórico`} />
+        <CardHeader titulo={`${relatoriosCelula.length} reuniões no histórico`}>
+          <button
+            type="button"
+            onClick={() => setModalAberto(true)}
+            className="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+          >
+            + Reunião
+          </button>
+        </CardHeader>
         <div className="overflow-x-auto max-h-[70vh]">
           {/* TABELA - Visível em Desktop */}
           <table className="table-mib hidden md:table">
@@ -505,7 +755,7 @@ function RelatoriosCelulas({ celulas, pessoas, relatoriosCelula, zonas, onNaviga
     }
   }, [subTipoAtivo, categoriasUnicas, abaCategoriaAtiva]);
 
-  const chartColorsRelatorio = ['#055F6D', '#2563eb', '#f59e0b', '#8b5cf6', '#f472b6', '#14b8a6', '#64748b'];
+  const chartColorsRelatorio = chartColors;
 
   const formatarParaISO = (date) => {
     if (!date) return '';
@@ -821,7 +1071,7 @@ function RelatoriosCelulas({ celulas, pessoas, relatoriosCelula, zonas, onNaviga
           })}
 
           {/* Texto central */}
-          <text x={cx} y={cy - 18} textAnchor="middle" fill="#0f172a" style={{ fontSize: 32, fontWeight: 900, fontFamily: 'inherit' }}>{total}</text>
+          <text x={cx} y={cy - 18} textAnchor="middle" className="fill-slate-800 dark:fill-slate-100" style={{ fontSize: 32, fontWeight: 900, fontFamily: 'inherit' }}>{total}</text>
           <text x={cx} y={cy - 4} textAnchor="middle" fill="#94a3b8" style={{ fontSize: 9, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase' }}>células</text>
 
           {/* Tooltip de hover */}
@@ -936,16 +1186,16 @@ function RelatoriosCelulas({ celulas, pessoas, relatoriosCelula, zonas, onNaviga
   };
 
   return (
-    <div className="max-w-6xl pt-0 px-0 pb-12 sm:px-6 space-y-6 mx-[-3px] sm:mx-auto">
-      <div className="mx-[3px] sm:mx-0">
-        <PageHeader 
-          titulo="Relatórios de Células" 
-          breadcrumb={['Células', 'Relatórios']} 
-          onNavigate={onNavigate} 
+    <div className="w-full pt-0 pb-12 space-y-6">
+      <div>
+        <PageHeader
+          titulo="Relatórios de Células"
+          breadcrumb={['Células', 'Relatórios']}
+          onNavigate={onNavigate}
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[260px_1fr] gap-6 items-start">
         {/* PAINEL LATERAL DE FILTROS */}
         <aside className="space-y-4 lg:sticky lg:top-24">
           <Card className="p-0 overflow-hidden shadow-sm rounded-3xl border border-slate-100">
@@ -1203,13 +1453,12 @@ function RelatoriosCelulas({ celulas, pessoas, relatoriosCelula, zonas, onNaviga
                           <td className="text-slate-500 text-xs font-bold uppercase">{row.col2}</td>
                           <td className="text-slate-500 text-xs font-semibold">{row.col3}</td>
                           <td className="text-right pr-6">
-                            <span className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-full tracking-wider ${
-                              row.col4.includes('⚠️') || row.col4.includes('Inativa') || row.col4.includes('Ausente')
-                                ? 'bg-rose-50 border border-rose-200 text-rose-600' 
+                            <span className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-full tracking-wider ${row.col4.includes('⚠️') || row.col4.includes('Inativa') || row.col4.includes('Ausente')
+                                ? 'bg-rose-50 border border-rose-200 text-rose-600'
                                 : row.col4.includes('✓') || row.col4.includes('Membro') || row.col4.includes('Ativo') || row.col4.includes('OK')
-                                ? 'bg-emerald-50 border border-emerald-200 text-emerald-600' 
-                                : 'bg-slate-50 border border-slate-200 text-slate-500'
-                            }`}>
+                                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-600'
+                                  : 'bg-slate-50 border border-slate-200 text-slate-500'
+                              }`}>
                               {row.col4}
                             </span>
                           </td>
@@ -1428,10 +1677,10 @@ function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onF
     setFormVisitante(
       visitante
         ? {
-            nome: visitante.nome,
-            telefone: mascaraTelefone(visitante.telefone || ''),
-            endereco: visitante.endereco || '',
-          }
+          nome: visitante.nome,
+          telefone: mascaraTelefone(visitante.telefone || ''),
+          endereco: visitante.endereco || '',
+        }
         : { nome: '', telefone: '', endereco: '' }
     );
     setIsModalVisitanteAberto(true);
@@ -2094,11 +2343,10 @@ function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onF
                       return (
                         <label
                           key={p.id}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold cursor-pointer select-none transition ${
-                            estaMarcado
+                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold cursor-pointer select-none transition ${estaMarcado
                               ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-950 dark:text-emerald-100'
                               : 'bg-white dark:bg-[#131d31] border-slate-100 dark:border-[#24334f] hover:bg-slate-50 dark:hover:bg-[#1c2b4a] text-slate-700 dark:text-slate-200'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-3">
                             <input
@@ -2131,11 +2379,10 @@ function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onF
                       return (
                         <label
                           key={p.id}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold cursor-pointer select-none transition ${
-                            estaMarcado
+                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold cursor-pointer select-none transition ${estaMarcado
                               ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-950 dark:text-emerald-100'
                               : 'bg-white dark:bg-[#131d31] border-slate-100 dark:border-[#24334f] hover:bg-slate-50 dark:hover:bg-[#1c2b4a] text-slate-700 dark:text-slate-200'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-3">
                             <input
@@ -2615,11 +2862,10 @@ function ModalVerReuniao({ reuniao, celula, membros, onFechar, onSalvo, membroLo
                             <div
                               key={v.id}
                               onClick={() => toggleVisitanteCadastradoEdicao(v)}
-                              className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition select-none ${
-                                selecionado
+                              className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition select-none ${selecionado
                                   ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60'
                                   : 'hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/60 border border-transparent'
-                              }`}
+                                }`}
                             >
                               <div className="min-w-0">
                                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block truncate">{v.nome}</span>

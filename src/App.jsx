@@ -855,7 +855,7 @@ export default function App() {
       if (modulo === 'Células') {
         if (acao === 'excluir') return false; // NUNCA excluir célula
         if (acao === 'editar' || acao === 'adicionar') return true; // ATUALIZAR DADOS DA CÉLULA / SALVAR REUNIÃO
-        return !bloco || ['Lista de células', 'Reuniões', 'Relatórios', 'Painel Geral'].includes(bloco);
+        return !bloco || ['Lista de células', 'Reuniões', 'Estudos', 'Relatórios', 'Painel Geral'].includes(bloco);
       }
       if (modulo === 'Financeiro') return false; // RESTRIÇÃO TOTAL
       if (modulo === 'Utilitários') {
@@ -1012,6 +1012,7 @@ export default function App() {
     ['lista', 'Lista de células'],
     ['adicionar', 'Nova célula'],
     ['reunioes', 'Reuniões'],
+    ['estudos', 'Estudos'],
     ['relatorios', 'Relatórios']
   ].filter(([id, label]) => hasAccess('Células', label)), [hasAccess]);
 
@@ -1634,6 +1635,7 @@ export default function App() {
         if (celulaSelecionadaId) return 'Detalhes da Célula';
         if (celulasSubmenu === 'lista') return 'Lista de Células';
         if (celulasSubmenu === 'reunioes') return 'Reuniões de Célula';
+        if (celulasSubmenu === 'estudos') return 'Estudos de Célula';
         if (celulasSubmenu === 'relatorios') return 'Relatórios de Células';
         return 'Células';
       }

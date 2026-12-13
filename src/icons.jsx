@@ -70,6 +70,7 @@ export const MenuIcons = {
   'c-lista': <ClipboardList className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'c-adicionar': <PlusCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'c-reunioes': <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  'c-estudos': <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'c-relatorios': <BarChart3 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
 
   // Submenus Financeiro
@@ -126,7 +127,7 @@ export const MenuIcons = {
 // Mapa de submenus → chave de ícone
 export const submenuIconKey = {
   pessoas: { todos: 'p-todos', adicionar: 'p-adicionar', link_publico: 'p-link_publico', inativos: 'p-inativos', aniversariantes: 'p-aniversariantes', cargo: 'p-cargo', zona: 'p-zona', atuacao: 'p-atuacao', relatorios: 'p-relatorios' },
-  celulas:  { painel: 'c-painel', lista: 'c-lista', adicionar: 'c-adicionar', reunioes: 'c-reunioes', relatorios: 'c-relatorios' },
+  celulas:  { painel: 'c-painel', lista: 'c-lista', adicionar: 'c-adicionar', reunioes: 'c-reunioes', estudos: 'c-estudos', relatorios: 'c-relatorios' },
   financeiro: { resumo: 'f-resumo', transacoes: 'f-transacoes', relatorios: 'f-relatorios', historico: 'f-historico', categorias: 'f-categorias', contas: 'f-contas', importar: 'f-importar' },
   escolas: { resumo: 'e-resumo', cursos: 'e-cursos', turmas: 'e-turmas', disciplinas: 'e-disciplinas', professores: 'e-professores', alunos: 'e-alunos', aulas: 'e-aulas', avaliacoes: 'e-avaliacoes', 'ficha-aluno': 'e-ficha-aluno', inscricoes: 'e-inscricoes' },
   gestao: { dashboard: 'e-resumo', config: 'p-todos', escalas: 'a-calendario', relatorios: 'e-avaliacoes', historico: 'f-historico' },

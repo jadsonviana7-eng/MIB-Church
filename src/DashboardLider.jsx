@@ -6,10 +6,16 @@ import CarteirinhaMembroModal from './CarteirinhaMembroModal';
 import {
   Calendar, Gift, Wallet, Music, Heart,
   ArrowRight, Sparkles, ChevronRight, CheckCircle2, 
-  ShieldAlert, Users, MessageSquare, Plus, UserPlus, BookOpen, ExternalLink, CreditCard
+  ShieldAlert, Users, MessageSquare, Plus, UserPlus, BookOpen, ExternalLink, CreditCard, Lock, Unlock
 } from 'lucide-react';
 import { normalizarTexto } from './churchUtils';
 import { buscarDuplicidadeBanco, interpretarErroDuplicidadeBanco } from './duplicateUtils';
+import {
+  carregarEstudosELiberacoes,
+  classificarEstudosParaLider,
+  formatarDataBR,
+  formatarNumeroEstudo
+} from './utils/estudosCelulaUtils';
 
 
 export default function DashboardLider({
@@ -29,6 +35,7 @@ export default function DashboardLider({
   const [ultimasContribuicoes, setUltimasContribuicoes] = useState([]);
   const [visitantes, setVisitantes] = useState([]);
   const [carregandoVisitantes, setCarregandoVisitantes] = useState(false);
+  const [estudosResumo, setEstudosResumo] = useState({ maisRecenteBloqueado: null, estudosDisponiveis: [], totalAtivos: 0 });
   const [loading, setLoading] = useState(true);
   const [avisoAtivoIdx, setAvisoAtivoIdx] = useState(0);
 
@@ -210,6 +217,15 @@ export default function DashboardLider({
         if (errVis) console.error("Erro ao carregar visitantes:", errVis);
         setVisitantes(visitantesRaw || []);
         setCarregandoVisitantes(false);
+
+        // 5. Carregar Estudos Semanais & Status de Liberação da Célula
+        const resEstudos = await carregarEstudosELiberacoes([String(minhaCelula.id)]);
+        const classif = classificarEstudosParaLider(
+          resEstudos.estudos || [],
+          resEstudos.liberacoes || [],
+          [String(minhaCelula.id)]
+        );
+        setEstudosResumo(classif);
       }
     } catch (err) {
       console.error("Erro ao carregar dados do dashboard do líder:", err);
@@ -543,16 +559,91 @@ export default function DashboardLider({
           </button>
 
           <button
-            onClick={() => onNavigate('celulas')}
-            className="group bg-white dark:bg-[#131d31] border border-slate-100 dark:border-[#24334f] rounded-2xl p-4 flex flex-col items-center justify-center gap-2 hover:border-slate-200 dark:hover:border-slate-600 hover:shadow-md transition-all active:scale-95 cursor-pointer text-center"
+            onClick={() => onNavigate('celulas', 'estudos')}
+            className="group bg-white dark:bg-[#131d31] border border-slate-100 dark:border-[#24334f] rounded-2xl p-4 flex flex-col items-center justify-center gap-2 hover:border-emerald-200 dark:hover:border-emerald-500/50 hover:shadow-md transition-all active:scale-95 cursor-pointer text-center"
           >
-            <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-[#1c2b4a] text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-[#2b3954] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <ArrowRight size={20} strokeWidth={2.5} />
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-100/60 dark:border-emerald-800/60 flex items-center justify-center group-hover:scale-110 transition-transform relative">
+              <BookOpen size={20} strokeWidth={2.5} />
+              {estudosResumo.maisRecenteBloqueado && (
+                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#131d31]" />
+              )}
             </div>
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Minha Célula</span>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Estudos da Célula</span>
           </button>
         </div>
       </div>
+
+      {/* BANNER MOTIVACIONAL DO ESTUDO SEMANAL */}
+      {(estudosResumo.maisRecenteBloqueado || estudosResumo.estudosDisponiveis.length > 0) && (
+        <div
+          className={`rounded-3xl p-4 sm:p-5 border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            estudosResumo.maisRecenteBloqueado
+              ? 'bg-gradient-to-r from-[#0f172a] via-[#1e293b] to-[#1e3a8a] text-white border-amber-400/35'
+              : 'bg-gradient-to-r from-emerald-50 to-teal-50/70 dark:from-emerald-950/35 dark:to-[#131d31] text-slate-800 dark:text-slate-100 border-emerald-200 dark:border-emerald-800/50'
+          }`}
+        >
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                estudosResumo.maisRecenteBloqueado
+                  ? 'bg-amber-400/20 text-amber-300 border border-amber-300/30'
+                  : 'bg-emerald-600 text-white shadow-sm'
+              }`}
+            >
+              {estudosResumo.maisRecenteBloqueado ? <Lock size={22} /> : <Unlock size={22} />}
+            </div>
+            <div className="min-w-0">
+              {estudosResumo.maisRecenteBloqueado ? (
+                <>
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider mb-1">
+                    Estudo {formatarNumeroEstudo(estudosResumo.maisRecenteBloqueado.numero_sequencial)} · Postado em {formatarDataBR(estudosResumo.maisRecenteBloqueado.data_postagem)}
+                  </span>
+                  <h4 className="text-sm sm:text-base font-black leading-snug">
+                    Novo Estudo da Semana Bloqueado
+                  </h4>
+                  <p className="text-xs text-blue-100/85 mt-0.5">
+                    Salve o relatório da reunião desta semana para desbloquear automaticamente o novo estudo!
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
+                    Estudo {formatarNumeroEstudo(estudosResumo.estudosDisponiveis[0].numero_sequencial)} Liberado · {estudosResumo.estudosDisponiveis.length} disponíveis
+                  </span>
+                  <h4 className="text-sm sm:text-base font-extrabold truncate">
+                    {estudosResumo.estudosDisponiveis[0].titulo}
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    Postado em {formatarDataBR(estudosResumo.estudosDisponiveis[0].data_postagem)} · Toque para ler ou baixar
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {estudosResumo.maisRecenteBloqueado ? (
+              <button
+                type="button"
+                onClick={() => setIsModalReuniaoAberto(true)}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition shadow-md"
+              >
+                <Unlock size={14} strokeWidth={2.5} />
+                <span>Lançar Relatório</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('celulas', 'estudos')}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition shadow-sm"
+              >
+                <BookOpen size={14} />
+                <span>Acessar Estudos</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* DASHBOARD CONTENT GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -764,6 +855,8 @@ export default function DashboardLider({
           celulas={celulas}
           pessoas={pessoas}
           celulaInicial={minhaCelula.id}
+          membroLogado={membroLogado}
+          onIrParaEstudos={() => onNavigate('celulas', 'estudos')}
           onFechar={() => setIsModalReuniaoAberto(false)}
           onSalvo={() => {
             setIsModalReuniaoAberto(false);

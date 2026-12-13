@@ -43,7 +43,7 @@ const MOTIVOS_EXCLUSAO = [
 const MODULOS_SISTEMA = [
   { modulo: 'Visão Geral', blocos: ['Dashboard', 'Indicadores e gráficos'] },
   { modulo: 'Pessoas', blocos: ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro'] },
-  { modulo: 'Células', blocos: ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula'] },
+  { modulo: 'Células', blocos: ['Lista de células', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula'] },
   { modulo: 'Financeiro', blocos: ['Resumo', 'Transações', 'Receitas', 'Contribuições', 'Relatórios financeiros', 'Categorias', 'Contas/Caixas', 'Importar', 'Gestor financeiro'] },
   { modulo: 'Escolas', blocos: ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas'] },
   { modulo: 'Agenda', blocos: ['Calendário', 'Eventos'] },
@@ -155,7 +155,7 @@ function calcularPermissoesPorPerfil(membro) {
   if (chave.includes('admin')) {
     push('Visão Geral', ['Dashboard', 'Indicadores e gráficos']);
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
-    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Detalhes da célula']);
+    push('Células', ['Lista de células', 'Nova célula', 'Reuniões', 'Estudos', 'Detalhes da célula']);
     push('Configurações', ['Listas auxiliares', 'Preferências do sistema']);
     push('Financeiro', ['Receitas', 'Contribuições', 'Relatórios financeiros', 'Gestor financeiro']);
     push('Gestão Ministerial', ['Dashboard', 'Equipes', 'Escalas', 'Histórico', 'Relatórios', 'Configurações']);
@@ -199,7 +199,7 @@ function calcularPermissoesPorPerfil(membro) {
   }
 
   if (chave.includes('lider') || chave.includes('supervisor')) {
-    push('Células', ['Lista de células', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
+    push('Células', ['Lista de células', 'Reuniões', 'Estudos', 'Detalhes da célula', 'Membros da célula']);
     push('Pessoas', ['Ficha do membro']);
     push('Gestão Ministerial', ['Escalas (Minhas Escalas / Escalar se for Líder de Ministério)']);
     return itens;

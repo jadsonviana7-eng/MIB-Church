@@ -3,8 +3,20 @@ import { supabase } from './supabaseClient';
 import { Avatar, AvatarCelula } from './ui';
 import { montarObservacoesComMetadados, extrairMetadadosReuniao } from './reuniaoHelpers';
 import { mascaraMoeda, desmascararMoeda } from './mascaras';
+import { liberarEstudoAoSalvarRelatorio } from './utils/estudosCelulaUtils';
+import PopupEstudoLiberado from './celulas/PopupEstudoLiberado';
 
-export default function ModalLancarReuniao({ celulas, pessoas, celulaInicial = '', onFechar, onSalvo, reuniaoParaEditar, visitantesCadastrados: visitantesProp = null }) {
+export default function ModalLancarReuniao({
+  celulas,
+  pessoas,
+  celulaInicial = '',
+  onFechar,
+  onSalvo,
+  reuniaoParaEditar,
+  visitantesCadastrados: visitantesProp = null,
+  membroLogado = null,
+  onIrParaEstudos = null
+}) {
   const [celulaId, setCelulaId] = useState(celulaInicial || reuniaoParaEditar?.celula_id || '');
   const [dataReuniao, setDataReuniao] = useState(reuniaoParaEditar?.data_reuniao || new Date().toLocaleDateString('en-CA'));
   const [oferta, setOferta] = useState(reuniaoParaEditar?.oferta ? mascaraMoeda(reuniaoParaEditar.oferta * 100) : '');
@@ -16,6 +28,7 @@ export default function ModalLancarReuniao({ celulas, pessoas, celulaInicial = '
   const [enviando, setEnviando] = useState(false);
   const [visitantesCadastrados, setVisitantesCadastrados] = useState([]);
   const [visitantesCadastradosSelecionados, setVisitantesCadastradosSelecionados] = useState([]);
+  const [estudoLiberadoPopup, setEstudoLiberadoPopup] = useState(null);
 
   const celulaAtiva = useMemo(() => {
     return celulas.find(c => String(c.id) === String(celulaId));
@@ -196,6 +209,18 @@ export default function ModalLancarReuniao({ celulas, pessoas, celulaInicial = '
           const { error: erroPresenca } = await supabase.from('presencas_relatorio').insert(dadosPresenca);
           if (erroPresenca) throw erroPresenca;
         }
+
+        // Tenta liberar o novo estudo da semana para esta célula
+        const estudoDesbloqueado = await liberarEstudoAoSalvarRelatorio({
+          celulaId,
+          relatorioId: relatorioCriado?.id,
+          liderId: membroLogado?.id || celulaAtiva?.lider_id || null
+        });
+
+        if (estudoDesbloqueado) {
+          setEstudoLiberadoPopup(estudoDesbloqueado);
+          return;
+        }
       }
 
       if (onSalvo) await onSalvo();
@@ -205,6 +230,26 @@ export default function ModalLancarReuniao({ celulas, pessoas, celulaInicial = '
     } finally {
       setEnviando(false);
     }
+  }
+
+  const finalizarPosPopup = async (abrirEstudos = false) => {
+    setEstudoLiberadoPopup(null);
+    if (onSalvo) await onSalvo();
+    onFechar();
+    if (abrirEstudos && onIrParaEstudos) {
+      onIrParaEstudos();
+    }
+  };
+
+  if (estudoLiberadoPopup) {
+    return (
+      <PopupEstudoLiberado
+        estudo={estudoLiberadoPopup}
+        celulaNome={celulaAtiva?.nome || ''}
+        onFechar={() => finalizarPosPopup(false)}
+        onIrParaEstudos={onIrParaEstudos ? () => finalizarPosPopup(true) : null}
+      />
+    );
   }
 
   return (
@@ -218,9 +263,23 @@ export default function ModalLancarReuniao({ celulas, pessoas, celulaInicial = '
           <div className="p-5 overflow-y-auto space-y-4 flex-1">
             <div className="flex items-center gap-3 bg-slate-50 dark:bg-[#131d31] p-3 rounded-2xl border border-slate-200 dark:border-[#24334f] shadow-sm mb-2">
               <AvatarCelula celula={celulaAtiva} tamanho="w-12 h-12" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-0.5">Célula Selecionada</label>
-                <h3 className="text-sm sm:text-base font-black text-[#055F6D] dark:text-cyan-400 truncate leading-tight">{celulaAtiva?.nome || 'Célula não identificada'}</h3>
+                {!reuniaoParaEditar && !celulaInicial && celulas.length > 1 ? (
+                  <select
+                    value={celulaId}
+                    onChange={(e) => setCelulaId(e.target.value)}
+                    required
+                    className="w-full mt-0.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#0b1329] text-sm font-bold text-[#055F6D] dark:text-cyan-400 outline-none"
+                  >
+                    <option value="">Selecione a célula...</option>
+                    {celulas.map((c) => (
+                      <option key={c.id} value={c.id}>{c.nome}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <h3 className="text-sm sm:text-base font-black text-[#055F6D] dark:text-cyan-400 truncate leading-tight">{celulaAtiva?.nome || 'Célula não identificada'}</h3>
+                )}
               </div>
             </div>
 

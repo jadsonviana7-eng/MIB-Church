@@ -9,6 +9,7 @@ import ModalExcluirCelula from './ModalExcluirCelula';
 import ModalLancarReuniao from './ModalLancarReuniao';
 import FormularioCelula from './FormularioCelula';
 import PainelCelulas from './PainelCelulas';
+import EstudosCelulaView from './celulas/EstudosCelulaView';
 import { 
   CalendarDays, 
   Users, 
@@ -101,6 +102,10 @@ export default function CelulasModulo({
           onVerReuniao={abrirReuniao}
           membroLogado={membroLogado}
           setCelulaSelecionadaId={setCelulaSelecionadaId}
+          onIrParaEstudos={() => {
+            setCelulaSelecionadaId(null);
+            onNavigate('estudos');
+          }}
         />
         {reuniaoParaVer && (
           <ModalVerReuniao
@@ -158,7 +163,9 @@ export default function CelulasModulo({
           relatoriosCelula={relatoriosCelula}
           obterDados={obterDados}
           onVoltar={() => onNavigate('lista')}
+          onIrParaEstudos={() => onNavigate('estudos')}
           onVerReuniao={abrirReuniao}
+          membroLogado={membroLogado}
         />
         {reuniaoParaVer && (
           <ModalVerReuniao
@@ -177,6 +184,20 @@ export default function CelulasModulo({
             }}
           />
         )}
+      </div>
+    );
+  }
+
+  if (submenu === 'estudos') {
+    return (
+      <div className="pt-4 sm:pt-5 md:pt-0">
+        <EstudosCelulaView
+          celulas={celulas}
+          pessoas={pessoas}
+          membroLogado={membroLogado}
+          obterDados={obterDados}
+          onVoltar={() => onNavigate('lista')}
+        />
       </div>
     );
   }
@@ -309,7 +330,7 @@ export default function CelulasModulo({
   );
 }
 
-function ReunioesCelulas({ celulas, pessoas, relatoriosCelula, obterDados, onVoltar, onVerReuniao }) {
+function ReunioesCelulas({ celulas, pessoas, relatoriosCelula, obterDados, onVoltar, onIrParaEstudos, onVerReuniao, membroLogado }) {
   const [modalAberto, setModalAberto] = useState(false);
 
   async function handleExcluirReuniao(e, id) {
@@ -441,7 +462,14 @@ function ReunioesCelulas({ celulas, pessoas, relatoriosCelula, obterDados, onVol
         </div>
       </Card>
       {modalAberto && (
-        <ModalLancarReuniao celulas={celulas} pessoas={pessoas} onFechar={() => setModalAberto(false)} onSalvo={obterDados} />
+        <ModalLancarReuniao
+          celulas={celulas}
+          pessoas={pessoas}
+          membroLogado={membroLogado}
+          onFechar={() => setModalAberto(false)}
+          onSalvo={obterDados}
+          onIrParaEstudos={() => onIrParaEstudos && onIrParaEstudos()}
+        />
       )}
     </>
   );
@@ -1232,7 +1260,7 @@ function InfoLinha({ label, valor }) {
   );
 }
 
-function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onFechar, obterDados, breadcrumb = [], onVerReuniao, membroLogado, setCelulaSelecionadaId }) {
+function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onFechar, obterDados, breadcrumb = [], onVerReuniao, membroLogado, setCelulaSelecionadaId, onIrParaEstudos = null }) {
   // Estados de Controle Geral e Membros
   const [pessoasSelecionadas, setPessoasSelecionadas] = useState([]);
   const [salvandoModal, setSalvandoModal] = useState(false);
@@ -2156,6 +2184,8 @@ function DetalhesCelula({ celula, celulas, pessoas, zonas, relatoriosCelula, onF
           pessoas={pessoas}
           celulaInicial={celula.id}
           visitantesCadastrados={visitantes}
+          membroLogado={membroLogado}
+          onIrParaEstudos={onIrParaEstudos}
           onFechar={() => setIsModalReuniaoAberto(false)}
           onSalvo={async () => {
             await obterDados();

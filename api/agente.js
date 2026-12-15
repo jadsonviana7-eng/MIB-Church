@@ -102,9 +102,11 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
               required: false,
               schema: { type: 'string' },
               description:
-                'Ex.: status (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social)'
+                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
+            { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento.' },
+            { name: 'horas', in: 'query', schema: { type: 'integer', default: 2 }, description: 'Janela de horas retroativa para monitoramento (padrão 2h).' },
             { name: 'limite', in: 'query', schema: { type: 'integer', default: 25 } },
             {
               name: 'x-whatsapp-sender',
@@ -269,11 +271,11 @@ async function executarLeituraModulo(supabase, modulo, acao, query) {
       if (acao === 'escalas') {
         let req = supabase
           .from('escalas')
-          .select('id, titulo, mes, ano, ministerio_id, status, criado_em, ministerios(nome)')
-          .order('ano', { ascending: false })
-          .order('mes', { ascending: false })
+          .select('id, status, justificativa, pessoa_id, ministerio_id, funcao_id, evento_id, created_at, pessoas:pessoa_id(id, nome), ministerios(id, nome), ministerio_funcoes(id, nome), eventos_ministeriais(id, titulo, data_evento)')
+          .order('created_at', { ascending: false })
           .limit(limite);
         if (query?.ministerio_id) req = req.eq('ministerio_id', String(query.ministerio_id));
+        if (query?.status) req = req.eq('status', String(query.status));
         const { data, error } = await req;
         if (error) throw error;
         return { total: (data || []).length, escalas: data || [] };
@@ -530,6 +532,453 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}) {
   }
 }
 
+function obterContextoHorarioSaoPaulo(query = {}) {
+  const agora = new Date();
+  const fmtData = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+  const fmtHora = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+  const fmtDiaSemana = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short'
+  });
+
+  const hojeISO = fmtData.format(agora); // YYYY-MM-DD
+  const [anoStr, mesStr, diaStr] = hojeISO.split('-');
+  const anoAtual = Number(anoStr);
+  const mesAtual = Number(mesStr);
+  const diaMes = Number(diaStr);
+
+  const diaCurto = fmtDiaSemana.format(agora); // Sun, Mon, Tue, Wed, Thu, Fri, Sat
+  const mapaDia = { Sun: 'domingo', Mon: 'segunda', Tue: 'terca', Wed: 'quarta', Thu: 'quinta', Fri: 'sexta', Sat: 'sabado' };
+  const diaSemana = mapaDia[diaCurto] || diaCurto.toLowerCase();
+
+  let desdeISO = '';
+  if (query?.desde) {
+    const dt = new Date(String(query.desde));
+    if (!Number.isNaN(dt.getTime())) {
+      desdeISO = dt.toISOString();
+    }
+  }
+  if (!desdeISO) {
+    const horas = Math.min(168, Math.max(1, Number(query?.horas) || 2));
+    desdeISO = new Date(agora.getTime() - horas * 3600 * 1000).toISOString();
+  }
+
+  return {
+    agoraISO: agora.toISOString(),
+    hojeISO,
+    horaBrasilia: fmtHora.format(agora),
+    diaSemana,
+    diaMes,
+    mesAtual,
+    anoAtual,
+    ehDia1DoMes: diaMes === 1,
+    ehSegundaOuSexta: diaSemana === 'segunda' || diaSemana === 'sexta',
+    desdeISO
+  };
+}
+
+function extrairNomeInscricaoAgenda(dados = {}) {
+  if (!dados || typeof dados !== 'object') return 'Participante';
+  return (
+    dados.nome ||
+    dados.Nome ||
+    dados['Nome Completo'] ||
+    dados.nome_completo ||
+    Object.values(dados).find((v) => typeof v === 'string' && v.trim().length > 2) ||
+    'Participante'
+  );
+}
+
+async function executarMonitoramentoHorario(supabase, permissoes = {}, query = {}) {
+  const ctx = obterContextoHorarioSaoPaulo(query);
+  const ativo = (mod) => (permissoes[mod] || 'desativado') !== 'desativado';
+
+  const inicioMes = `${ctx.anoAtual}-${String(ctx.mesAtual).padStart(2, '0')}-01`;
+  const ultimoDiaMes = new Date(ctx.anoAtual, ctx.mesAtual, 0).getDate();
+  const fimMes = `${ctx.anoAtual}-${String(ctx.mesAtual).padStart(2, '0')}-${String(ultimoDiaMes).padStart(2, '0')}`;
+
+  const data7DiasAtras = new Date(Date.now() - 7 * 86400 * 1000).toISOString().split('T')[0];
+  const data4DiasAtras = new Date(Date.now() - 4 * 86400 * 1000).toISOString().split('T')[0];
+  const data3DiasFrente = new Date(Date.now() + 3 * 86400 * 1000).toISOString().split('T')[0];
+
+  const snapshot = {
+    contexto: ctx,
+    alertas_prioritarios: []
+  };
+
+  const tarefas = [];
+
+  // 1. MINISTERIAL: confirmações, recusas, pendentes no dia do culto e checagem do dia 1º
+  if (ativo('ministerial')) {
+    tarefas.push((async () => {
+      const [{ data: ministerios }, { data: eventosMes }, { data: escalasRaw }] = await Promise.all([
+        supabase.from('ministerios').select('id, nome'),
+        supabase
+          .from('eventos_ministeriais')
+          .select('id, titulo, data_evento')
+          .gte('data_evento', inicioMes)
+          .lte('data_evento', `${fimMes}T23:59:59`),
+        supabase
+          .from('escalas')
+          .select('id, status, justificativa, created_at, ministerio_id, evento_id, pessoas:pessoa_id(id, nome, telefone), ministerios(id, nome), ministerio_funcoes(id, nome), eventos_ministeriais(id, titulo, data_evento)')
+          .order('created_at', { ascending: false })
+          .limit(200)
+      ]);
+
+      const escalas = escalasRaw || [];
+      const escalasFuturasOuHoje = escalas.filter((e) => {
+        const dt = String(e.eventos_ministeriais?.data_evento || '').slice(0, 10);
+        return !dt || dt >= ctx.hojeISO;
+      });
+
+      const recusas = escalasFuturasOuHoje.filter(
+        (e) =>
+          ['recusado', 'falta', 'falta_justificada'].includes(String(e.status || '').toLowerCase()) &&
+          !String(e.justificativa || '').includes('[SUBSTITUIDO_POR:')
+      );
+
+      const confirmadas = escalasFuturasOuHoje.filter(
+        (e) => String(e.status || '').toLowerCase() === 'confirmado'
+      );
+
+      const pendentesHoje = escalas.filter((e) => {
+        const dt = String(e.eventos_ministeriais?.data_evento || '').slice(0, 10);
+        return dt === ctx.hojeISO && String(e.status || '').toLowerCase() === 'pendente';
+      });
+
+      const eventosMesIds = new Set((eventosMes || []).map((ev) => String(ev.id)));
+      const escalasDoMes = escalas.filter((e) => eventosMesIds.has(String(e.evento_id)));
+      const minComEscalaNoMes = new Set(escalasDoMes.map((e) => String(e.ministerio_id)));
+      const ministeriosSemEscalaMes = (ministerios || []).filter((m) => !minComEscalaNoMes.has(String(m.id)));
+
+      const mapEscalaResumo = (e) => ({
+        id: e.id,
+        voluntario: e.pessoas?.nome || 'Voluntário',
+        ministerio: e.ministerios?.nome || 'Ministério',
+        funcao: e.ministerio_funcoes?.nome || 'Função',
+        evento: e.eventos_ministeriais?.titulo || 'Culto',
+        data_evento: String(e.eventos_ministeriais?.data_evento || '').slice(0, 16),
+        status: e.status,
+        justificativa: e.justificativa || null
+      });
+
+      snapshot.ministerial = {
+        escalas_confirmadas_proximas: confirmadas.slice(0, 30).map(mapEscalaResumo),
+        escalas_recusadas_ou_faltas: recusas.map(mapEscalaResumo),
+        escalas_pendentes_hoje: pendentesHoje.map(mapEscalaResumo),
+        checagem_mensal: {
+          mes: ctx.mesAtual,
+          ano: ctx.anoAtual,
+          eh_dia_1: ctx.ehDia1DoMes,
+          total_eventos_mes: (eventosMes || []).length,
+          total_escalas_mes: escalasDoMes.length,
+          ministerios_sem_escala: ministeriosSemEscalaMes.map((m) => m.nome),
+          alerta_escalas_nao_feitas: ctx.ehDia1DoMes && (escalasDoMes.length === 0 || ministeriosSemEscalaMes.length > 0)
+        }
+      };
+
+      if (pendentesHoje.length > 0) {
+        snapshot.alertas_prioritarios.push(
+          `Culto hoje (${ctx.hojeISO}) com ${pendentesHoje.length} escala(s) ainda PENDENTE(s) de confirmação.`
+        );
+      }
+      if (recusas.length > 0) {
+        snapshot.alertas_prioritarios.push(
+          `Há ${recusas.length} escala(s) recusada(s)/falta(s) aguardando substituição.`
+        );
+      }
+      if (ctx.ehDia1DoMes && (escalasDoMes.length === 0 || ministeriosSemEscalaMes.length > 0)) {
+        snapshot.alertas_prioritarios.push(
+          `Dia 1º do mês: escalas pendentes para ${ministeriosSemEscalaMes.length} ministério(s).`
+        );
+      }
+    })());
+  }
+
+  // 2. CÉLULAS: novos relatórios, faltas na semana, células sem relatório, novos visitantes
+  if (ativo('celulas')) {
+    tarefas.push((async () => {
+      const [
+        { data: celulasRaw },
+        { data: relatorios7dRaw },
+        { data: membrosCelulasRaw },
+        { data: visitantesRaw }
+      ] = await Promise.all([
+        supabase.from('celulas').select('id, nome, status, excluida, dia_semana'),
+        supabase
+          .from('relatorios_celula')
+          .select('id, celula_id, data_reuniao, visitantes_presentes, oferta, observacoes, created_at, celulas(nome), presencas_relatorio(count)')
+          .gte('data_reuniao', data7DiasAtras)
+          .order('data_reuniao', { ascending: false }),
+        supabase
+          .from('pessoas')
+          .select('id, nome, telefone, celula_id, status')
+          .not('celula_id', 'is', null)
+          .neq('status', 'inativo')
+          .neq('status', 'excluido')
+          .neq('status', 'visitante'),
+        supabase
+          .from('visitantes')
+          .select('id, nome, telefone, endereco, celula_id, created_at, celulas(nome)')
+          .order('created_at', { ascending: false })
+          .limit(30)
+      ]);
+
+      const celulasAtivas = (celulasRaw || []).filter((c) => c.excluida !== 'sim' && c.status !== 'inativa');
+      const relatorios7d = relatorios7dRaw || [];
+      const relIds = relatorios7d.map((r) => r.id);
+
+      let presencas7d = [];
+      if (relIds.length > 0) {
+        const { data: pData } = await supabase
+          .from('presencas_relatorio')
+          .select('relatorio_id, pessoa_id')
+          .in('relatorio_id', relIds);
+        presencas7d = pData || [];
+      }
+
+      const novosRelatorios = relatorios7d.filter(
+        (r) => r.created_at && new Date(r.created_at) >= new Date(ctx.desdeISO)
+      );
+
+      // Membros ativos que faltaram às reuniões da última semana da sua célula
+      const faltantesPorCelula = [];
+      const celulasComRelatorioIds = new Set();
+      relatorios7d.forEach((rel) => {
+        celulasComRelatorioIds.add(String(rel.celula_id));
+        const presentesSet = new Set(
+          presencas7d.filter((p) => String(p.relatorio_id) === String(rel.id)).map((p) => String(p.pessoa_id))
+        );
+        const membrosDaCelula = (membrosCelulasRaw || []).filter(
+          (m) => String(m.celula_id) === String(rel.celula_id)
+        );
+        const ausentes = membrosDaCelula
+          .filter((m) => !presentesSet.has(String(m.id)))
+          .map((m) => ({ id: m.id, nome: m.nome, telefone: m.telefone || null }));
+
+        if (ausentes.length > 0) {
+          faltantesPorCelula.push({
+            relatorio_id: rel.id,
+            celula_id: rel.celula_id,
+            celula: rel.celulas?.nome || 'Célula',
+            data_reuniao: rel.data_reuniao,
+            total_membros_celula: membrosDaCelula.length,
+            total_faltantes: ausentes.length,
+            faltantes: ausentes
+          });
+        }
+      });
+
+      const celulasSemRelatorio7d = celulasAtivas
+        .filter((c) => !celulasComRelatorioIds.has(String(c.id)))
+        .map((c) => ({ id: c.id, nome: c.nome, dia_semana: c.dia_semana || null }));
+
+      const novosVisitantesCelulas = (visitantesRaw || [])
+        .filter((v) => v.created_at && new Date(v.created_at) >= new Date(ctx.desdeISO))
+        .map((v) => ({
+          id: v.id,
+          nome: v.nome,
+          telefone: v.telefone || null,
+          celula: v.celulas?.nome || 'Célula',
+          created_at: v.created_at
+        }));
+
+      snapshot.celulas = {
+        novos_relatorios_reuniao: novosRelatorios.map((r) => ({
+          id: r.id,
+          celula: r.celulas?.nome || 'Célula',
+          data_reuniao: r.data_reuniao,
+          presentes: r.presencas_relatorio?.[0]?.count || 0,
+          visitantes: Number(r.visitantes_presentes || 0),
+          created_at: r.created_at
+        })),
+        faltantes_semanais: faltantesPorCelula,
+        celulas_sem_relatorio_ultimos_7_dias: celulasSemRelatorio7d,
+        novos_visitantes_celulas: novosVisitantesCelulas
+      };
+
+      if (novosRelatorios.length > 0) {
+        snapshot.alertas_prioritarios.push(`${novosRelatorios.length} novo(s) relatório(s) de reunião de célula recebido(s).`);
+      }
+      if (novosVisitantesCelulas.length > 0) {
+        snapshot.alertas_prioritarios.push(`${novosVisitantesCelulas.length} novo(s) visitante(s) cadastrado(s) em células.`);
+      }
+    })());
+  }
+
+  // 3. UTILITÁRIOS: visitantes dos cultos (domingo/quinta) e novos pedidos de oração
+  if (ativo('utilitarios')) {
+    tarefas.push((async () => {
+      const [{ data: visCultoRaw }, { data: oracoesRaw }] = await Promise.all([
+        supabase
+          .from('visitantes_culto')
+          .select('id, nome, telefone, culto, data, quantas_vezes, esta_de_passagem, observacoes, created_at')
+          .gte('data', data4DiasAtras)
+          .order('created_at', { ascending: false })
+          .limit(40),
+        supabase
+          .from('pedidos_oracao')
+          .select('id, pedido, urgente, created_at, pessoas(nome)')
+          .gte('created_at', ctx.desdeISO)
+          .order('created_at', { ascending: false })
+          .limit(20)
+      ]);
+
+      const visCulto = visCultoRaw || [];
+      const visDomQui = visCulto.filter((v) => {
+        const dtStr = String(v.data || '').slice(0, 10);
+        const dt = dtStr ? new Date(`${dtStr}T12:00:00-03:00`) : null;
+        const dw = dt && !Number.isNaN(dt.getTime()) ? dt.getDay() : -1; // 0 = Domingo, 4 = Quinta
+        const cultoTxt = String(v.culto || '').toLowerCase();
+        return dw === 0 || dw === 4 || cultoTxt.includes('domingo') || cultoTxt.includes('quinta');
+      });
+
+      snapshot.utilitarios = {
+        checagem_segunda_ou_sexta_ativa: ctx.ehSegundaOuSexta,
+        visitantes_cultos_domingo_quinta_ultimos_4d: visDomQui,
+        todos_visitantes_culto_ultimos_4d: visCulto,
+        novos_pedidos_oracao: (oracoesRaw || []).map((o) => ({
+          id: o.id,
+          solicitante: o.pessoas?.nome || 'Membro / Anônimo',
+          pedido: o.pedido,
+          urgente: Boolean(o.urgente),
+          created_at: o.created_at
+        }))
+      };
+
+      if (ctx.ehSegundaOuSexta && visDomQui.length > 0) {
+        snapshot.alertas_prioritarios.push(
+          `Checagem (${ctx.diaSemana}): ${visDomQui.length} visitante(s) registrado(s) nos cultos de domingo/quinta recentes.`
+        );
+      }
+      if ((oracoesRaw || []).length > 0) {
+        snapshot.alertas_prioritarios.push(`${oracoesRaw.length} novo(s) pedido(s) de oração registrado(s).`);
+      }
+    })());
+  }
+
+  // 4. PESSOAS: aniversariantes do dia e cadastros pendentes de aprovação
+  if (ativo('pessoas')) {
+    tarefas.push((async () => {
+      const [{ data: pessoasNasc }, { data: pendentes }] = await Promise.all([
+        supabase
+          .from('pessoas')
+          .select('id, nome, telefone, data_nascimento, cargo')
+          .eq('status', 'ativo')
+          .not('data_nascimento', 'is', null),
+        supabase
+          .from('pessoas')
+          .select('id, nome, telefone, created_at')
+          .eq('status', 'pendente')
+          .order('created_at', { ascending: false })
+          .limit(20)
+      ]);
+
+      const aniversariantesHoje = (pessoasNasc || [])
+        .filter((p) => {
+          const partes = String(p.data_nascimento || '').split('-');
+          return partes.length === 3 && Number(partes[1]) === ctx.mesAtual && Number(partes[2]) === ctx.diaMes;
+        })
+        .map((p) => ({ id: p.id, nome: p.nome, telefone: p.telefone || null, cargo: p.cargo || null }));
+
+      snapshot.pessoas = {
+        aniversariantes_hoje: aniversariantesHoje,
+        cadastros_aguardando_aprovacao: pendentes || []
+      };
+
+      if (aniversariantesHoje.length > 0) {
+        snapshot.alertas_prioritarios.push(
+          `Hoje há ${aniversariantesHoje.length} aniversariante(s): ${aniversariantesHoje.map((a) => a.nome).join(', ')}.`
+        );
+      }
+      if ((pendentes || []).length > 0) {
+        snapshot.alertas_prioritarios.push(`${pendentes.length} cadastro(s) aguardando aprovação em Pessoas.`);
+      }
+    })());
+  }
+
+  // 5. AGENDA: novas inscrições em eventos e eventos próximos
+  if (ativo('agenda')) {
+    tarefas.push((async () => {
+      const [{ data: inscRaw }, { data: proxEventos }] = await Promise.all([
+        supabase
+          .from('agenda_inscricoes')
+          .select('id, evento_id, dados_inscricao, status_pagamento, created_at, agenda_eventos(titulo, data_inicio)')
+          .gte('created_at', ctx.desdeISO)
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('agenda_eventos')
+          .select('id, titulo, data_inicio, local_nome, vagas')
+          .gte('data_inicio', ctx.hojeISO)
+          .lte('data_inicio', data3DiasFrente)
+          .order('data_inicio', { ascending: true })
+      ]);
+
+      const novasInscricoes = (inscRaw || []).map((i) => ({
+        id: i.id,
+        participante: extrairNomeInscricaoAgenda(i.dados_inscricao),
+        evento: i.agenda_eventos?.titulo || 'Evento',
+        data_evento: i.agenda_eventos?.data_inicio || null,
+        status_pagamento: i.status_pagamento || null,
+        created_at: i.created_at
+      }));
+
+      snapshot.agenda = {
+        novas_inscricoes_eventos: novasInscricoes,
+        eventos_proximos_3_dias: proxEventos || []
+      };
+
+      if (novasInscricoes.length > 0) {
+        snapshot.alertas_prioritarios.push(`${novasInscricoes.length} nova(s) inscrição(ões) em eventos.`);
+      }
+    })());
+  }
+
+  // 6. ESCOLAS (extra): inscrições pendentes de cursos
+  if (ativo('escolas')) {
+    tarefas.push((async () => {
+      const { data } = await supabase
+        .from('inscricoes_publicas')
+        .select('id, nome_candidato, created_at, turmas(nome)')
+        .eq('status_analise', 'pendente')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      snapshot.escolas = {
+        inscricoes_cursos_pendentes: data || []
+      };
+    })());
+  }
+
+  // 7. SOCIAL (extra): novos compromissos de doação de alimentos
+  if (ativo('social')) {
+    tarefas.push((async () => {
+      const { data } = await supabase
+        .from('social_lista_alimentos_compromissos')
+        .select('id, doador_nome, doador_telefone, item_nome, quantidade, unidade, data_entrega, status, criado_em')
+        .gte('criado_em', ctx.desdeISO)
+        .order('criado_em', { ascending: false })
+        .limit(20);
+      snapshot.social = {
+        novos_compromissos_alimentos: data || []
+      };
+    })());
+  }
+
+  await Promise.all(tarefas);
+  return snapshot;
+}
+
 export async function executarRequisicaoAgente({ method = 'GET', query = {}, headers = {}, body = {}, env = process.env, ip = '' }) {
   const m = String(method || 'GET').toUpperCase();
 
@@ -731,13 +1180,54 @@ export async function executarRequisicaoAgente({ method = 'GET', query = {}, hea
 
   const permissoes = chave.modulos_permissoes || {};
 
-  // Endpoint de status/descoberta dos módulos liberados
+  // Endpoint de status/descoberta dos módulos liberados e monitoramento consolidado
   if (modulo === 'sistema') {
     const mapaSeguro = {};
     for (const mod of MODULOS_AGENTE) {
       mapaSeguro[mod] = permissoes[mod] || 'desativado';
     }
     mapaSeguro.financeiro = 'bloqueado_permanente';
+
+    if (acao === 'monitoramento') {
+      try {
+        const monitoramento = await executarMonitoramentoHorario(supabase, permissoes, query);
+        await Promise.all([
+          supabase
+            .from('agente_api_chaves')
+            .update({
+              ultimo_uso_em: new Date().toISOString(),
+              total_requisicoes: (Number(chave.total_requisicoes) || 0) + 1
+            })
+            .eq('id', chave.id),
+          registrarLogAgente(supabase, {
+            chave_id: chave.id,
+            chave_nome: chave.nome,
+            telefone_remetente: telefoneRemetente || null,
+            modulo: 'sistema',
+            acao: 'monitoramento',
+            metodo: m,
+            status_http: 200,
+            sucesso: true,
+            resumo: 'Monitoramento horário consolidado executado.',
+            ip_origem: ip || null
+          })
+        ]);
+        return {
+          status: 200,
+          data: {
+            ok: true,
+            agente: chave.nome,
+            modulos_autorizados: mapaSeguro,
+            ...monitoramento
+          }
+        };
+      } catch (err) {
+        return {
+          status: 500,
+          data: { ok: false, error: err?.message || 'Erro ao executar monitoramento.' }
+        };
+      }
+    }
 
     await supabase
       .from('agente_api_chaves')

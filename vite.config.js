@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { lerCupomComGemini } from './api/ler-cupom-ia.js'
 import { processarAvaliacaoComGemini } from './api/corrigir-avaliacao-ia.js'
 import { gerarAvaliacaoComGemini } from './api/gerar-avaliacao-ia.js'
+import { executarRequisicaoAgente } from './api/agente.js'
 
 function sefazDevProxyPlugin(mode = 'development') {
   return {
@@ -195,6 +196,48 @@ function sefazDevProxyPlugin(mode = 'development') {
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ error: err?.message || 'Erro ao consultar SEFAZ.' }));
+        }
+      });
+
+      server.middlewares.use('/api/agente', async (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-api-key, x-whatsapp-sender, x-sender-phone');
+
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 200;
+          res.end();
+          return;
+        }
+
+        try {
+          const urlObj = new URL(req.url || '/', 'http://localhost');
+          const query = Object.fromEntries(urlObj.searchParams.entries());
+          let body = {};
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            const chunks = [];
+            for await (const chunk of req) chunks.push(chunk);
+            const raw = Buffer.concat(chunks).toString('utf8');
+            if (raw) body = JSON.parse(raw);
+          }
+
+          const envAtual = loadEnv(mode, process.cwd(), '');
+          const resultado = await executarRequisicaoAgente({
+            method: req.method,
+            query,
+            headers: req.headers || {},
+            body,
+            env: { ...process.env, ...envAtual },
+            ip: req.socket?.remoteAddress || ''
+          });
+
+          res.statusCode = resultado.status;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(resultado.data));
+        } catch (err) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro interno no proxy /api/agente.' }));
         }
       });
     }

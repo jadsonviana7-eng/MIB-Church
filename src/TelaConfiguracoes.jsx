@@ -9,7 +9,7 @@ import {
 } from './mascaras';
 import {
   Building2, MapPin, Briefcase, CreditCard, Search, X, Check, Trash2, Edit2, Palette, Sun, Moon, Globe, Activity, Bell, Smartphone,
-  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award, Fingerprint, KeyRound
+  ArrowRight, User, Clock, FileText, Database, ShieldCheck, Filter, LayoutGrid, List, ChevronLeft, Award, Fingerprint, KeyRound, Bot
 } from 'lucide-react';
 import {
   OPCOES_EXPIRACAO_SESSAO,
@@ -27,6 +27,7 @@ import {
 import { aplicarTema } from './themeUtils';
 import EditorCarteirinhaConfig from './EditorCarteirinhaConfig';
 import PainelWhatsAppConfig from './PainelWhatsAppConfig';
+import PainelAgenteApiConfig from './PainelAgenteApiConfig';
 import { isBadgingSupported, getBadgePermissionStatus, requestBadgePermission, setAppBadge, clearAppBadge, isStandalone, syncAndroidNotificationBadge } from './badgeUtils';
 import { 
   formatarDataHoraAuditoria, 
@@ -692,6 +693,15 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
             icon: Smartphone,
             corIcone: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/60',
             corBordaHover: 'hover:border-emerald-300 dark:hover:border-emerald-600/70',
+            badge: null,
+          },
+          {
+            id: 'agente_api',
+            label: 'Agente IA / API',
+            desc: 'Chave para Muse, WhatsApp e módulos autorizados',
+            icon: Bot,
+            corIcone: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border-indigo-200/70 dark:border-indigo-800/60',
+            corBordaHover: 'hover:border-indigo-300 dark:hover:border-indigo-600/70',
             badge: null,
           },
         ]
@@ -2329,6 +2339,11 @@ export default function TelaConfiguracoes({ membroLogado, onFechar }) {
           {/* ── ABA: WHATSAPP AUTOMÁTICO ── */}
           {abaAtiva === 'whatsapp' && eAdminOuPastor && (
             <PainelWhatsAppConfig />
+          )}
+
+          {/* ── ABA: AGENTE IA / API (MUSE / WHATSAPP) ── */}
+          {abaAtiva === 'agente_api' && eAdminOuPastor && (
+            <PainelAgenteApiConfig membroLogado={membroLogado} />
           )}
 
         </div>

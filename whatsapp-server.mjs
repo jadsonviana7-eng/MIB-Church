@@ -45,7 +45,11 @@ const AUTH_DIR = path.join(__dirname, "whatsapp_auth_session");
 const BRIDGE_TABLE = "whatsapp_bridge_mib";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
-const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || "";
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  "";
 const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 let sock = null;
@@ -259,6 +263,44 @@ async function sendTextMessageToPhone({ phone, text }) {
   return { jid };
 }
 
+async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
+  if (connectionStatus !== "connected" || !sock) {
+    throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
+  }
+  const lista = Array.isArray(items) ? items.slice(0, 25) : [];
+  if (lista.length === 0) {
+    throw new Error("Nenhum destinatário informado no lote.");
+  }
+
+  const baseDelay = Math.max(3500, Math.min(15000, Number(delayMs) || 4500));
+  let enviados = 0;
+  let falhas = 0;
+  const detalhes = [];
+
+  for (let i = 0; i < lista.length; i++) {
+    const item = lista[i] || {};
+    const phone = item.phone || item.telefone;
+    const text = item.text || item.mensagem;
+
+    try {
+      const res = await sendTextMessageToPhone({ phone, text });
+      enviados++;
+      detalhes.push({ phone, ok: true, jid: res.jid });
+    } catch (err) {
+      falhas++;
+      detalhes.push({ phone, ok: false, error: err?.message || "Erro ao enviar" });
+    }
+
+    if (i < lista.length - 1) {
+      const pausa = baseDelay + Math.floor(Math.random() * 2500);
+      await new Promise((r) => setTimeout(r, pausa));
+    }
+  }
+
+  console.log(`[WhatsApp MIB] Lote concluído: ${enviados} enviada(s), ${falhas} falha(s).`);
+  return { enviados, falhas, total: lista.length, detalhes };
+}
+
 async function pollSupabaseBridgeCommands() {
   if (!supabase || isProcessingBridge) return;
   isProcessingBridge = true;
@@ -298,6 +340,16 @@ async function pollSupabaseBridgeCommands() {
 
     console.log(`[WhatsApp Bridge] Processando comando remoto: ${cmd.action}`);
 
+    if (cmd.action === "send-batch") {
+      await supabase
+        .from(BRIDGE_TABLE)
+        .update({
+          pending_cmd: { ...cmd, status: "processing" },
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", 1);
+    }
+
     let updatedCmd;
     try {
       let resultData = {};
@@ -315,6 +367,11 @@ async function pollSupabaseBridgeCommands() {
         resultData = await sendTextMessageToPhone({
           phone: cmd.phone,
           text: cmd.text
+        });
+      } else if (cmd.action === "send-batch") {
+        resultData = await sendBatchMessagesSafely({
+          items: cmd.items,
+          delayMs: cmd.delayMs
         });
       } else if (cmd.action === "logout") {
         if (sock) await sock.logout().catch(() => {});
@@ -573,6 +630,41 @@ const server = http.createServer(async (req, res) => {
       console.error("[WhatsApp MIB] Erro ao enviar mensagem:", err);
       res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar mensagem no WhatsApp" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/send-batch") {
+    try {
+      const payload = await readJsonBody(req);
+      const items = Array.isArray(payload?.items) ? payload.items.slice(0, 25) : [];
+      if (items.length === 0) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "Nenhum destinatário informado." }));
+        return;
+      }
+      if (connectionStatus !== "connected" || !sock) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "WhatsApp desconectado." }));
+        return;
+      }
+
+      if (payload?.async !== false) {
+        sendBatchMessagesSafely({ items, delayMs: payload?.delayMs }).catch((err) => {
+          console.error("[WhatsApp MIB] Erro no lote assíncrono:", err);
+        });
+        res.writeHead(202, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true, enfileirado: true, total: items.length }));
+        return;
+      }
+
+      const result = await sendBatchMessagesSafely({ items, delayMs: payload?.delayMs });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      console.error("[WhatsApp MIB] Erro ao processar lote:", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err.message || "Falha no envio em lote" }));
     }
     return;
   }

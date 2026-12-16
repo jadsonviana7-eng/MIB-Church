@@ -64,6 +64,12 @@ const MODULOS_CONFIG_LISTA = [
     nome: 'Social',
     desc: 'Vaquinhas, listas de alimentos e beneficiários cadastrados.',
     padrao: 'leitura'
+  },
+  {
+    id: 'whatsapp',
+    nome: 'WhatsApp da Igreja (Envios)',
+    desc: 'Permite ao agente disparar mensagens aos membros pelo WhatsApp oficial conectado da igreja (100% gratuito, sem usar seu número pessoal).',
+    padrao: 'leitura_escrita'
   }
 ];
 
@@ -112,6 +118,7 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
   const [gerandoChave, setGerandoChave] = useState(false);
   const [copiadoItem, setCopiadoItem] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [whatsappBridgeInfo, setWhatsappBridgeInfo] = useState({ conectado: false, usuario: '' });
 
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const endpointApi = `${originUrl}/api/agente`;
@@ -120,7 +127,7 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
   const carregarDados = useCallback(async () => {
     setCarregando(true);
     try {
-      const [{ data: chaves, error: errChave }, { data: listaLogs, error: errLogs }] = await Promise.all([
+      const [{ data: chaves, error: errChave }, { data: listaLogs, error: errLogs }, { data: bridgeRow }] = await Promise.all([
         supabase
           .from('agente_api_chaves')
           .select('*')
@@ -130,8 +137,20 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
           .from('agente_api_logs')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(20)
+          .limit(20),
+        supabase
+          .from('whatsapp_bridge_mib')
+          .select('bridge_status')
+          .eq('id', 1)
+          .maybeSingle()
       ]);
+
+      const bs = bridgeRow?.bridge_status || {};
+      const bridgeRecente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
+      setWhatsappBridgeInfo({
+        conectado: Boolean(bridgeRecente && bs.connected),
+        usuario: bs.user?.id || bs.user?.name || ''
+      });
 
       if (errChave) {
         const msg = String(errChave.message || errChave.code || '');
@@ -702,10 +721,21 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
                             : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                       }`}
                     >
-                      {nivel === 'leitura_escrita' ? 'Leitura + Criação' : nivel === 'leitura' ? 'Somente Leitura' : 'Desativado'}
+                      {nivel === 'leitura_escrita'
+                        ? (mod.id === 'whatsapp' ? 'Envios Liberados' : 'Leitura + Criação')
+                        : nivel === 'leitura'
+                          ? (mod.id === 'whatsapp' ? 'Somente Status' : 'Somente Leitura')
+                          : 'Desativado'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{mod.desc}</p>
+                  {mod.id === 'whatsapp' && (
+                    <p className={`text-[10px] font-bold mt-1.5 ${whatsappBridgeInfo.conectado ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {whatsappBridgeInfo.conectado
+                        ? `Servidor WhatsApp conectado (${whatsappBridgeInfo.usuario || 'ativo'})`
+                        : 'Servidor WhatsApp offline — conecte em Configurações → WhatsApp Automático'}
+                    </p>
+                  )}
                 </div>
 
                 <select
@@ -714,8 +744,8 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#0b1329] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   <option value="desativado">Desativado (Bloqueado)</option>
-                  <option value="leitura">Somente Leitura (Consultar)</option>
-                  <option value="leitura_escrita">Leitura + Criação Segura</option>
+                  <option value="leitura">{mod.id === 'whatsapp' ? 'Somente Status da Conexão' : 'Somente Leitura (Consultar)'}</option>
+                  <option value="leitura_escrita">{mod.id === 'whatsapp' ? 'Envios Liberados (Membros via Igreja)' : 'Leitura + Criação Segura'}</option>
                 </select>
               </div>
             );

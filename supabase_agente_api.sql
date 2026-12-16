@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS public.agente_api_chaves (
     "escolas": "leitura",
     "agenda": "leitura_escrita",
     "utilitarios": "leitura_escrita",
-    "social": "leitura"
+    "social": "leitura",
+    "whatsapp": "leitura_escrita"
   }'::jsonb,
   ultimo_uso_em TIMESTAMPTZ,
   total_requisicoes INTEGER NOT NULL DEFAULT 0,

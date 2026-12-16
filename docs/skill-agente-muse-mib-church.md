@@ -124,3 +124,50 @@ Escreva mensagens **limpas, objetivas e sem poluição visual**, agrupadas em um
 ```
 
 > Omita automaticamente qualquer seção que não tiver novidades na execução atual.
+
+---
+
+## 6. Envio Direto aos Membros pelo WhatsApp Oficial da Igreja (100% Gratuito)
+
+Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um envio automático como felicitações de aniversário, lembrete de escalas, boas-vindas a visitantes ou avisos de célula), você **NÃO precisa pedir ao Pastor para reenviar**. Envie diretamente usando o WhatsApp oficial da igreja conectado via servidor gratuito (`whatsapp-server.mjs`):
+
+### 6.1 Verificar se o WhatsApp da igreja está conectado
+- **GET** `https://<SEU-DOMINIO-VERCEL>/api/agente?modulo=whatsapp&acao=status`
+- Confira `conectado === true` antes de disparar.
+
+### 6.2 Enviar para 1 membro
+- **POST** `https://<SEU-DOMINIO-VERCEL>/api/agente`
+- Body JSON:
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "telefone": "(82) 9 9999-9999",
+    "mensagem": "Shalom, Maria! Desejamos um feliz aniversário cheio das bênçãos de Deus!"
+  }
+}
+```
+*(Você também pode passar `"pessoa_id": "<ID>"` em vez de `"telefone"` para o servidor buscar o número direto no cadastro).*
+
+### 6.3 Enviar em lote para vários membros (com fila anti-bloqueio automática)
+- Envie **no máximo 20 destinatários por chamada**. O servidor aplica pausa aleatória de **4,5s a 7,0s** entre cada envio para proteger o número da igreja:
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "mensagens": [
+      { "telefone": "(82) 9 9999-1111", "mensagem": "Shalom, João! Lembrete da sua escala hoje às 19h." },
+      { "telefone": "(82) 9 9999-2222", "mensagem": "Shalom, Ana! Lembrete da sua escala hoje às 19h." }
+    ]
+  }
+}
+```
+
+### Regras de Uso Responsável
+- Nunca dispare mensagens em massa sem solicitação ou regra autorizada pelo Pastor/Admin.
+- Nunca inclua dados financeiros nem informações confidenciais de terceiros nas mensagens enviadas a membros.
+- Para mensagens automáticas de escala/aniversário/visitante, use saudação cordial e clara identificando a **MIB Church**.

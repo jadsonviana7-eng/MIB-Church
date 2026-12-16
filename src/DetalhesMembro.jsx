@@ -178,10 +178,19 @@ function calcularPermissoesPorPerfil(membro) {
     push('Pessoas', ['Ver todos', 'Adicionar pessoa', 'Aniversariantes', 'Relatórios', 'Ficha do membro']);
     push('Células', ['Células Ativas', 'Nova célula', 'Reuniões', 'Detalhes da célula', 'Membros da célula']);
     push('Financeiro', ['Minhas Contribuições']);
-    push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Inscrições Públicas']);
+    push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Inscrições Públicas']);
     push('Agenda', ['Eventos', 'Calendário', 'Mural de Avisos', 'Inscrições']);
     push('Utilitários', ['Escalas Ministerial', 'Relatório Semanal', 'Calculadora de Tributos', 'Teste de Temperamento', 'Pedido de Oração', 'Mural de Orações', 'Gerador de Carnê', 'Leitor de Carnê']);
     push('Gestão Ministerial', ['Dashboard', 'Equipes', 'Escalas', 'Histórico', 'Relatórios']);
+    return itens;
+  }
+
+  if (chave.includes('prof')) {
+    push('Visão Geral', ['Dashboard']);
+    push('Escolas', ['Visão Geral', 'Cursos', 'Turmas', 'Disciplinas', 'Professores', 'Alunos', 'Aulas', 'Avaliações', 'Caderneta de Notas', 'Inscrições Públicas']);
+    push('Pessoas', ['Ver todos (leitura)', 'Aniversariantes']);
+    push('Agenda', ['Calendário', 'Mural de Avisos']);
+    push('Gestão Ministerial', ['Escalas']);
     return itens;
   }
 
@@ -477,6 +486,10 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
   const [modulosExpandidos, setModulosExpandidos] = useState({});
 
   const isMembro = membroLogado?.permissao === 'membro';
+  const podeVerAvaliacoesEscolas = useMemo(
+    () => (typeof hasAccess === 'function' ? hasAccess('Escolas', 'Avaliações') : true),
+    [hasAccess]
+  );
   const [historicoPresenca, setHistoricoPresenca] = useState([]);
   const [carregandoPresenca, setCarregandoPresenca] = useState(false);
 
@@ -1298,12 +1311,17 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
   // Dynamic ABAS
   const dynamicAbas = useMemo(() => {
     if (isStudentCadernetaView) {
-      return [
+      const abasAluno = [
         { id: 'informacoes', label: 'Informações Pessoais', icon: TabIcons.informacoes },
-        { id: 'caderneta', label: 'Caderneta Escolar', icon: TabIcons.caderneta },
-        { id: 'faltas', label: 'Registro de Faltas', icon: TabIcons.faltas },
-        { id: 'crescimento', label: 'Avaliação de Crescimento', icon: TabIcons.crescimento },
       ];
+      if (podeVerAvaliacoesEscolas) {
+        abasAluno.push({ id: 'caderneta', label: 'Caderneta Escolar', icon: TabIcons.caderneta });
+      }
+      abasAluno.push({ id: 'faltas', label: 'Registro de Faltas', icon: TabIcons.faltas });
+      if (podeVerAvaliacoesEscolas) {
+        abasAluno.push({ id: 'crescimento', label: 'Avaliação de Crescimento', icon: TabIcons.crescimento });
+      }
+      return abasAluno;
     }
     const list = [
       { id: 'informacoes', label: 'Informações', icon: TabIcons.informacoes },
@@ -1314,16 +1332,16 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
     ];
     if (!isMembro) list.push({ id: 'permissoes', label: 'Permissões', icon: TabIcons.permissoes });
     return list;
-  }, [isStudentCadernetaView, isMembro]);
+  }, [isStudentCadernetaView, isMembro, podeVerAvaliacoesEscolas]);
 
   // Initialize abaAtiva based on isStudentCadernetaView
   useEffect(() => {
     if (isStudentCadernetaView) {
-      setAbaAtiva('caderneta');
+      setAbaAtiva(podeVerAvaliacoesEscolas ? 'caderneta' : 'faltas');
     } else {
       setAbaAtiva('informacoes');
     }
-  }, [isStudentCadernetaView]);
+  }, [isStudentCadernetaView, podeVerAvaliacoesEscolas]);
 
   useEffect(() => {
     if (isStudentCadernetaView) {
@@ -3535,18 +3553,20 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                       ) : (
                         <>
                           {/* 4 Cards Resumo Acadêmico */}
-                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                            <div className="p-3.5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/35 border border-blue-200/70 dark:border-blue-800/50">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
-                                Média Geral
-                              </span>
-                              <p className="text-2xl font-black text-blue-700 dark:text-blue-300 mt-1 leading-none">
-                                {boletimEscola.mediaGeral !== null ? boletimEscola.mediaGeral.toFixed(1) : '—'}
-                              </p>
-                              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1 block">
-                                Escala 0 a 10
-                              </span>
-                            </div>
+                          <div className={`grid grid-cols-2 ${podeVerAvaliacoesEscolas ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
+                            {podeVerAvaliacoesEscolas && (
+                              <div className="p-3.5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/35 border border-blue-200/70 dark:border-blue-800/50">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
+                                  Média Geral
+                                </span>
+                                <p className="text-2xl font-black text-blue-700 dark:text-blue-300 mt-1 leading-none">
+                                  {boletimEscola.mediaGeral !== null ? boletimEscola.mediaGeral.toFixed(1) : '—'}
+                                </p>
+                                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1 block">
+                                  Escala 0 a 10
+                                </span>
+                              </div>
+                            )}
 
                             <div className="p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50">
                               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
@@ -3605,7 +3625,7 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                   <thead>
                                     <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                       <th className="p-3">Disciplina</th>
-                                      <th className="p-3 text-center">Nota</th>
+                                      {podeVerAvaliacoesEscolas && <th className="p-3 text-center">Nota</th>}
                                       <th className="p-3 text-center">Frequência</th>
                                       <th className="p-3 text-center">Faltas</th>
                                       <th className="p-3 text-right">Situação</th>
@@ -3636,17 +3656,19 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
                                           <td className="p-3">
                                             <p className="font-bold text-slate-800 dark:text-slate-100">{d.nome}</p>
                                             <p className="text-[10px] text-slate-400">Prof.: {d.professor}</p>
-                                            {d.observacao && (
+                                            {podeVerAvaliacoesEscolas && d.observacao && (
                                               <p className="text-[10px] italic text-blue-600 dark:text-blue-400 mt-0.5">
                                                 Obs.: {d.observacao}
                                               </p>
                                             )}
                                           </td>
-                                          <td className="p-3 text-center">
-                                            <span className={`inline-block px-2.5 py-1 rounded-lg font-black tabular-nums ${notaCls}`}>
-                                              {d.nota !== null ? d.nota.toFixed(1) : '—'}
-                                            </span>
-                                          </td>
+                                          {podeVerAvaliacoesEscolas && (
+                                            <td className="p-3 text-center">
+                                              <span className={`inline-block px-2.5 py-1 rounded-lg font-black tabular-nums ${notaCls}`}>
+                                                {d.nota !== null ? d.nota.toFixed(1) : '—'}
+                                              </span>
+                                            </td>
+                                          )}
                                           <td className="p-3 text-center">
                                             {d.frequencia !== null ? (
                                               <div className="inline-flex flex-col items-center gap-1 min-w-[72px]">
@@ -3895,7 +3917,18 @@ function DetalhesMembro({ pessoaId: propPessoaId, turmaId: propTurmaId, onFechar
               </div>
             )}
 
-            {abaAtiva === 'caderneta' && (
+            {abaAtiva === 'caderneta' && !podeVerAvaliacoesEscolas && (
+              <div className="section-group p-8 text-center space-y-2">
+                <h3 className="text-base font-black text-rose-700 dark:text-rose-300">
+                  Acesso Restrito à Caderneta Escolar
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  Somente Professores, Pastores e Administradores possuem permissão para consultar ou lançar notas na caderneta.
+                </p>
+              </div>
+            )}
+
+            {abaAtiva === 'caderneta' && podeVerAvaliacoesEscolas && (
               <div className="section-group space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <div>
@@ -4443,6 +4476,7 @@ function AcessoSistemaPanel({
         >
           <option value="membro">Membro</option>
           <option value="lider-celula">Líder de Célula</option>
+          <option value="professor">Professor (Escolas)</option>
           <option value="secretaria">Secretaria</option>
           <option value="tesouraria">Tesouraria</option>
           <option value="assistente-social">Assistente Social</option>

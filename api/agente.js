@@ -8,7 +8,8 @@ export const MODULOS_AGENTE = [
   'escolas',
   'agenda',
   'utilitarios',
-  'social'
+  'social',
+  'whatsapp'
 ];
 
 const PADROES_BLOQUEADOS_FINANCEIRO = /financ|conta|transac|categoria_financ|carne|receita|despesa|dizim|oferta_financeir/i;
@@ -102,7 +103,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
               required: false,
               schema: { type: 'string' },
               description:
-                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social)'
+                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status (whatsapp)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
             { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento.' },
@@ -409,12 +410,115 @@ async function executarLeituraModulo(supabase, modulo, acao, query) {
       return { vaquinhas: vaquinhas || [], lista_alimentos: e2 ? [] : (alimentos || []) };
     }
 
+    case 'whatsapp': {
+      const { data: row, error } = await supabase
+        .from('whatsapp_bridge_mib')
+        .select('bridge_status, pending_cmd, updated_at')
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (error) {
+        return {
+          conectado: false,
+          status_conexao: 'nao_configurado',
+          mensagem: 'Tabela whatsapp_bridge_mib não encontrada no Supabase.'
+        };
+      }
+
+      const bs = row?.bridge_status || {};
+      const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
+      const conectado = Boolean(recente && bs.connected);
+
+      return {
+        conectado,
+        status_conexao: recente ? (bs.status || 'disconnected') : 'offline',
+        numero_igreja: conectado ? (bs.user?.id || null) : null,
+        nome_igreja_whatsapp: conectado ? (bs.user?.name || null) : null,
+        fila_ocupada: row?.pending_cmd?.status === 'pending' || row?.pending_cmd?.status === 'processing',
+        ultimo_batimento: bs.heartbeat ? new Date(bs.heartbeat).toISOString() : null
+      };
+    }
+
     default:
       throw Object.assign(new Error(`Módulo '${modulo}' não suportado.`), { statusCode: 400 });
   }
 }
 
-async function executarEscritaModulo(supabase, modulo, acao, dados = {}) {
+async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
+  const entradaBruta = [];
+
+  if (Array.isArray(dados?.mensagens)) {
+    dados.mensagens.forEach((m) => entradaBruta.push(m));
+  } else if (Array.isArray(dados?.destinatarios)) {
+    const textoPadrao = String(dados?.mensagem || dados?.text || '').trim();
+    dados.destinatarios.forEach((d) => {
+      if (typeof d === 'string') {
+        entradaBruta.push({ telefone: d, mensagem: textoPadrao });
+      } else if (d && typeof d === 'object') {
+        entradaBruta.push({
+          ...d,
+          mensagem: d.mensagem || d.text || textoPadrao
+        });
+      }
+    });
+  } else if (dados?.telefone || dados?.phone || dados?.pessoa_id) {
+    entradaBruta.push({
+      telefone: dados?.telefone || dados?.phone || '',
+      pessoa_id: dados?.pessoa_id || null,
+      mensagem: dados?.mensagem || dados?.text || ''
+    });
+  }
+
+  if (entradaBruta.length === 0) {
+    throw Object.assign(
+      new Error('Informe telefone/pessoa_id e mensagem (ou array "mensagens" / "destinatarios").'),
+      { statusCode: 400 }
+    );
+  }
+
+  if (entradaBruta.length > 20) {
+    throw Object.assign(
+      new Error('Limite de segurança anti-bloqueio: envie no máximo 20 destinatários por lote.'),
+      { statusCode: 400 }
+    );
+  }
+
+  // Resolve telefones automaticamente quando informado pessoa_id
+  const idsParaBuscar = [...new Set(entradaBruta.map((it) => it?.pessoa_id).filter(Boolean).map(String))];
+  const mapaPessoas = new Map();
+  if (idsParaBuscar.length > 0) {
+    const { data: pessoasData } = await supabase
+      .from('pessoas')
+      .select('id, nome, telefone')
+      .in('id', idsParaBuscar);
+    (pessoasData || []).forEach((p) => mapaPessoas.set(String(p.id), p));
+  }
+
+  const itensValidos = [];
+  for (const item of entradaBruta) {
+    const pessoa = item?.pessoa_id ? mapaPessoas.get(String(item.pessoa_id)) : null;
+    const phone = String(item?.telefone || item?.phone || pessoa?.telefone || '').trim();
+    const text = String(item?.mensagem || item?.text || '').trim();
+    const digitos = phone.replace(/\D/g, '');
+    if (digitos.length < 10 || !text) continue;
+    itensValidos.push({
+      phone,
+      text,
+      nome: item?.nome || pessoa?.nome || null
+    });
+  }
+
+  if (itensValidos.length === 0) {
+    throw Object.assign(
+      new Error('Nenhum destinatário possui telefone válido (com DDD) e texto da mensagem preenchidos.'),
+      { statusCode: 400 }
+    );
+  }
+
+  return itensValidos;
+}
+
+async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = process.env) {
   switch (modulo) {
     case 'celulas': {
       if (acao === 'lancar_reuniao') {
@@ -522,6 +626,157 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}) {
         return { mensagem: 'Visitante cadastrado com sucesso.', pessoa: data };
       }
       throw Object.assign(new Error(`Ação de escrita '${acao}' não suportada em pessoas.`), { statusCode: 400 });
+    }
+
+    case 'whatsapp': {
+      if (acao && acao !== 'enviar' && acao !== 'enviar_lote' && acao !== 'enviar_whatsapp') {
+        throw Object.assign(new Error(`Ação '${acao}' não suportada no módulo whatsapp.`), { statusCode: 400 });
+      }
+
+      const itens = await prepararItensEnvioWhatsApp(supabase, dados);
+      const serverUrl = String(env?.WHATSAPP_SERVER_URL || '').trim().replace(/\/+$/, '');
+
+      // 1. Verifica ponte Supabase (whatsapp_bridge_mib)
+      const { data: bridgeRow, error: errBridge } = await supabase
+        .from('whatsapp_bridge_mib')
+        .select('bridge_status, pending_cmd')
+        .eq('id', 1)
+        .maybeSingle();
+
+      const bs = bridgeRow?.bridge_status || {};
+      const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
+      const conectadoBridge = Boolean(!errBridge && recente && bs.connected);
+
+      // Fallback direto por HTTP caso WHATSAPP_SERVER_URL esteja configurado e ponte offline
+      if (!conectadoBridge && serverUrl) {
+        if (itens.length === 1) {
+          const resp = await fetch(`${serverUrl}/send-message`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: itens[0].phone, text: itens[0].text })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (!resp.ok || !json.ok) {
+            throw Object.assign(new Error(json.error || 'Erro ao enviar pelo servidor WhatsApp HTTP.'), { statusCode: 502 });
+          }
+          return {
+            enviado: true,
+            canal: 'whatsapp_igreja_http',
+            destinatario: itens[0].nome || itens[0].phone,
+            jid: json.jid || null
+          };
+        }
+
+        const resp = await fetch(`${serverUrl}/send-batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: itens, delayMs: 4500, async: true })
+        });
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok || !json.ok) {
+          throw Object.assign(new Error(json.error || 'Erro ao enfileirar lote no servidor WhatsApp HTTP.'), { statusCode: 502 });
+        }
+        return {
+          enfileirado: true,
+          canal: 'whatsapp_igreja_http',
+          total_destinatarios: itens.length,
+          mensagem: `Lote de ${itens.length} mensagem(ns) enfileirado com pausa anti-bloqueio.`
+        };
+      }
+
+      if (!conectadoBridge) {
+        throw Object.assign(
+          new Error('WhatsApp da igreja desconectado. Inicie o servidor (npm run whatsapp / VPS) e conecte em Configurações → WhatsApp Automático.'),
+          { statusCode: 503 }
+        );
+      }
+
+      if (bridgeRow?.pending_cmd?.status === 'processing' || bridgeRow?.pending_cmd?.status === 'pending') {
+        const idadeCmd = Date.now() - (Number(bridgeRow.pending_cmd.createdAt) || 0);
+        if (idadeCmd < 90000) {
+          throw Object.assign(
+            new Error('Já há um envio em andamento na fila do WhatsApp da igreja. Aguarde alguns segundos e tente novamente.'),
+            { statusCode: 409 }
+          );
+        }
+      }
+
+      const cmdId = `ag_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      if (itens.length === 1) {
+        const { error: upErr } = await supabase
+          .from('whatsapp_bridge_mib')
+          .upsert({
+            id: 1,
+            pending_cmd: {
+              id: cmdId,
+              action: 'send-message',
+              phone: itens[0].phone,
+              text: itens[0].text,
+              status: 'pending',
+              createdAt: Date.now()
+            },
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+
+        if (upErr) throw upErr;
+
+        // Aguarda até ~6s (dentro do timeout de 10s da Vercel) pela confirmação em tempo real
+        for (let tentativa = 0; tentativa < 5; tentativa++) {
+          await new Promise((r) => setTimeout(r, 1150));
+          const { data: checkRow } = await supabase
+            .from('whatsapp_bridge_mib')
+            .select('pending_cmd')
+            .eq('id', 1)
+            .maybeSingle();
+
+          const atual = checkRow?.pending_cmd;
+          if (atual?.id === cmdId && atual.status === 'done') {
+            return {
+              enviado: true,
+              canal: 'whatsapp_igreja_bridge',
+              destinatario: itens[0].nome || itens[0].phone,
+              jid: atual.result?.jid || null
+            };
+          }
+          if (atual?.id === cmdId && atual.status === 'error') {
+            throw Object.assign(new Error(atual.error || 'Falha ao enviar mensagem pelo WhatsApp da igreja.'), { statusCode: 502 });
+          }
+        }
+
+        return {
+          enfileirado: true,
+          canal: 'whatsapp_igreja_bridge',
+          destinatario: itens[0].nome || itens[0].phone,
+          mensagem: 'Mensagem entregue à fila do WhatsApp oficial da igreja para envio imediato.'
+        };
+      }
+
+      // Lote de 2 a 20 mensagens com pausa segura anti-bloqueio no servidor WhatsApp
+      const { error: upErr } = await supabase
+        .from('whatsapp_bridge_mib')
+        .upsert({
+          id: 1,
+          pending_cmd: {
+            id: cmdId,
+            action: 'send-batch',
+            items: itens,
+            delayMs: 4500,
+            status: 'pending',
+            createdAt: Date.now()
+          },
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+
+      if (upErr) throw upErr;
+
+      return {
+        enfileirado: true,
+        canal: 'whatsapp_igreja_bridge',
+        total_destinatarios: itens.length,
+        intervalo_segundos: '4.5 a 7.0',
+        mensagem: `Lote de ${itens.length} mensagens encaminhado ao WhatsApp da igreja com pausa anti-bloqueio.`
+      };
     }
 
     default:
@@ -1298,7 +1553,7 @@ export async function executarRequisicaoAgente({ method = 'GET', query = {}, hea
   try {
     const dadosPayload = body?.dados && typeof body.dados === 'object' ? body.dados : body;
     const resultado = ehEscrita
-      ? await executarEscritaModulo(supabase, modulo, acao, dadosPayload)
+      ? await executarEscritaModulo(supabase, modulo, acao, dadosPayload, env)
       : await executarLeituraModulo(supabase, modulo, acao, query);
 
     await Promise.all([

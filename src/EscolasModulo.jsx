@@ -86,6 +86,8 @@ export default function EscolasModulo({
   const [isModalEdicaoAberto, setIsModalEdicaoAberto] = useState(false);
 
   const podeEditar = hasAccess('Escolas', 'Cursos', 'editar');
+  const podeAcessarAvaliacoes = hasAccess('Escolas', 'Avaliações');
+  const podeAcessarCaderneta = hasAccess('Escolas', 'Caderneta de Notas') && hasAccess('Escolas', 'Ficha do Aluno');
 
   // Estados do formulário
   const [nome, setNome] = useState('');
@@ -448,6 +450,7 @@ export default function EscolasModulo({
   };
 
   const handleVerCadernetaAluno = (pessoaId) => {
+    if (!podeAcessarCaderneta) return;
     setAlunoSelecionadoParaCadernetaId(pessoaId);
     onNavigate('ficha-aluno'); // Navega para o submenu de ficha do aluno
   };
@@ -863,7 +866,7 @@ export default function EscolasModulo({
       )}
 
       {submenu === 'resumo' && (
-        <DashboardEscolas escolas={escolas} turmas={turmas} pessoas={pessoas} onNavigate={onNavigate} />
+        <DashboardEscolas escolas={escolas} turmas={turmas} pessoas={pessoas} onNavigate={onNavigate} podeVerNotas={podeAcessarAvaliacoes} />
       )}
 
       {submenu === 'cursos' && (
@@ -1172,6 +1175,8 @@ export default function EscolasModulo({
             onExcluirAula={handleExcluirAula}
             onVerAluno={handleVerCadernetaAluno} // Passa a função para ver caderneta
             onUpdateStatusAluno={handleUpdateStatusAluno}
+            podeAcessarAvaliacoes={podeAcessarAvaliacoes}
+            podeAcessarCaderneta={podeAcessarCaderneta}
           />
         ) : turmaSelecionadaId ? (
           <div className="p-10 text-center animate-pulse text-slate-400">Buscando dados da turma...</div>
@@ -1513,7 +1518,16 @@ export default function EscolasModulo({
       )}
 
       {submenu === 'avaliacoes' && (
-        turmaSelecionadaId && turmaAtiva ? (
+        !podeAcessarAvaliacoes ? (
+          <Card className="p-8 text-center space-y-2 border border-rose-200/70 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20">
+            <h3 className="text-base font-black text-rose-800 dark:text-rose-200">
+              Acesso Restrito às Avaliações e Cadernetas
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+              Somente Professores, Pastores e Administradores possuem permissão para visualizar ou gerenciar avaliações e notas.
+            </p>
+          </Card>
+        ) : turmaSelecionadaId && turmaAtiva ? (
           <DetalhesDaTurma
             turma={turmaAtiva}
             turmas={turmas}
@@ -1559,6 +1573,8 @@ export default function EscolasModulo({
             onExcluirAula={handleExcluirAula}
             onVerAluno={handleVerCadernetaAluno}
             onUpdateStatusAluno={handleUpdateStatusAluno}
+            podeAcessarAvaliacoes={podeAcessarAvaliacoes}
+            podeAcessarCaderneta={podeAcessarCaderneta}
           />
         ) : turmaSelecionadaId ? (
           <div className="p-10 text-center animate-pulse text-slate-400 dark:text-slate-500">Buscando caderneta da turma...</div>
@@ -1954,8 +1970,15 @@ function DetalhesDaTurma({
   onEditAula,
   onExcluirAula,
   onVerAluno,
-  onUpdateStatusAluno
+  onUpdateStatusAluno,
+  podeAcessarAvaliacoes = true,
+  podeAcessarCaderneta = true
 }) {
+  useEffect(() => {
+    if (!podeAcessarAvaliacoes && abaAtiva === 'avaliacoes') {
+      setAbaAtiva('alunos');
+    }
+  }, [podeAcessarAvaliacoes, abaAtiva, setAbaAtiva]);
   if (!turma) return null;
 
   // ── ESTADOS PARA A ABA DE FREQUÊNCIA ──
@@ -2389,15 +2412,19 @@ function DetalhesDaTurma({
                   </svg>
                 ),
               },
-              {
-                id: 'avaliacoes',
-                label: 'Caderneta de Notas',
-                cor: '#8b5cf6',
-                badge: metricasCaderneta.totalNotasPreenchidas > 0 ? `${metricasCaderneta.totalNotasPreenchidas}` : null,
-                icon: (
-                  <Award className="w-3.5 h-3.5" strokeWidth={1.8} />
-                ),
-              },
+              ...(podeAcessarAvaliacoes
+                ? [
+                    {
+                      id: 'avaliacoes',
+                      label: 'Caderneta de Notas',
+                      cor: '#8b5cf6',
+                      badge: metricasCaderneta.totalNotasPreenchidas > 0 ? `${metricasCaderneta.totalNotasPreenchidas}` : null,
+                      icon: (
+                        <Award className="w-3.5 h-3.5" strokeWidth={1.8} />
+                      ),
+                    },
+                  ]
+                : []),
             ];
 
             return (
@@ -2445,7 +2472,7 @@ function DetalhesDaTurma({
                   {abaAtiva === 'aulas' && (
                     <button onClick={onAddAula} className="w-full sm:w-auto px-4 py-1.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer shadow-md shadow-amber-500/25 border border-amber-400/30">📅 Lançar Aula / Presença</button>
                   )}
-                  {abaAtiva === 'avaliacoes' && (
+                  {podeAcessarAvaliacoes && abaAtiva === 'avaliacoes' && (
                     <div className="flex items-center gap-1.5 w-full sm:w-auto flex-wrap">
                       <button
                         onClick={() => {
@@ -2481,7 +2508,7 @@ function DetalhesDaTurma({
                   <tbody>
                     {alunos.length === 0 ? <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhum aluno matriculado nesta turma.</td></tr> :
                       alunos.map(a => (
-                        <tr key={a.id} onClick={() => onVerAluno(a.alunos?.pessoa_id)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
+                        <tr key={a.id} onClick={() => podeAcessarCaderneta && onVerAluno(a.alunos?.pessoa_id)} className={`${podeAcessarCaderneta ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50' : ''} transition`}>
                           <td><div className="flex items-center gap-2"><Avatar pessoa={a.alunos?.pessoas} tamanho="w-8 h-8" /><span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{a.alunos?.pessoas?.nome}</span></div></td>
                           <td>
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${isAlunoAtivo(a)
@@ -2533,13 +2560,13 @@ function DetalhesDaTurma({
                     <tr>
                       <th>Disciplina / Módulo</th>
                       <th>Professor</th>
-                      <th>Avaliações Cadastradas</th>
+                      {podeAcessarAvaliacoes && <th>Avaliações Cadastradas</th>}
                       <th className="text-right pr-2 sm:pr-6">Ações</th>
                     </tr>
                   </thead>
                   <tbody>
                     {disciplinas.length === 0 ? (
-                      <tr><td colSpan="4" className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma disciplina vinculada.</td></tr>
+                      <tr><td colSpan={podeAcessarAvaliacoes ? 4 : 3} className="p-10 text-center text-slate-400 dark:text-slate-500 italic">Nenhuma disciplina vinculada.</td></tr>
                     ) : (
                       disciplinas.map(d => {
                         const items = getItemsDoModulo(d.id);
@@ -2547,32 +2574,36 @@ function DetalhesDaTurma({
                           <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-[#1c2b4a]/50 transition">
                             <td><span className="font-bold text-sm text-slate-700 dark:text-slate-200">{d.disciplinas?.nome}</span></td>
                             <td><span className="text-xs font-bold text-blue-600 dark:text-blue-400">{d.professores?.pessoas?.nome || 'Sem professor'}</span></td>
-                            <td>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {items.length === 0 ? (
-                                  <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">1 avaliação padrão</span>
-                                ) : (
-                                  items.map(it => (
-                                    <span key={it.id} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
-                                      {it.nome} {it.peso && it.peso !== 1 ? `(p:${it.peso})` : ''}
-                                    </span>
-                                  ))
-                                )}
-                              </div>
-                            </td>
+                            {podeAcessarAvaliacoes && (
+                              <td>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {items.length === 0 ? (
+                                    <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">1 avaliação padrão</span>
+                                  ) : (
+                                    items.map(it => (
+                                      <span key={it.id} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
+                                        {it.nome} {it.peso && it.peso !== 1 ? `(p:${it.peso})` : ''}
+                                      </span>
+                                    ))
+                                  )}
+                                </div>
+                              </td>
+                            )}
                             <td className="text-right pr-2 sm:pr-6">
                               <div className="flex justify-end items-center gap-1.5 sm:gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setModuloAlvoNovaAvaliacao(d.id);
-                                    setIsModalNovaAvaliacaoAberto(true);
-                                  }}
-                                  className="text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 transition p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                                  title="Adicionar Avaliação a esta Disciplina"
-                                >
-                                  <span>+ Avaliação</span>
-                                </button>
+                                {podeAcessarAvaliacoes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setModuloAlvoNovaAvaliacao(d.id);
+                                      setIsModalNovaAvaliacaoAberto(true);
+                                    }}
+                                    className="text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 transition p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                    title="Adicionar Avaliação a esta Disciplina"
+                                  >
+                                    <span>+ Avaliação</span>
+                                  </button>
+                                )}
                                 <button onClick={() => onEditDisciplina(d)} className="text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c2b4a] cursor-pointer" title="Editar Disciplina">
                                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                 </button>
@@ -2737,7 +2768,7 @@ function DetalhesDaTurma({
           )}
 
           {/* ── ABA: CADERNETA DE NOTAS & RESULTADOS DAS AVALIAÇÕES ── */}
-          {abaAtiva === 'avaliacoes' && (
+          {podeAcessarAvaliacoes && abaAtiva === 'avaliacoes' && (
             <div className="space-y-3.5 animate-in fade-in duration-200 w-full min-w-0">
               {/* TOPO: INDICADORES E RESUMO DA CADERNETA */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -4323,8 +4354,13 @@ function PainelCentralAvaliacoes({ turmas = [], escolas = [], filtroCursoTurmas,
 }
 
 /* COMPONENTE DE DASHBOARD */
-function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
+function DashboardEscolas({ escolas, turmas, pessoas, onNavigate, podeVerNotas = true }) {
   const [abaAtivaDashboard, setAbaAtivaDashboard] = useState('geral');
+  useEffect(() => {
+    if (!podeVerNotas && abaAtivaDashboard === 'destaques') {
+      setAbaAtivaDashboard('geral');
+    }
+  }, [podeVerNotas, abaAtivaDashboard]);
   const [modoDemo, setModoDemo] = useState(false);
   const [stats, setStats] = useState(() => cacheEscolas.dashboardStats || {
     totalAlunos: 0,
@@ -4694,12 +4730,12 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
       <div
         role="tablist"
         aria-label="Seções do Painel de Inteligência Acadêmica"
-        className="grid grid-cols-4 gap-1 sm:gap-1.5 w-full bg-white dark:bg-[#17223b] p-1 rounded-2xl border border-slate-200/90 dark:border-[#2b3954] shadow-2xs"
+        className={`grid ${podeVerNotas ? 'grid-cols-4' : 'grid-cols-3'} gap-1 sm:gap-1.5 w-full bg-white dark:bg-[#17223b] p-1 rounded-2xl border border-slate-200/90 dark:border-[#2b3954] shadow-2xs`}
       >
         {[
           { id: 'geral', label: 'Indicadores Gerais', shortLabel: 'Geral', Icon: Activity },
           { id: 'faltas', label: 'Frequência & Faltas', shortLabel: 'Frequência', Icon: AlertCircle },
-          { id: 'destaques', label: 'Destaques & Notas', shortLabel: 'Notas', Icon: Trophy },
+          ...(podeVerNotas ? [{ id: 'destaques', label: 'Destaques & Notas', shortLabel: 'Notas', Icon: Trophy }] : []),
           { id: 'tendencias', label: 'Aptidões & Envio', shortLabel: 'Aptidões', Icon: Sparkles }
         ].map((tab) => {
           const Icon = tab.Icon;
@@ -4915,7 +4951,7 @@ function DashboardEscolas({ escolas, turmas, pessoas, onNavigate }) {
       )}
 
       {/* ── CONTEÚDO DA ABA 3: DESTAQUES & DESEMPENHO ── */}
-      {abaAtivaDashboard === 'destaques' && (
+      {podeVerNotas && abaAtivaDashboard === 'destaques' && (
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
             {/* PAINEL DE ALUNOS DESTAQUE */}

@@ -56,6 +56,7 @@ export function normalizarPermissao(perm) {
   if (p === 'tesouraria' || p === 'tesoureiro' || p === 'tesoureira' || p === 'financeiro') return 'tesouraria';
   if (p.includes('assistente') || p === 'social' || p === 'assistente-social' || p === 'assistente_social') return 'assistente-social';
   if (p === 'pastor' || p === 'pastora') return 'pastor';
+  if (p === 'professor' || p === 'professora') return 'professor';
   if (p === 'admin' || p === 'administrador') return 'admin';
   if (p.includes('lider') || p.includes('celula') || p.includes('supervisor')) return 'lider-celula';
   return p;
@@ -214,6 +215,7 @@ export default function App() {
   const [cargosDisponiveis, setCargosDisponiveis] = useState([]);
   const [atuacoesDisponiveis, setAtuacoesDisponiveis] = useState([]);
   const [relatoriosCelula, setRelatoriosCelula] = useState([]);
+  const [professoresPessoaIds, setProfessoresPessoaIds] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
   // Estados de navegação e filtros restaurados
@@ -714,6 +716,13 @@ export default function App() {
     return p === 'admin' || p === 'pastor' || p === 'secretaria';
   }, [membroLogado]);
 
+  const isProfessorEscola = useMemo(() => {
+    if (!membroLogado) return false;
+    const p = normalizarPermissao(membroLogado.permissao);
+    if (p === 'professor') return true;
+    return professoresPessoaIds.includes(String(membroLogado.id));
+  }, [membroLogado, professoresPessoaIds]);
+
   const isPerfilLiderCelula = useMemo(() => {
     if (!membroLogado) return false;
     const p = normalizarPermissao(membroLogado.permissao);
@@ -760,6 +769,20 @@ export default function App() {
     if (!membroLogado) return false;
     const p = normalizarPermissao(membroLogado.permissao);
     if (p === 'admin') return true;
+    if (p === 'pastor') return true;
+
+    const ehProfessorVinculado = professoresPessoaIds.includes(String(membroLogado.id));
+    const blocosRestritosEscolas = ['Avaliações', 'Avaliacoes', 'Caderneta de Notas', 'Cadernetas', 'Ficha do Aluno', 'Destaques & Notas'];
+
+    // Regra explícita: Secretaria NÃO acessa Avaliações nem Cadernetas (a menos que também esteja vinculada como professora)
+    if (p === 'secretaria' && !ehProfessorVinculado && modulo === 'Escolas' && bloco && blocosRestritosEscolas.includes(bloco)) {
+      return false;
+    }
+
+    // Professores (por perfil ou vínculo na tabela professores) têm acesso total ao módulo Escolas
+    if (modulo === 'Escolas' && (p === 'professor' || ehProfessorVinculado)) {
+      return true;
+    }
 
     const json = membroLogado.permissoes_json || {};
     const temManual = Object.keys(json).length > 0;
@@ -822,7 +845,29 @@ export default function App() {
         if (bloco === 'Minhas Contribuições' || bloco === 'Minhas Transações' || bloco === 'Contribuições') return true;
         return false;
       }
+      if (modulo === 'Escolas' && bloco && blocosRestritosEscolas.includes(bloco) && !ehProfessorVinculado) {
+        return false;
+      }
       return true;
+    }
+    if (p === 'professor') {
+      if (modulo === 'Visão Geral' || modulo === 'Escolas') return true;
+      if (modulo === 'Pessoas') {
+        if (acao && (acao === 'editar' || acao === 'excluir' || acao === 'adicionar')) return false;
+        return !bloco || ['Ver todos', 'Aniversariantes', 'Ficha do membro'].includes(bloco);
+      }
+      if (modulo === 'Agenda') {
+        if (acao && (acao === 'editar' || acao === 'excluir' || acao === 'adicionar')) return false;
+        return !bloco || ['Calendário', 'Mural de Avisos'].includes(bloco);
+      }
+      if (modulo === 'Gestão Ministerial') {
+        return !bloco || ['Escalas'].includes(bloco);
+      }
+      if (modulo === 'Utilitários') {
+        if (!bloco) return true;
+        return ['Calculadora de Tributos', 'Teste de Temperamento', 'Perfil Comportamental', 'Pedido de Oração'].includes(bloco);
+      }
+      return false;
     }
     if ((p === 'tesouraria' || p === 'financeiro') && ['Financeiro', 'Pessoas', 'Utilitários', 'Agenda'].includes(modulo)) {
       if (modulo === 'Utilitários' && bloco) {
@@ -874,7 +919,7 @@ export default function App() {
     }
 
     return false;
-  }, [membroLogado, isLiderMinisterio]);
+  }, [membroLogado, isLiderMinisterio, isPerfilLiderCelula, professoresPessoaIds]);
 
   const indicadores = useMemo(() => {
     const ativas = pessoasVisiveis.filter(p => normalizarTexto(p.status) !== 'inativo');
@@ -1101,14 +1146,16 @@ export default function App() {
         { data: dadosAtuacoes, error: erroAtuacoes },
         { data: dadosCelulas, error: erroCelulas },
         { data: dadosZonas, error: erroZonas },
-        { data: dadosRelatorios, error: erroRelatorios }
+        { data: dadosRelatorios, error: erroRelatorios },
+        { data: dadosProfessores }
       ] = await Promise.all([
         supabase.from('pessoas').select('*, celulas(nome)').order('nome', { ascending: true }),
         supabase.from('cargos').select('*').order('nome'),
         supabase.from('atuacoes').select('*').order('nome'),
         supabase.from('celulas').select('*').order('nome'),
         supabase.from('zonas_moradia').select('*').order('nome'),
-        supabase.from('relatorios_celula').select('*, celulas(nome), presencas_relatorio(count)').order('data_reuniao', { ascending: false })
+        supabase.from('relatorios_celula').select('*, celulas(nome), presencas_relatorio(count)').order('data_reuniao', { ascending: false }),
+        supabase.from('professores').select('pessoa_id')
       ]);
 
       if (erroPessoas) {
@@ -1143,6 +1190,11 @@ export default function App() {
 
       if (erroRelatorios) console.warn('Tabela "relatorios_celula" não encontrada. Veja DATABASE_SCHEMA.md');
       if (dadosRelatorios) setRelatoriosCelula(dadosRelatorios);
+      if (dadosProfessores) {
+        setProfessoresPessoaIds(
+          dadosProfessores.map((prof) => String(prof.pessoa_id || '')).filter(Boolean)
+        );
+      }
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
     } finally {
@@ -1567,7 +1619,16 @@ export default function App() {
     if (moduloAtual === 'utilitarios' && utilitariosSubmenu === 'relatorio-semanal' && !hasAccess('Utilitários', 'Relatório Semanal')) {
       navegar('utilitarios', 'resumo');
     }
-  }, [moduloAtual, agendaSubmenu, utilitariosSubmenu, hasAccess]);
+
+    if (moduloAtual === 'escolas' && escolasSubmenu === 'avaliacoes' && !hasAccess('Escolas', 'Avaliações')) {
+      navegar('escolas', 'resumo');
+    }
+
+    if (moduloAtual === 'escolas' && escolasSubmenu === 'ficha-aluno' && !hasAccess('Escolas', 'Ficha do Aluno')) {
+      setAlunoSelecionadoParaCadernetaId(null);
+      navegar('escolas', 'turmas');
+    }
+  }, [moduloAtual, agendaSubmenu, utilitariosSubmenu, escolasSubmenu, hasAccess]);
 
   // Verifica se a URL é para o formulário público e renderiza sem autenticação
   if (window.location.pathname === '/cadastro-publico') {

@@ -61,6 +61,37 @@ let isProcessingBridge = false;
 let authBackupTimer = null;
 const recentSentMessages = new Map();
 const recentDeliveryEvents = [];
+const pendingAckWaiters = new Map();
+
+function aguardarConfirmacaoAck(messageId, timeoutMs = 1600) {
+  if (!messageId) return Promise.resolve({ ok: true });
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingAckWaiters.delete(messageId);
+      resolve({ ok: true, timedOut: true });
+    }, timeoutMs);
+
+    pendingAckWaiters.set(messageId, (ack) => {
+      clearTimeout(timer);
+      pendingAckWaiters.delete(messageId);
+      resolve(ack);
+    });
+  });
+}
+
+function validarAckOuLancarErro(ack, jid) {
+  if (!ack?.error) return;
+  const code = String(ack.error);
+  if (code === "463") {
+    throw new Error(
+      `WhatsApp reteve o envio para ${jid} (erro 463 — conta com restrição temporária ou sem histórico/token de privacidade prévio). Peça para o contato enviar um "Oi" primeiro ao número da igreja.`
+    );
+  }
+  if (code === "479") {
+    throw new Error(`WhatsApp rejeitou o pacote para ${jid} (erro 479 — sessão/dispositivo desatualizado).`);
+  }
+  throw new Error(`Servidor do WhatsApp recusou a entrega para ${jid} (código ${code}).`);
+}
 
 function registrarMensagemEnviadaCache(sentMsg) {
   const msgId = sentMsg?.key?.id;
@@ -297,7 +328,11 @@ async function sendPdfDocumentToPhone({ phone, fileName, caption, pdfBase64, mim
   registrarMensagemEnviadaCache(sentMsg);
 
   const messageId = sentMsg?.key?.id || null;
+  const ack = await aguardarConfirmacaoAck(messageId);
+  validarAckOuLancarErro(ack, jid);
+
   registrarEventoEntrega({ tipo: "document", jid, verified, messageId });
+  scheduleAuthSessionBackupToSupabase();
   console.log(`[WhatsApp MIB] Documento ${fileName || "PDF"} enviado para ${jid} (verified=${verified}, id=${messageId})`);
   return { jid, verified, messageId };
 }
@@ -315,7 +350,11 @@ async function sendTextMessageToPhone({ phone, text }) {
   registrarMensagemEnviadaCache(sentMsg);
 
   const messageId = sentMsg?.key?.id || null;
+  const ack = await aguardarConfirmacaoAck(messageId);
+  validarAckOuLancarErro(ack, jid);
+
   registrarEventoEntrega({ tipo: "text", jid, verified, messageId });
+  scheduleAuthSessionBackupToSupabase();
   console.log(`[WhatsApp MIB] Mensagem enviada para ${jid} (verified=${verified}, id=${messageId})`);
   return { jid, verified, messageId };
 }
@@ -487,7 +526,11 @@ async function sendMediaMessageToPhone({
   registrarMensagemEnviadaCache(sentMsg);
 
   const messageId = sentMsg?.key?.id || null;
+  const ack = await aguardarConfirmacaoAck(messageId);
+  validarAckOuLancarErro(ack, jid);
+
   registrarEventoEntrega({ tipo: midia.tipo, jid, verified, messageId });
+  scheduleAuthSessionBackupToSupabase();
   console.log(`[WhatsApp MIB] Mídia (${midia.tipo}${isPtt ? ":voz" : ""}) enviada para ${jid} (verified=${verified}, id=${messageId})`);
   return { jid, verified, messageId, mediaType: midia.tipo };
 }
@@ -747,15 +790,25 @@ async function startWhatsApp(forceFresh = false) {
 
     sock.ws.on("CB:ack,class:message", (node) => {
       const a = node?.attrs || {};
-      registrarEventoEntrega({
-        tipo: "wa_ack",
+      const ackInfo = {
         messageId: a.id || null,
         from: a.from || null,
         error: a.error || null,
         phash: Boolean(a.phash)
+      };
+      registrarEventoEntrega({
+        tipo: "wa_ack",
+        ...ackInfo
       });
+      if (a.id && pendingAckWaiters.has(a.id)) {
+        const resolver = pendingAckWaiters.get(a.id);
+        resolver?.(ackInfo);
+      }
       if (a.error) {
         console.warn(`[WhatsApp MIB] Servidor WhatsApp rejeitou msg ${a.id}: erro ${a.error} (${a.from})`);
+        if (String(a.error) === "463") {
+          setTimeout(() => scheduleAuthSessionBackupToSupabase(), 2500);
+        }
       }
     });
 

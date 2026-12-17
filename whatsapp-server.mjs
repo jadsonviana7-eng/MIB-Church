@@ -534,6 +534,7 @@ async function startWhatsApp(forceFresh = false) {
 
       if (qr) {
         connectionStatus = "qr";
+        connectedUser = null;
         try {
           currentQrDataUrl = await QRCode.toDataURL(qr, {
             margin: 2,

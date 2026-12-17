@@ -467,6 +467,22 @@ export default function PainelWhatsAppConfig() {
             {enviandoTeste ? 'Enviando...' : 'Enviar Teste'}
           </button>
         </form>
+        {feedback && (
+          <div
+            className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs font-semibold ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+            )}
+            <span className="flex-1 leading-relaxed">{feedback.msg}</span>
+          </div>
+        )}
       </Card>
     </div>
   );

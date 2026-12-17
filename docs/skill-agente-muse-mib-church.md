@@ -151,8 +151,54 @@ Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um env
 ```
 *(Você também pode passar `"pessoa_id": "<ID>"` em vez de `"telefone"` para o servidor buscar o número direto no cadastro).*
 
-### 6.3 Enviar em lote para vários membros (com fila anti-bloqueio automática)
-- Envie **no máximo 20 destinatários por chamada**. O servidor aplica pausa aleatória de **4,5s a 7,0s** entre cada envio para proteger o número da igreja:
+### 6.3 Enviar Imagem, Áudio/Voz, PDF ou Vídeo (Economia de Plano Gratuito)
+- **Prefira sempre enviar via `url` pública (`https://...`)** — assim o Supabase e a Vercel não gastam banda de arquivos e o servidor do Render baixa e envia diretamente.
+- Tipos aceitos em `dados.tipo`: `"imagem"`, `"audio"`, `"voz"` (envia como mensagem de voz gravada/`ptt: true`), `"pdf"`, `"documento"` ou `"video"`.
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_midia",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "telefone": "(82) 9 9999-9999",
+    "tipo": "imagem",
+    "url": "https://exemplo.com/arte-culto.jpg",
+    "legenda": "Shalom! Convite especial para o Culto de Domingo às 18h na MIB Church."
+  }
+}
+```
+- **Para mensagem de voz/áudio** (`"tipo": "voz"` ou `"audio"`):
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_midia",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "pessoa_id": "<ID_DA_PESSOA>",
+    "tipo": "voz",
+    "url": "https://exemplo.com/recado.ogg"
+  }
+}
+```
+- **Para PDF / Documento** (`"tipo": "pdf"`):
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_midia",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "telefone": "(82) 9 9999-9999",
+    "tipo": "pdf",
+    "url": "https://exemplo.com/estudo-celula.pdf",
+    "nome_arquivo": "Estudo_da_Semana.pdf",
+    "legenda": "Segue o PDF do estudo desta semana!"
+  }
+}
+```
+*(Também aceita `"base64"` pequeno até ~3 MB caso você gere o arquivo na hora e não tenha URL pública; nunca envie arquivos pesados em lote via `base64`.)*
+
+### 6.4 Enviar em lote para vários membros (com fila anti-bloqueio automática)
+- Envie **no máximo 20 destinatários por chamada** (texto ou mídia via `url`). O servidor aplica pausa aleatória de **4,5s a 7,0s** entre cada envio para proteger o número da igreja (e baixa a mídia da `url` apenas 1 vez para o lote inteiro):
 ```json
 {
   "modulo": "whatsapp",
@@ -161,7 +207,7 @@ Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um env
   "dados": {
     "mensagens": [
       { "telefone": "(82) 9 9999-1111", "mensagem": "Shalom, João! Lembrete da sua escala hoje às 19h." },
-      { "telefone": "(82) 9 9999-2222", "mensagem": "Shalom, Ana! Lembrete da sua escala hoje às 19h." }
+      { "telefone": "(82) 9 9999-2222", "tipo": "imagem", "url": "https://exemplo.com/arte.jpg", "legenda": "Shalom, Ana! Arte oficial do culto." }
     ]
   }
 }

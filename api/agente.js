@@ -149,7 +149,11 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
                     modulo: { type: 'string' },
                     acao: { type: 'string' },
                     telefone_remetente: { type: 'string' },
-                    dados: { type: 'object' }
+                    dados: {
+                      type: 'object',
+                      description:
+                        'Para modulo=whatsapp (acao=enviar ou enviar_midia): envie texto ("telefone"/"pessoa_id" + "mensagem"), ou mídia ("tipo": "imagem"|"audio"|"voz"|"pdf"|"documento"|"video", "url" ou "base64", opcional "legenda"/"nome_arquivo"/"ptt"). Para lote (até 20): array "mensagens".'
+                    }
                   }
                 }
               }
@@ -497,20 +501,85 @@ async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
   }
 }
 
+function inferirTipoMidia(dados = {}, url = '', fileName = '', mimetype = '') {
+  const bruto = String(dados?.tipo || dados?.mediaType || dados?.media_type || '').toLowerCase().trim();
+  if (['imagem', 'image', 'foto', 'img'].includes(bruto)) return 'image';
+  if (['voz', 'voice', 'ptt'].includes(bruto)) return 'voz';
+  if (['audio', 'áudio'].includes(bruto)) return 'audio';
+  if (['video', 'vídeo'].includes(bruto)) return 'video';
+  if (['pdf', 'documento', 'document', 'arquivo', 'file'].includes(bruto)) return 'document';
+
+  const mimeLower = String(mimetype || '').toLowerCase();
+  if (mimeLower.startsWith('image/')) return 'image';
+  if (mimeLower.startsWith('audio/')) return 'audio';
+  if (mimeLower.startsWith('video/')) return 'video';
+  if (mimeLower.includes('pdf') || mimeLower.startsWith('application/')) return 'document';
+
+  const alvo = `${url} ${fileName}`.toLowerCase();
+  if (/\.(png|jpe?g|webp|gif)(\?|$)/i.test(alvo)) return 'image';
+  if (/\.(ogg|opus|mp3|m4a|wav|aac)(\?|$)/i.test(alvo)) return 'audio';
+  if (/\.(mp4|mov|webm)(\?|$)/i.test(alvo)) return 'video';
+  if (/\.(pdf|docx?|xlsx?|pptx?|txt)(\?|$)/i.test(alvo) || dados?.pdfBase64) return 'document';
+
+  return 'document';
+}
+
+function validarUrlMidiaPublica(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
   const entradaBruta = [];
 
   if (Array.isArray(dados?.mensagens)) {
     dados.mensagens.forEach((m) => entradaBruta.push(m));
   } else if (Array.isArray(dados?.destinatarios)) {
-    const textoPadrao = String(dados?.mensagem || dados?.text || '').trim();
+    const textoPadrao = String(dados?.mensagem || dados?.text || dados?.legenda || dados?.caption || '').trim();
+    const mediaUrlPadrao = String(dados?.url || dados?.mediaUrl || dados?.media_url || dados?.arquivo_url || '').trim();
+    const base64Padrao = String(dados?.base64 || dados?.pdfBase64 || dados?.arquivo_base64 || '').trim();
     dados.destinatarios.forEach((d) => {
       if (typeof d === 'string') {
-        entradaBruta.push({ telefone: d, mensagem: textoPadrao });
+        entradaBruta.push({
+          telefone: d,
+          mensagem: textoPadrao,
+          tipo: dados?.tipo || dados?.mediaType,
+          url: mediaUrlPadrao,
+          base64: base64Padrao,
+          fileName: dados?.nome_arquivo || dados?.fileName,
+          mimetype: dados?.mimetype,
+          ptt: dados?.ptt
+        });
       } else if (d && typeof d === 'object') {
         entradaBruta.push({
+          tipo: dados?.tipo || dados?.mediaType,
+          url: mediaUrlPadrao,
+          base64: base64Padrao,
+          fileName: dados?.nome_arquivo || dados?.fileName,
+          mimetype: dados?.mimetype,
+          ptt: dados?.ptt,
           ...d,
-          mensagem: d.mensagem || d.text || textoPadrao
+          mensagem: d.mensagem || d.text || d.legenda || d.caption || textoPadrao
         });
       }
     });
@@ -518,13 +587,19 @@ async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
     entradaBruta.push({
       telefone: dados?.telefone || dados?.phone || '',
       pessoa_id: dados?.pessoa_id || null,
-      mensagem: dados?.mensagem || dados?.text || ''
+      mensagem: dados?.mensagem || dados?.text || dados?.legenda || dados?.caption || '',
+      tipo: dados?.tipo || dados?.mediaType || dados?.media_type || '',
+      url: dados?.url || dados?.mediaUrl || dados?.media_url || dados?.arquivo_url || dados?.link || '',
+      base64: dados?.base64 || dados?.pdfBase64 || dados?.arquivo_base64 || '',
+      fileName: dados?.nome_arquivo || dados?.fileName || dados?.filename || '',
+      mimetype: dados?.mimetype || '',
+      ptt: Boolean(dados?.ptt)
     });
   }
 
   if (entradaBruta.length === 0) {
     throw Object.assign(
-      new Error('Informe telefone/pessoa_id e mensagem (ou array "mensagens" / "destinatarios").'),
+      new Error('Informe telefone/pessoa_id e mensagem ou mídia (ou array "mensagens" / "destinatarios").'),
       { statusCode: 400 }
     );
   }
@@ -551,19 +626,52 @@ async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
   for (const item of entradaBruta) {
     const pessoa = item?.pessoa_id ? mapaPessoas.get(String(item.pessoa_id)) : null;
     const phone = String(item?.telefone || item?.phone || pessoa?.telefone || '').trim();
-    const text = String(item?.mensagem || item?.text || '').trim();
+    const text = String(item?.mensagem || item?.text || item?.legenda || item?.caption || '').trim();
+    const mediaUrl = String(item?.url || item?.mediaUrl || item?.media_url || item?.arquivo_url || item?.link || '').trim();
+    const base64 = String(item?.base64 || item?.pdfBase64 || item?.arquivo_base64 || '').trim();
+    const fileName = String(item?.nome_arquivo || item?.fileName || item?.filename || '').trim();
+    const mimetype = String(item?.mimetype || '').trim();
     const digitos = phone.replace(/\D/g, '');
-    if (digitos.length < 10 || !text) continue;
+
+    if (digitos.length < 10) continue;
+    const temMidia = Boolean(mediaUrl || base64);
+    if (!temMidia && !text) continue;
+
+    if (mediaUrl && !validarUrlMidiaPublica(mediaUrl)) {
+      throw Object.assign(
+        new Error('URL de mídia inválida. Use um link público iniciado por https:// ou http://.'),
+        { statusCode: 400 }
+      );
+    }
+    if (base64 && base64.length > 3.8 * 1024 * 1024) {
+      throw Object.assign(
+        new Error('Arquivo em base64 muito grande para função serverless. Envie por URL pública (https://...) para economizar banda.'),
+        { statusCode: 413 }
+      );
+    }
+
+    const tipoInferido = temMidia ? inferirTipoMidia(item, mediaUrl, fileName, mimetype) : 'text';
+    const isPtt = Boolean(item?.ptt || tipoInferido === 'voz');
+    const mediaType = tipoInferido === 'voz' ? 'audio' : tipoInferido;
+
     itensValidos.push({
       phone,
       text,
-      nome: item?.nome || pessoa?.nome || null
+      caption: text,
+      nome: item?.nome || pessoa?.nome || null,
+      temMidia,
+      mediaType,
+      mediaUrl,
+      base64,
+      fileName,
+      mimetype,
+      ptt: isPtt
     });
   }
 
   if (itensValidos.length === 0) {
     throw Object.assign(
-      new Error('Nenhum destinatário possui telefone válido (com DDD) e texto da mensagem preenchidos.'),
+      new Error('Nenhum destinatário possui telefone válido (com DDD) e texto ou mídia preenchidos.'),
       { statusCode: 400 }
     );
   }
@@ -682,11 +790,20 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
     }
 
     case 'whatsapp': {
-      if (acao && acao !== 'enviar' && acao !== 'enviar_lote' && acao !== 'enviar_whatsapp') {
+      const acoesValidas = ['', 'enviar', 'enviar_lote', 'enviar_whatsapp', 'enviar_midia', 'enviar_audio', 'enviar_imagem', 'enviar_pdf'];
+      if (acao && !acoesValidas.includes(acao)) {
         throw Object.assign(new Error(`Ação '${acao}' não suportada no módulo whatsapp.`), { statusCode: 400 });
       }
 
-      const itens = await prepararItensEnvioWhatsApp(supabase, dados);
+      const dadosComAcao = { ...dados };
+      if (!dadosComAcao.tipo && !dadosComAcao.mediaType) {
+        if (acao === 'enviar_audio') dadosComAcao.tipo = 'audio';
+        else if (acao === 'enviar_imagem') dadosComAcao.tipo = 'imagem';
+        else if (acao === 'enviar_pdf') dadosComAcao.tipo = 'pdf';
+      }
+
+      const itens = await prepararItensEnvioWhatsApp(supabase, dadosComAcao);
+      const temMidia = itens.some((it) => it.temMidia);
 
       // 1. Verifica ponte Supabase (whatsapp_bridge_mib) e URL pública salva na config/env
       const { data: bridgeRow, error: errBridge } = await supabase
@@ -700,47 +817,83 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
       const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
       const conectadoBridge = Boolean(!errBridge && recente && bs.connected);
 
-      // Fallback direto por HTTP caso WHATSAPP_SERVER_URL esteja configurado e ponte offline
-      if (!conectadoBridge && serverUrl) {
-        if (itens.length === 1) {
-          const resp = await fetch(`${serverUrl}/send-message`, {
+      // Economia máxima do Supabase: quando houver servidor HTTP público (Render), prefere HTTP direto para mídias (zero egress no banco)
+      if (serverUrl && (temMidia || !conectadoBridge)) {
+        try {
+          if (itens.length === 1) {
+            const item = itens[0];
+            const rotaHttp = item.temMidia ? '/send-media' : '/send-message';
+            const bodyHttp = item.temMidia
+              ? {
+                  phone: item.phone,
+                  mediaType: item.mediaType,
+                  mediaUrl: item.mediaUrl || undefined,
+                  base64: item.base64 || undefined,
+                  caption: item.caption || undefined,
+                  fileName: item.fileName || undefined,
+                  mimetype: item.mimetype || undefined,
+                  ptt: item.ptt
+                }
+              : { phone: item.phone, text: item.text };
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8500);
+            const resp = await fetch(`${serverUrl}${rotaHttp}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyHttp),
+              signal: controller.signal
+            }).finally(() => clearTimeout(timer));
+
+            const json = await resp.json().catch(() => ({}));
+            if (!resp.ok || !json.ok) {
+              throw Object.assign(new Error(json.error || 'Erro ao enviar pelo servidor WhatsApp HTTP.'), { statusCode: 502 });
+            }
+            return {
+              enviado: true,
+              canal: 'whatsapp_igreja_http',
+              tipo: item.temMidia ? (item.ptt ? 'voz' : item.mediaType) : 'texto',
+              destinatario: item.nome || item.phone,
+              jid: json.jid || null,
+              message_id: json.messageId || null
+            };
+          }
+
+          const resp = await fetch(`${serverUrl}/send-batch`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ phone: itens[0].phone, text: itens[0].text })
+            body: JSON.stringify({ items: itens, delayMs: 4500, async: true })
           });
           const json = await resp.json().catch(() => ({}));
           if (!resp.ok || !json.ok) {
-            throw Object.assign(new Error(json.error || 'Erro ao enviar pelo servidor WhatsApp HTTP.'), { statusCode: 502 });
+            throw Object.assign(new Error(json.error || 'Erro ao enfileirar lote no servidor WhatsApp HTTP.'), { statusCode: 502 });
           }
           return {
-            enviado: true,
+            enfileirado: true,
             canal: 'whatsapp_igreja_http',
-            destinatario: itens[0].nome || itens[0].phone,
-            jid: json.jid || null
+            total_destinatarios: itens.length,
+            mensagem: `Lote de ${itens.length} envio(s) enfileirado com pausa anti-bloqueio.`
           };
+        } catch (errHttp) {
+          if (!conectadoBridge) {
+            throw errHttp;
+          }
         }
-
-        const resp = await fetch(`${serverUrl}/send-batch`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: itens, delayMs: 4500, async: true })
-        });
-        const json = await resp.json().catch(() => ({}));
-        if (!resp.ok || !json.ok) {
-          throw Object.assign(new Error(json.error || 'Erro ao enfileirar lote no servidor WhatsApp HTTP.'), { statusCode: 502 });
-        }
-        return {
-          enfileirado: true,
-          canal: 'whatsapp_igreja_http',
-          total_destinatarios: itens.length,
-          mensagem: `Lote de ${itens.length} mensagem(ns) enfileirado com pausa anti-bloqueio.`
-        };
       }
 
       if (!conectadoBridge) {
         throw Object.assign(
-          new Error('WhatsApp da igreja desconectado. Inicie o servidor (npm run whatsapp / VPS) e conecte em Configurações → WhatsApp Automático.'),
+          new Error('WhatsApp da igreja desconectado. Inicie o servidor (npm run whatsapp / Render) e conecte em Configurações → WhatsApp Automático.'),
           { statusCode: 503 }
+        );
+      }
+
+      // Proteção ao plano gratuito do Supabase: impede trafegar base64 grande pela tabela pending_cmd
+      const tamanhoBase64Total = itens.reduce((acc, it) => acc + (it.base64 ? it.base64.length : 0), 0);
+      if (tamanhoBase64Total > 550000) {
+        throw Object.assign(
+          new Error('Para proteger o plano gratuito do Supabase, envie arquivos maiores via "url" pública (https://...) ou garanta a URL do servidor Render salva.'),
+          { statusCode: 413 }
         );
       }
 
@@ -757,18 +910,36 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
       const cmdId = `ag_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
       if (itens.length === 1) {
+        const item = itens[0];
+        const pendingCmd = item.temMidia
+          ? {
+              id: cmdId,
+              action: 'send-media',
+              phone: item.phone,
+              mediaType: item.mediaType,
+              mediaUrl: item.mediaUrl || undefined,
+              base64: item.base64 || undefined,
+              caption: item.caption || undefined,
+              fileName: item.fileName || undefined,
+              mimetype: item.mimetype || undefined,
+              ptt: item.ptt,
+              status: 'pending',
+              createdAt: Date.now()
+            }
+          : {
+              id: cmdId,
+              action: 'send-message',
+              phone: item.phone,
+              text: item.text,
+              status: 'pending',
+              createdAt: Date.now()
+            };
+
         const { error: upErr } = await supabase
           .from('whatsapp_bridge_mib')
           .upsert({
             id: 1,
-            pending_cmd: {
-              id: cmdId,
-              action: 'send-message',
-              phone: itens[0].phone,
-              text: itens[0].text,
-              status: 'pending',
-              createdAt: Date.now()
-            },
+            pending_cmd: pendingCmd,
             updated_at: new Date().toISOString()
           }, { onConflict: 'id' });
 
@@ -788,24 +959,25 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
             return {
               enviado: true,
               canal: 'whatsapp_igreja_bridge',
-              destinatario: itens[0].nome || itens[0].phone,
+              tipo: item.temMidia ? (item.ptt ? 'voz' : item.mediaType) : 'texto',
+              destinatario: item.nome || item.phone,
               jid: atual.result?.jid || null
             };
           }
           if (atual?.id === cmdId && atual.status === 'error') {
-            throw Object.assign(new Error(atual.error || 'Falha ao enviar mensagem pelo WhatsApp da igreja.'), { statusCode: 502 });
+            throw Object.assign(new Error(atual.error || 'Falha ao enviar pelo WhatsApp da igreja.'), { statusCode: 502 });
           }
         }
 
         return {
           enfileirado: true,
           canal: 'whatsapp_igreja_bridge',
-          destinatario: itens[0].nome || itens[0].phone,
-          mensagem: 'Mensagem entregue à fila do WhatsApp oficial da igreja para envio imediato.'
+          destinatario: item.nome || item.phone,
+          mensagem: 'Envio entregue à fila do WhatsApp oficial da igreja para processamento imediato.'
         };
       }
 
-      // Lote de 2 a 20 mensagens com pausa segura anti-bloqueio no servidor WhatsApp
+      // Lote de 2 a 20 envios com pausa segura anti-bloqueio no servidor WhatsApp
       const { error: upErr } = await supabase
         .from('whatsapp_bridge_mib')
         .upsert({
@@ -828,7 +1000,7 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
         canal: 'whatsapp_igreja_bridge',
         total_destinatarios: itens.length,
         intervalo_segundos: '4.5 a 7.0',
-        mensagem: `Lote de ${itens.length} mensagens encaminhado ao WhatsApp da igreja com pausa anti-bloqueio.`
+        mensagem: `Lote de ${itens.length} envios encaminhado ao WhatsApp da igreja com pausa anti-bloqueio.`
       };
     }
 

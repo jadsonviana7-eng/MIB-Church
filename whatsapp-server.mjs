@@ -320,6 +320,178 @@ async function sendTextMessageToPhone({ phone, text }) {
   return { jid, verified, messageId };
 }
 
+function isSafePublicHttpUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || "").trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0.0.0.0" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function baixarBufferDeUrl(mediaUrl, maxBytes = 15 * 1024 * 1024) {
+  if (!isSafePublicHttpUrl(mediaUrl)) {
+    throw new Error("URL de mídia inválida ou não permitida. Use um link público http(s).");
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const resp = await fetch(mediaUrl, { method: "GET", signal: controller.signal });
+    if (!resp.ok) {
+      throw new Error(`Falha ao baixar mídia da URL (HTTP ${resp.status}).`);
+    }
+    const lenHeader = Number(resp.headers.get("content-length") || 0);
+    if (lenHeader > maxBytes) {
+      throw new Error("Arquivo de mídia excede o limite máximo de 15 MB.");
+    }
+    const ab = await resp.arrayBuffer();
+    if (ab.byteLength > maxBytes) {
+      throw new Error("Arquivo de mídia excede o limite máximo de 15 MB.");
+    }
+    const contentType = String(resp.headers.get("content-type") || "").split(";")[0].trim();
+    const urlPath = new URL(mediaUrl).pathname;
+    const fileNameFromUrl = path.basename(urlPath || "") || "";
+    return { buffer: Buffer.from(ab), contentType, fileNameFromUrl };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function normalizarTipoMidia(tipoBruto = "image") {
+  const t = String(tipoBruto || "").toLowerCase().trim();
+  if (["imagem", "image", "foto", "img"].includes(t)) return "image";
+  if (["audio", "áudio", "voz", "voice", "ptt"].includes(t)) return "audio";
+  if (["video", "vídeo", "mp4"].includes(t)) return "video";
+  if (["pdf", "documento", "document", "arquivo", "file"].includes(t)) return "document";
+  return "image";
+}
+
+function inferirMimetypePadrao(tipoNormalizado, fileName = "", fallback = "") {
+  if (fallback) return fallback;
+  const lower = String(fileName || "").toLowerCase();
+  if (tipoNormalizado === "image") {
+    if (lower.endsWith(".png")) return "image/png";
+    if (lower.endsWith(".webp")) return "image/webp";
+    return "image/jpeg";
+  }
+  if (tipoNormalizado === "audio") {
+    if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg; codecs=opus";
+    if (lower.endsWith(".mp3")) return "audio/mpeg";
+    return "audio/mp4";
+  }
+  if (tipoNormalizado === "video") {
+    return "video/mp4";
+  }
+  if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (lower.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  return "application/pdf";
+}
+
+async function resolverMidiaParaBuffer({ mediaType, mediaUrl, base64, mimetype, fileName }) {
+  const tipo = normalizarTipoMidia(mediaType);
+  const maxBytes = 15 * 1024 * 1024;
+  let buffer = null;
+  let mimeDetectado = String(mimetype || "").trim();
+  let nomeArquivo = String(fileName || "").trim();
+
+  if (base64) {
+    const str = String(base64);
+    const dataUriMatch = str.match(/^data:([^;]+);base64,(.+)$/i);
+    const cleanB64 = dataUriMatch ? dataUriMatch[2] : (str.includes(",") ? str.split(",")[1] : str);
+    if (!mimeDetectado && dataUriMatch?.[1]) {
+      mimeDetectado = dataUriMatch[1].trim();
+    }
+    buffer = Buffer.from(cleanB64, "base64");
+    if (buffer.byteLength === 0) {
+      throw new Error("Arquivo de mídia em base64 vazio.");
+    }
+    if (buffer.byteLength > maxBytes) {
+      throw new Error("Arquivo de mídia excede o limite máximo de 15 MB.");
+    }
+  } else if (mediaUrl) {
+    const baixado = await baixarBufferDeUrl(mediaUrl, maxBytes);
+    buffer = baixado.buffer;
+    if (!mimeDetectado && baixado.contentType && baixado.contentType !== "application/octet-stream") {
+      mimeDetectado = baixado.contentType;
+    }
+    if (!nomeArquivo && baixado.fileNameFromUrl) {
+      nomeArquivo = baixado.fileNameFromUrl;
+    }
+  } else {
+    throw new Error("Informe mediaUrl (link público) ou base64 para enviar mídia.");
+  }
+
+  const resolvedMime = inferirMimetypePadrao(tipo, nomeArquivo, mimeDetectado);
+  if (!nomeArquivo && tipo === "document") {
+    nomeArquivo = resolvedMime.includes("pdf") ? "Documento_MIB_Church.pdf" : "Arquivo_MIB_Church";
+  }
+
+  return { tipo, buffer, resolvedMime, nomeArquivo };
+}
+
+async function sendMediaMessageToPhone({
+  phone,
+  mediaType = "image",
+  mediaUrl = "",
+  base64 = "",
+  caption = "",
+  fileName = "",
+  mimetype = "",
+  ptt = false,
+  resolvedMediaCache = null
+}) {
+  if (connectionStatus !== "connected" || !sock) {
+    throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
+  }
+  if (!phone) {
+    throw new Error("Telefone do destinatário é obrigatório.");
+  }
+
+  const isPtt = Boolean(ptt || ["voz", "voice", "ptt"].includes(String(mediaType || "").toLowerCase().trim()));
+  const midia = resolvedMediaCache || await resolverMidiaParaBuffer({ mediaType, mediaUrl, base64, mimetype, fileName });
+
+  const { jid, verified } = await resolveWhatsAppJid(phone);
+  let msgPayload;
+  if (midia.tipo === "image") {
+    msgPayload = { image: midia.buffer, mimetype: midia.resolvedMime, ...(caption ? { caption: String(caption) } : {}) };
+  } else if (midia.tipo === "audio") {
+    msgPayload = { audio: midia.buffer, mimetype: midia.resolvedMime, ptt: isPtt };
+  } else if (midia.tipo === "video") {
+    msgPayload = { video: midia.buffer, mimetype: midia.resolvedMime, ...(caption ? { caption: String(caption) } : {}) };
+  } else {
+    msgPayload = {
+      document: midia.buffer,
+      mimetype: midia.resolvedMime,
+      fileName: midia.nomeArquivo || "Documento_MIB_Church.pdf",
+      ...(caption ? { caption: String(caption) } : {})
+    };
+  }
+
+  const sentMsg = await sock.sendMessage(jid, msgPayload);
+  registrarMensagemEnviadaCache(sentMsg);
+
+  const messageId = sentMsg?.key?.id || null;
+  registrarEventoEntrega({ tipo: midia.tipo, jid, verified, messageId });
+  console.log(`[WhatsApp MIB] Mídia (${midia.tipo}${isPtt ? ":voz" : ""}) enviada para ${jid} (verified=${verified}, id=${messageId})`);
+  return { jid, verified, messageId, mediaType: midia.tipo };
+}
+
 async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
   if (connectionStatus !== "connected" || !sock) {
     throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
@@ -333,14 +505,45 @@ async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
   let enviados = 0;
   let falhas = 0;
   const detalhes = [];
+  const cacheMidiasLote = new Map();
 
   for (let i = 0; i < lista.length; i++) {
     const item = lista[i] || {};
     const phone = item.phone || item.telefone;
-    const text = item.text || item.mensagem;
+    const text = item.text || item.mensagem || item.caption || "";
+    const mediaType = item.mediaType || item.tipo || "";
+    const mediaUrl = item.mediaUrl || item.url || "";
+    const base64 = item.base64 || item.pdfBase64 || "";
 
     try {
-      const res = await sendTextMessageToPhone({ phone, text });
+      let res;
+      if (mediaUrl || base64) {
+        const cacheKey = mediaUrl ? `${mediaType}|${mediaUrl}` : "";
+        let resolvedMediaCache = cacheKey ? cacheMidiasLote.get(cacheKey) : null;
+        if (!resolvedMediaCache && cacheKey) {
+          resolvedMediaCache = await resolverMidiaParaBuffer({
+            mediaType,
+            mediaUrl,
+            base64,
+            mimetype: item.mimetype,
+            fileName: item.fileName
+          });
+          cacheMidiasLote.set(cacheKey, resolvedMediaCache);
+        }
+        res = await sendMediaMessageToPhone({
+          phone,
+          mediaType,
+          mediaUrl,
+          base64,
+          caption: text,
+          fileName: item.fileName,
+          mimetype: item.mimetype,
+          ptt: Boolean(item.ptt),
+          resolvedMediaCache
+        });
+      } else {
+        res = await sendTextMessageToPhone({ phone, text });
+      }
       enviados++;
       detalhes.push({ phone, ok: true, jid: res.jid });
     } catch (err) {
@@ -354,6 +557,7 @@ async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
     }
   }
 
+  cacheMidiasLote.clear();
   console.log(`[WhatsApp MIB] Lote concluído: ${enviados} enviada(s), ${falhas} falha(s).`);
   return { enviados, falhas, total: lista.length, detalhes };
 }
@@ -424,6 +628,17 @@ async function pollSupabaseBridgeCommands() {
         resultData = await sendTextMessageToPhone({
           phone: cmd.phone,
           text: cmd.text
+        });
+      } else if (cmd.action === "send-media") {
+        resultData = await sendMediaMessageToPhone({
+          phone: cmd.phone,
+          mediaType: cmd.mediaType,
+          mediaUrl: cmd.mediaUrl,
+          base64: cmd.base64,
+          caption: cmd.caption,
+          fileName: cmd.fileName,
+          mimetype: cmd.mimetype,
+          ptt: cmd.ptt
         });
       } else if (cmd.action === "send-batch") {
         resultData = await sendBatchMessagesSafely({
@@ -732,6 +947,20 @@ const server = http.createServer(async (req, res) => {
       console.error("[WhatsApp MIB] Erro ao enviar mensagem:", err);
       res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar mensagem no WhatsApp" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/send-media") {
+    try {
+      const payload = await readJsonBody(req);
+      const result = await sendMediaMessageToPhone(payload);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      console.error("[WhatsApp MIB] Erro ao enviar mídia:", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar mídia no WhatsApp" }));
     }
     return;
   }

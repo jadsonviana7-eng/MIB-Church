@@ -20,7 +20,9 @@ import {
   ClipboardCheck,
   Bookmark,
   FolderOpen,
-  Cloud
+  Cloud,
+  ShieldAlert,
+  Lock
 } from 'lucide-react';
 
 const STORAGE_KEY_GABARITOS = 'mib_escola_gabaritos_v1';
@@ -197,38 +199,67 @@ export default function ModalCorrigirAvaliacao({
   disciplinas = [],
   avaliacoesItens = [],
   alunos = [],
+  notasLocais = {},
+  observacoesLocais = {},
   onAplicarNotaCorrigida
 }) {
-  const opcoesAvaliacao = useMemo(() => {
-    const lista = [];
-    disciplinas.forEach((d) => {
-      const items = (avaliacoesItens || []).filter((it) => it.turma_disciplina_id === d.id);
-      if (items.length > 0) {
-        items.forEach((it) => {
-          lista.push({
-            id: String(it.id),
-            tipo: 'item',
-            discId: d.id,
-            nome: `${d.disciplinas?.nome || 'Módulo'} » ${it.nome}`
-          });
-        });
-      } else {
-        lista.push({
-          id: String(d.id),
-          tipo: 'disciplina',
-          discId: d.id,
-          nome: `${d.disciplinas?.nome || 'Módulo'} (Nota Única)`
-        });
-      }
-    });
-    return lista;
-  }, [disciplinas, avaliacoesItens]);
-
   const alunosAtivos = useMemo(() => {
     return (alunos || [])
       .filter((a) => !['desistente', 'inativo', 'trancado'].includes((a.status || '').toLowerCase()))
       .sort((a, b) => (a.alunos?.pessoas?.nome || '').localeCompare(b.alunos?.pessoas?.nome || '', 'pt-BR'));
   }, [alunos]);
+
+  const opcoesAvaliacao = useMemo(() => {
+    const lista = [];
+    const contarNotasLancadas = (targetId) => {
+      let count = 0;
+      alunosAtivos.forEach((a) => {
+        const val = notasLocais?.[`${targetId}_${a.aluno_id}`];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          count += 1;
+        }
+      });
+      return count;
+    };
+
+    disciplinas.forEach((d) => {
+      const items = (avaliacoesItens || [])
+        .filter((it) => it.turma_disciplina_id === d.id)
+        .sort((a, b) => {
+          const ordA = Number.isFinite(Number(a?.ordem)) ? Number(a.ordem) : 9999;
+          const ordB = Number.isFinite(Number(b?.ordem)) ? Number(b.ordem) : 9999;
+          if (ordA !== ordB) return ordA - ordB;
+          return (a?.created_at ? new Date(a.created_at).getTime() : 0) - (b?.created_at ? new Date(b.created_at).getTime() : 0);
+        });
+
+      if (items.length > 0) {
+        items.forEach((it) => {
+          const idStr = String(it.id);
+          lista.push({
+            id: idStr,
+            tipo: 'item',
+            discId: d.id,
+            discNome: d.disciplinas?.nome || 'Módulo',
+            itemNome: it.nome,
+            nome: `${d.disciplinas?.nome || 'Módulo'} » ${it.nome}`,
+            qtdNotas: contarNotasLancadas(idStr)
+          });
+        });
+      } else {
+        const idStr = String(d.id);
+        lista.push({
+          id: idStr,
+          tipo: 'disciplina',
+          discId: d.id,
+          discNome: d.disciplinas?.nome || 'Módulo',
+          itemNome: 'Nota Única',
+          nome: `${d.disciplinas?.nome || 'Módulo'} (Nota Única)`,
+          qtdNotas: contarNotasLancadas(idStr)
+        });
+      }
+    });
+    return lista;
+  }, [disciplinas, avaliacoesItens, alunosAtivos, notasLocais]);
 
   const [avaliacaoAlvoId, setAvaliacaoAlvoId] = useState('');
   const [abaModal, setAbaModal] = useState('corrigir'); // 'corrigir' | 'gabarito'
@@ -253,6 +284,7 @@ export default function ModalCorrigirAvaliacao({
   const [respostasObjetivas, setRespostasObjetivas] = useState({}); // { [numero]: { marcada, status, confianca } }
   const [notasDiscursivas, setNotasDiscursivas] = useState({}); // { [numero]: 'certo' | 'parcial' | 'errado' | null }
   const [cartaoLido, setCartaoLido] = useState(false);
+  const [confirmarSobrescrita, setConfirmarSobrescrita] = useState(false);
   const [salvandoNota, setSalvandoNota] = useState(false);
   const [historicoSessao, setHistoricoSessao] = useState([]);
 
@@ -260,13 +292,44 @@ export default function ModalCorrigirAvaliacao({
   const inputCameraRef = useRef(null);
   const inputArquivoCartaoRef = useRef(null);
 
-  // Seleciona automaticamente a primeira avaliação disponível ao abrir
+  // Exige escolha consciente da avaliação de destino ao abrir o modal (evita sobrescrita acidental)
   useEffect(() => {
     if (!aberto) return;
-    if (!avaliacaoAlvoId && opcoesAvaliacao.length > 0) {
-      setAvaliacaoAlvoId(opcoesAvaliacao[0].id);
-    }
-  }, [aberto, avaliacaoAlvoId, opcoesAvaliacao]);
+    setAvaliacaoAlvoId('');
+    setConfirmarSobrescrita(false);
+    setCartaoLido(false);
+    setPreviewFoto('');
+    setMostrarFoto(false);
+    setNomeLidoIA('');
+    setAlunoSelecionadoId('');
+    setRespostasObjetivas({});
+    setNotasDiscursivas({});
+    setErro('');
+    setAvisoSucesso('');
+  }, [aberto]);
+
+  // Zera confirmação de sobrescrita ao trocar aluno, avaliação ou leitura
+  useEffect(() => {
+    setConfirmarSobrescrita(false);
+  }, [alunoSelecionadoId, avaliacaoAlvoId, cartaoLido]);
+
+  const opcaoSelecionada = useMemo(
+    () => opcoesAvaliacao.find((op) => op.id === avaliacaoAlvoId) || null,
+    [opcoesAvaliacao, avaliacaoAlvoId]
+  );
+
+  const notaExistenteAluno = useMemo(() => {
+    if (!avaliacaoAlvoId || !alunoSelecionadoId) return null;
+    const raw = notasLocais?.[`${avaliacaoAlvoId}_${alunoSelecionadoId}`];
+    if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+    const num = parseFloat(String(raw).replace(',', '.'));
+    return Number.isNaN(num) ? String(raw) : num;
+  }, [avaliacaoAlvoId, alunoSelecionadoId, notasLocais]);
+
+  const obsExistenteAluno = useMemo(() => {
+    if (!avaliacaoAlvoId || !alunoSelecionadoId) return '';
+    return observacoesLocais?.[`${avaliacaoAlvoId}_${alunoSelecionadoId}`] || '';
+  }, [avaliacaoAlvoId, alunoSelecionadoId, observacoesLocais]);
 
   // Carrega biblioteca de modelos reutilizáveis (Supabase + localStorage)
   useEffect(() => {
@@ -310,7 +373,15 @@ export default function ModalCorrigirAvaliacao({
 
   // Carrega gabarito salvo sempre que muda a avaliação alvo
   useEffect(() => {
-    if (!aberto || !avaliacaoAlvoId) return;
+    if (!aberto) return;
+    if (!avaliacaoAlvoId) {
+      setQuestoes([]);
+      setTituloGabarito('');
+      setNomeNovoModelo('');
+      setErro('');
+      setAvisoSucesso('');
+      return;
+    }
     const todos = carregarTodosGabaritos();
     const salvo = todos[avaliacaoAlvoId];
     if (salvo && Array.isArray(salvo.questoes) && salvo.questoes.length > 0) {
@@ -548,6 +619,10 @@ export default function ModalCorrigirAvaliacao({
       setErro('Selecione o aluno correspondente antes de lançar a nota.');
       return;
     }
+    if (notaExistenteAluno !== null && !confirmarSobrescrita) {
+      setErro('Este aluno já possui nota lançada nesta avaliação. Marque a caixa de confirmação de substituição para prosseguir.');
+      return;
+    }
 
     setSalvandoNota(true);
     setErro('');
@@ -574,7 +649,9 @@ export default function ModalCorrigirAvaliacao({
         {
           id: `${Date.now()}`,
           alunoNome: nomeAlunoFinal,
+          avaliacaoNome: opcaoSelecionada?.nome || '',
           nota: resumoCorrecao.notaFinal,
+          notaAnterior: notaExistenteAluno,
           acertosObj: `${resumoCorrecao.acertosObj}/${resumoCorrecao.totalObj}`
         },
         ...prev
@@ -754,10 +831,10 @@ export default function ModalCorrigirAvaliacao({
         </div>
 
         {/* Barra de Seleção da Avaliação + Abas */}
-        <div className="shrink-0 px-4 py-3 bg-slate-50 dark:bg-[#0d162a] border-b border-slate-200 dark:border-[#24334f] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="shrink-0 px-4 py-3 bg-slate-50 dark:bg-[#0d162a] border-b border-slate-200 dark:border-[#24334f] flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
           <div className="flex-1 min-w-0">
             <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Avaliação de Destino
+              Avaliação de Destino (Obrigatório conferir)
             </label>
             <select
               value={avaliacaoAlvoId}
@@ -765,21 +842,52 @@ export default function ModalCorrigirAvaliacao({
                 setAvaliacaoAlvoId(e.target.value);
                 limparLeituraAtual();
               }}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#17223b] text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 ${
+                !avaliacaoAlvoId
+                  ? 'border-amber-400 dark:border-amber-500/80 focus:ring-amber-500/30'
+                  : opcaoSelecionada && opcaoSelecionada.qtdNotas > 0
+                  ? 'border-amber-300 dark:border-amber-700/80 focus:ring-amber-500/30'
+                  : 'border-emerald-300 dark:border-emerald-700/80 focus:ring-emerald-500/30'
+              }`}
             >
               {opcoesAvaliacao.length === 0 ? (
                 <option value="">Nenhuma avaliação cadastrada</option>
               ) : (
-                opcoesAvaliacao.map((op) => (
-                  <option key={op.id} value={op.id}>
-                    {op.nome}
-                  </option>
-                ))
+                <>
+                  <option value="">-- Selecione a avaliação de destino --</option>
+                  {opcoesAvaliacao.map((op) => (
+                    <option key={op.id} value={op.id}>
+                      {op.nome} ({op.qtdNotas > 0 ? `${op.qtdNotas} nota${op.qtdNotas > 1 ? 's' : ''} lançada${op.qtdNotas > 1 ? 's' : ''}` : 'vazia · 0 notas'})
+                    </option>
+                  ))}
+                </>
               )}
             </select>
+
+            {avaliacaoAlvoId && opcaoSelecionada && (
+              <div className={`mt-1.5 flex items-center gap-1.5 text-[10px] font-bold ${
+                opcaoSelecionada.qtdNotas > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}>
+                {opcaoSelecionada.qtdNotas > 0 ? (
+                  <>
+                    <ShieldAlert size={12} className="shrink-0" />
+                    <span>
+                      Atenção: esta avaliação já possui {opcaoSelecionada.qtdNotas} nota(s) na caderneta. Alunos já avaliados exigirão confirmação explícita.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={12} className="shrink-0" />
+                    <span>Avaliação vazia (0 notas lançadas). Pronta para receber novas correções.</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] self-stretch sm:self-end shrink-0">
+          <div className="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] self-stretch sm:self-center shrink-0">
             <button
               type="button"
               onClick={() => setAbaModal('corrigir')}
@@ -858,6 +966,61 @@ export default function ModalCorrigirAvaliacao({
             </div>
           )}
 
+          {/* ── BLOQUEIO DE SEGURANÇA ANTES DE SELECIONAR A AVALIAÇÃO DE DESTINO ── */}
+          {!avaliacaoAlvoId ? (
+            <div className="p-6 rounded-2xl border-2 border-dashed border-amber-300 dark:border-amber-700/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-4">
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center">
+                  <Lock size={24} />
+                </div>
+                <h4 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                  Passo 1: Selecione a Avaliação de Destino
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  Por segurança, nenhuma avaliação é pré-selecionada automaticamente. Escolha abaixo <strong>onde</strong> as notas corrigidas serão gravadas para evitar sobrescrever outra prova:
+                </p>
+              </div>
+
+              {opcoesAvaliacao.length === 0 ? (
+                <p className="text-center text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  Nenhuma avaliação cadastrada nesta turma. Crie uma avaliação na caderneta primeiro.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-2xl mx-auto">
+                  {opcoesAvaliacao.map((op) => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => {
+                        setAvaliacaoAlvoId(op.id);
+                        limparLeituraAtual();
+                      }}
+                      className="px-3.5 py-3 rounded-xl bg-white dark:bg-[#17223b] hover:bg-blue-50 dark:hover:bg-[#1c2b4a] border border-slate-200 dark:border-[#2b3954] hover:border-blue-400 dark:hover:border-blue-500 flex items-center justify-between gap-2 text-left transition cursor-pointer shadow-2xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-400 truncate">
+                          {op.discNome}
+                        </span>
+                        <span className="block text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                          {op.itemNome}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${
+                          op.qtdNotas > 0
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                            : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                        }`}
+                      >
+                        {op.qtdNotas > 0 ? `${op.qtdNotas} nota${op.qtdNotas > 1 ? 's' : ''}` : 'Vazia'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           {/* ── ABA 1: CORRIGIR CARTÃO ── */}
           {abaModal === 'corrigir' && (
             <>
@@ -1087,6 +1250,44 @@ export default function ModalCorrigirAvaliacao({
                       </div>
                     </div>
                   </div>
+
+                  {/* ── PROTEÇÃO CONTRA SOBRESCRITA DE NOTA JÁ LANÇADA ── */}
+                  {alunoSelecionadoId && notaExistenteAluno !== null && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-400 dark:border-amber-600/80 space-y-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <ShieldAlert size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1 text-xs">
+                          <p className="font-black text-amber-900 dark:text-amber-200">
+                            Proteção contra sobrescrita: este aluno já possui nota nesta avaliação!
+                          </p>
+                          <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                            Destino: <strong>{opcaoSelecionada?.nome}</strong> · Nota atual na caderneta:{' '}
+                            <strong className="px-1.5 py-0.5 rounded bg-amber-200/70 dark:bg-amber-900/70 text-amber-950 dark:text-amber-100">
+                              {typeof notaExistenteAluno === 'number' ? fmtPt(notaExistenteAluno) : notaExistenteAluno}
+                            </strong>{' '}
+                            → Nova nota: <strong>{fmtPt(resumoCorrecao.notaFinal)}</strong>
+                          </p>
+                          {obsExistenteAluno && (
+                            <p className="text-[10px] text-amber-700 dark:text-amber-400 mt-1 italic truncate" title={obsExistenteAluno}>
+                              Obs. anterior: {obsExistenteAluno}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/80 dark:bg-[#0d162a] border border-amber-300 dark:border-amber-700/70 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={confirmarSobrescrita}
+                          onChange={(e) => setConfirmarSobrescrita(e.target.checked)}
+                          className="w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0"
+                        />
+                        <span className="text-xs font-extrabold text-amber-950 dark:text-amber-100">
+                          Autorizar substituição da nota atual ({typeof notaExistenteAluno === 'number' ? fmtPt(notaExistenteAluno) : notaExistenteAluno}) pela nova nota ({fmtPt(resumoCorrecao.notaFinal)})
+                        </span>
+                      </label>
+                    </div>
+                  )}
 
                   {/* Preview expansível da foto */}
                   {mostrarFoto && previewFoto && (
@@ -1481,11 +1682,13 @@ export default function ModalCorrigirAvaliacao({
               )}
             </div>
           )}
+          </>
+          )}
         </div>
 
         {/* Rodapé */}
         <div className="shrink-0 px-4 py-3 bg-slate-50 dark:bg-[#0d162a] border-t border-slate-200 dark:border-[#24334f] flex items-center justify-between gap-2">
-          {abaModal === 'corrigir' && cartaoLido ? (
+          {avaliacaoAlvoId && abaModal === 'corrigir' && cartaoLido ? (
             <>
               <button
                 type="button"
@@ -1496,15 +1699,25 @@ export default function ModalCorrigirAvaliacao({
               </button>
               <button
                 type="button"
-                disabled={salvandoNota || !alunoSelecionadoId}
+                disabled={salvandoNota || !alunoSelecionadoId || (notaExistenteAluno !== null && !confirmarSobrescrita)}
                 onClick={handleConfirmarELancarNota}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black uppercase tracking-wide shadow-md shadow-emerald-600/25 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wide shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  notaExistenteAluno !== null
+                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-600/25'
+                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-600/25'
+                }`}
               >
-                {salvandoNota ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                <span>Lançar Nota ({fmtPt(resumoCorrecao.notaFinal)}) e Próximo</span>
+                {salvandoNota ? <Loader2 size={14} className="animate-spin" /> : notaExistenteAluno !== null ? <ShieldAlert size={15} /> : <CheckCircle2 size={15} />}
+                <span>
+                  {notaExistenteAluno !== null
+                    ? confirmarSobrescrita
+                      ? `Substituir Nota (${typeof notaExistenteAluno === 'number' ? fmtPt(notaExistenteAluno) : notaExistenteAluno} → ${fmtPt(resumoCorrecao.notaFinal)})`
+                      : 'Confirme a substituição acima'
+                    : `Lançar Nota (${fmtPt(resumoCorrecao.notaFinal)}) e Próximo`}
+                </span>
               </button>
             </>
-          ) : abaModal === 'gabarito' && questoes.length > 0 ? (
+          ) : avaliacaoAlvoId && abaModal === 'gabarito' && questoes.length > 0 ? (
             <>
               <button
                 type="button"

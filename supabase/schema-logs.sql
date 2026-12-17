@@ -162,6 +162,27 @@ BEGIN
         AFTER INSERT OR UPDATE OR DELETE ON public.turmas_avaliacoes
         FOR EACH ROW EXECUTE FUNCTION public.processar_audit_log();
     END IF;
+
+    IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'avaliacoes') THEN
+        DROP TRIGGER IF EXISTS trg_audit_avaliacoes ON public.avaliacoes;
+        CREATE TRIGGER trg_audit_avaliacoes
+        AFTER INSERT OR UPDATE OR DELETE ON public.avaliacoes
+        FOR EACH ROW EXECUTE FUNCTION public.processar_audit_log();
+    END IF;
+
+    IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'alunos_avaliacoes_notas') THEN
+        DROP TRIGGER IF EXISTS trg_audit_alunos_avaliacoes_notas ON public.alunos_avaliacoes_notas;
+        CREATE TRIGGER trg_audit_alunos_avaliacoes_notas
+        AFTER INSERT OR UPDATE OR DELETE ON public.alunos_avaliacoes_notas
+        FOR EACH ROW EXECUTE FUNCTION public.processar_audit_log();
+    END IF;
+
+    IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'avaliacoes_itens') THEN
+        DROP TRIGGER IF EXISTS trg_audit_avaliacoes_itens ON public.avaliacoes_itens;
+        CREATE TRIGGER trg_audit_avaliacoes_itens
+        AFTER INSERT OR UPDATE OR DELETE ON public.avaliacoes_itens
+        FOR EACH ROW EXECUTE FUNCTION public.processar_audit_log();
+    END IF;
 END $$;
 
 -- 4. POLÍTICAS DE SEGURANÇA RLS

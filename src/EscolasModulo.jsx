@@ -7,7 +7,8 @@ import {
   CheckCircle, Trophy, BookOpen, Flame, TrendingUp, HelpCircle,
   FileSpreadsheet, Printer, Save, Edit3, MessageSquare, Search, Check,
   RotateCcw, SlidersHorizontal, Layers, FileText, CheckCircle2,
-  LayoutGrid, List, ArrowLeft, Camera, GraduationCap, School, Medal
+  LayoutGrid, List, ArrowLeft, Camera, GraduationCap, School, Medal,
+  ArrowUp, ArrowDown
 } from 'lucide-react';
 import ModalCorrigirAvaliacao from './ModalCorrigirAvaliacao';
 import GeradorAvaliacoes from './avaliacoes/GeradorAvaliacoes';
@@ -36,6 +37,18 @@ const getIconForCourse = (nome) => {
     icon: <Award size={32} className="text-indigo-600 dark:text-indigo-400 w-8 h-8 md:w-10 md:h-10" />,
     bg: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60'
   };
+};
+
+const ordenarAvaliacoesItens = (lista = []) => {
+  return [...lista].sort((a, b) => {
+    const ordA = Number.isFinite(Number(a?.ordem)) ? Number(a.ordem) : 9999;
+    const ordB = Number.isFinite(Number(b?.ordem)) ? Number(b.ordem) : 9999;
+    if (ordA !== ordB) return ordA - ordB;
+    const dtA = a?.created_at ? new Date(a.created_at).getTime() : 0;
+    const dtB = b?.created_at ? new Date(b.created_at).getTime() : 0;
+    if (dtA !== dtB) return dtA - dtB;
+    return String(a?.nome || '').localeCompare(String(b?.nome || ''), 'pt-BR', { numeric: true });
+  });
 };
 
 export const isAlunoDesistente = (aluno) => {
@@ -347,18 +360,24 @@ export default function EscolasModulo({
     }
   };
 
-  // Editar avaliação existente
+  // Editar avaliação existente (preserva ordem e data caso não sejam informadas)
   const handleEditarAvaliacaoItem = async (id, payload) => {
     setCarregando(true);
     try {
+      const updateData = {
+        nome: payload.nome,
+        peso: payload.peso || 1.0
+      };
+      if (payload.ordem !== undefined && payload.ordem !== null && payload.ordem !== '') {
+        updateData.ordem = parseInt(payload.ordem, 10) || 1;
+      }
+      if (payload.data_avaliacao !== undefined) {
+        updateData.data_avaliacao = payload.data_avaliacao || null;
+      }
+
       const { error } = await supabase
         .from('avaliacoes_itens')
-        .update({
-          nome: payload.nome,
-          peso: payload.peso || 1.0,
-          ordem: payload.ordem || 1,
-          data_avaliacao: payload.data_avaliacao || null
-        })
+        .update(updateData)
         .eq('id', id);
       if (error) throw error;
       await carregarDadosTurma(turmaSelecionadaId);
@@ -369,6 +388,42 @@ export default function EscolasModulo({
       return { success: false, error: err };
     } finally {
       setCarregando(false);
+    }
+  };
+
+  // Reordenar itens de avaliação na caderneta (atualização otimista + persistência no Supabase)
+  const handleReordenarAvaliacaoItens = async (itensOrdenados) => {
+    if (!Array.isArray(itensOrdenados) || itensOrdenados.length === 0) return { success: true };
+    const mapaOrdem = new Map(itensOrdenados.map((it, idx) => [String(it.id), idx + 1]));
+
+    setAvaliacoesItensTurma((prev) => {
+      const atualizados = (prev || []).map((it) =>
+        mapaOrdem.has(String(it.id)) ? { ...it, ordem: mapaOrdem.get(String(it.id)) } : it
+      );
+      if (turmaSelecionadaId && cacheEscolas.dadosPorTurma[turmaSelecionadaId]) {
+        cacheEscolas.dadosPorTurma[turmaSelecionadaId] = {
+          ...cacheEscolas.dadosPorTurma[turmaSelecionadaId],
+          avaliacoesItens: atualizados
+        };
+      }
+      return atualizados;
+    });
+
+    try {
+      await Promise.all(
+        itensOrdenados.map((it, idx) =>
+          supabase
+            .from('avaliacoes_itens')
+            .update({ ordem: idx + 1 })
+            .eq('id', it.id)
+        )
+      );
+      return { success: true };
+    } catch (err) {
+      console.error('Erro ao reordenar avaliações:', err);
+      await carregarDadosTurma(turmaSelecionadaId);
+      alert('Erro ao reordenar avaliações: ' + (err.message || err));
+      return { success: false, error: err };
     }
   };
 
@@ -1145,6 +1200,7 @@ export default function EscolasModulo({
             onSalvarAvaliacoes={handleSalvarAvaliacoes}
             onCriarAvaliacaoItem={handleCriarAvaliacaoItem}
             onEditarAvaliacaoItem={handleEditarAvaliacaoItem}
+            onReordenarAvaliacaoItens={handleReordenarAvaliacaoItens}
             onExcluirAvaliacaoItem={handleExcluirAvaliacaoItem}
             pessoas={pessoas}
             onAddAlunos={() => { setSelectedMembrosParaAdicionar([]); setIsModalAddAlunosAberto(true); }} // Limpa a seleção ao abrir o modal
@@ -1544,6 +1600,7 @@ export default function EscolasModulo({
             onSalvarAvaliacoes={handleSalvarAvaliacoes}
             onCriarAvaliacaoItem={handleCriarAvaliacaoItem}
             onEditarAvaliacaoItem={handleEditarAvaliacaoItem}
+            onReordenarAvaliacaoItens={handleReordenarAvaliacaoItens}
             onExcluirAvaliacaoItem={handleExcluirAvaliacaoItem}
             pessoas={pessoas}
             onAddAlunos={() => { setSelectedMembrosParaAdicionar([]); setIsModalAddAlunosAberto(true); }}
@@ -1962,6 +2019,7 @@ function DetalhesDaTurma({
   onSalvarAvaliacoes,
   onCriarAvaliacaoItem,
   onEditarAvaliacaoItem,
+  onReordenarAvaliacaoItens,
   onExcluirAvaliacaoItem,
   onAddAlunos,
   onAddDisciplina,
@@ -2008,9 +2066,9 @@ function DetalhesDaTurma({
 
   const mesesNomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-  // Helper para obter itens de avaliação de um módulo/disciplina
+  // Helper para obter itens de avaliação de um módulo/disciplina já ordenados para a caderneta
   const getItemsDoModulo = (discId) => {
-    return (avaliacoesItens || []).filter(it => it.turma_disciplina_id === discId);
+    return ordenarAvaliacoesItens((avaliacoesItens || []).filter(it => it.turma_disciplina_id === discId));
   };
 
   // Sincroniza estado local da grade com as avaliações (itens e legado)
@@ -2157,7 +2215,7 @@ function DetalhesDaTurma({
     let totalNotasPreenchidas = 0;
 
     disciplinas.forEach(d => {
-      const items = (avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id);
+      const items = ordenarAvaliacoesItens((avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id));
       if (items.length > 0) {
         items.forEach(it => {
           totalNotasPossiveis += alunosAtivos.length;
@@ -3418,6 +3476,7 @@ function DetalhesDaTurma({
           disciplinas={disciplinas}
           avaliacoesItens={avaliacoesItens}
           onSalvarItem={onEditarAvaliacaoItem}
+          onReordenarItens={onReordenarAvaliacaoItens}
           onExcluirItem={onExcluirAvaliacaoItem}
           onAdicionarItem={(discId) => {
             setModuloAlvoNovaAvaliacao(discId);
@@ -3478,6 +3537,8 @@ function DetalhesDaTurma({
           disciplinas={disciplinas}
           avaliacoesItens={avaliacoesItens}
           alunos={alunos}
+          notasLocais={notasLocais}
+          observacoesLocais={observacoesLocais}
           onAplicarNotaCorrigida={async ({ targetId, alunoId, nota, observacao }) => {
             const key = `${targetId}_${alunoId}`;
             const notaStr = String(nota);
@@ -3626,14 +3687,20 @@ function ModalNovaAvaliacao({ turma, disciplinas = [], avaliacoesItens = [], mod
   // Sugestões rápidas de nomes
   const discSelecionada = disciplinas.find(d => d.id === discId);
   const itemsJaExistentes = (avaliacoesItens || []).filter(it => it.turma_disciplina_id === discId);
-  const proximoNumero = itemsJaExistentes.length + 1;
+  const maxOrdemExistente = itemsJaExistentes.reduce((max, it) => Math.max(max, Number(it.ordem) || 0), 0);
+  const proximoNumero = Math.max(itemsJaExistentes.length + 1, maxOrdemExistente + 1);
+  const [ordem, setOrdem] = useState(() => String(proximoNumero));
+
+  useEffect(() => {
+    setOrdem(String(proximoNumero));
+  }, [discId, proximoNumero]);
 
   const sugestoes = [
     `Avaliação ${proximoNumero}`,
     `Prova ${proximoNumero}`,
     `Trabalho ${proximoNumero}`,
     'Seminário',
-    'Simulado Final'
+    'Recuperação'
   ];
 
   const handleSubmit = async (e) => {
@@ -3646,7 +3713,7 @@ function ModalNovaAvaliacao({ turma, disciplinas = [], avaliacoesItens = [], mod
       turma_disciplina_id: discId,
       nome: nome.trim(),
       peso: parseFloat(String(peso).replace(',', '.')) || 1.0,
-      ordem: proximoNumero,
+      ordem: parseInt(ordem, 10) || proximoNumero,
       data_avaliacao: dataAvaliacao || null
     });
     setSalvando(false);
@@ -3706,10 +3773,10 @@ function ModalNovaAvaliacao({ turma, disciplinas = [], avaliacoesItens = [], mod
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              Peso na Média (Padrão 1.0)
+              Peso na Média
             </label>
             <input
               type="text"
@@ -3723,7 +3790,21 @@ function ModalNovaAvaliacao({ turma, disciplinas = [], avaliacoesItens = [], mod
 
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              Data Prevista (Opcional)
+              Ordem na Caderneta
+            </label>
+            <input
+              type="number"
+              min="1"
+              placeholder={String(proximoNumero)}
+              value={ordem}
+              onChange={e => setOrdem(e.target.value)}
+              className="w-full px-3 py-2 text-xs border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 rounded-xl outline-none focus:ring-2 focus:ring-violet-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              Data Prevista
             </label>
             <input
               type="date"
@@ -3762,37 +3843,52 @@ function ModalNovaAvaliacao({ turma, disciplinas = [], avaliacoesItens = [], mod
   );
 }
 
-/* MODAL DE GERENCIAMENTO DE AVALIAÇÕES (EDITAR/REMOVER) */
-function ModalGerenciarAvaliacoes({ turma, disciplinas = [], avaliacoesItens = [], onSalvarItem, onExcluirItem, onAdicionarItem, onFechar }) {
+/* MODAL DE GERENCIAMENTO DE AVALIAÇÕES (EDITAR / ORDENAR / REMOVER) */
+function ModalGerenciarAvaliacoes({ turma, disciplinas = [], avaliacoesItens = [], onSalvarItem, onReordenarItens, onExcluirItem, onAdicionarItem, onFechar }) {
   const [editandoId, setEditandoId] = useState(null);
   const [editNome, setEditNome] = useState('');
   const [editPeso, setEditPeso] = useState('1.0');
+  const [editOrdem, setEditOrdem] = useState('1');
+  const [reordenando, setReordenando] = useState(false);
 
-  const handleIniciarEdicao = (it) => {
+  const handleIniciarEdicao = (it, idx) => {
     setEditandoId(it.id);
     setEditNome(it.nome);
     setEditPeso(String(it.peso || 1.0));
+    setEditOrdem(String(it.ordem ?? (idx + 1)));
   };
 
   const handleSalvarEdicao = async (id) => {
     if (!editNome.trim()) return alert('Informe o nome da avaliação.');
     await onSalvarItem(id, {
       nome: editNome.trim(),
-      peso: parseFloat(String(editPeso).replace(',', '.')) || 1.0
+      peso: parseFloat(String(editPeso).replace(',', '.')) || 1.0,
+      ordem: parseInt(editOrdem, 10) || 1
     });
     setEditandoId(null);
+  };
+
+  const handleMoverItem = async (itemsDoModulo, idxAtual, direcao) => {
+    const novoIdx = idxAtual + direcao;
+    if (novoIdx < 0 || novoIdx >= itemsDoModulo.length || !onReordenarItens) return;
+    const novaOrdem = [...itemsDoModulo];
+    const [movido] = novaOrdem.splice(idxAtual, 1);
+    novaOrdem.splice(novoIdx, 0, movido);
+    setReordenando(true);
+    await onReordenarItens(novaOrdem);
+    setReordenando(false);
   };
 
   return (
     <ModalWrapper titulo={`Avaliações da Turma: ${turma?.nome}`} onFechar={onFechar}>
       <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Gerencie a estrutura de provas e notas de cada módulo. Você pode renomear, alterar pesos ou remover avaliações.
+          Gerencie a ordem, nomes e pesos das avaliações de cada módulo. Use as setas <strong>↑ ↓</strong> para definir a ordem exata das colunas na caderneta.
         </p>
 
         <div className="space-y-4">
           {disciplinas.map(d => {
-            const items = (avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id);
+            const items = ordenarAvaliacoesItens((avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id));
 
             return (
               <div key={d.id} className="border border-slate-200 dark:border-[#24334f] rounded-2xl p-3.5 bg-slate-50/50 dark:bg-[#131d31]/60 space-y-2.5">
@@ -3819,19 +3915,29 @@ function ModalGerenciarAvaliacoes({ turma, disciplinas = [], avaliacoesItens = [
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    {items.map(it => {
+                    {items.map((it, idx) => {
                       const isEditing = editandoId === it.id;
 
                       if (isEditing) {
                         return (
-                          <div key={it.id} className="p-2 bg-white dark:bg-[#0b1329] rounded-xl border border-violet-300 dark:border-violet-600 shadow-2xs flex items-center gap-2">
+                          <div key={it.id} className="p-2 bg-white dark:bg-[#0b1329] rounded-xl border border-violet-300 dark:border-violet-600 shadow-2xs flex flex-wrap sm:flex-nowrap items-center gap-2">
                             <input
                               type="text"
                               value={editNome}
                               onChange={e => setEditNome(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs font-bold border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-800 dark:text-slate-100 rounded-lg outline-none"
+                              className="flex-1 min-w-[140px] px-2 py-1 text-xs font-bold border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-800 dark:text-slate-100 rounded-lg outline-none"
                               placeholder="Nome da avaliação"
                             />
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-400 font-bold">Ord:</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={editOrdem}
+                                onChange={e => setEditOrdem(e.target.value)}
+                                className="w-12 px-1 py-1 text-xs text-center font-bold border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-800 dark:text-slate-100 rounded-lg outline-none"
+                              />
+                            </div>
                             <div className="flex items-center gap-1">
                               <span className="text-[10px] text-slate-400 font-bold">Peso:</span>
                               <input
@@ -3863,19 +3969,39 @@ function ModalGerenciarAvaliacoes({ turma, disciplinas = [], avaliacoesItens = [
                       return (
                         <div key={it.id} className="p-2 bg-white dark:bg-[#17223b] rounded-xl border border-slate-200 dark:border-[#24334f] flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0"></span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-[10px] font-black shrink-0">
+                              #{idx + 1}
+                            </span>
                             <span className="text-xs font-bold text-slate-800 dark:text-white truncate">{it.nome}</span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300">
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300 shrink-0">
                               Peso: {it.peso || 1.0}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleIniciarEdicao(it)}
+                              disabled={idx === 0 || reordenando}
+                              onClick={() => handleMoverItem(items, idx, -1)}
+                              className="p-1 text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-25 disabled:cursor-not-allowed rounded transition cursor-pointer"
+                              title="Mover para antes na caderneta"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === items.length - 1 || reordenando}
+                              onClick={() => handleMoverItem(items, idx, 1)}
+                              className="p-1 text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-25 disabled:cursor-not-allowed rounded transition cursor-pointer"
+                              title="Mover para depois na caderneta"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleIniciarEdicao(it, idx)}
                               className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded transition cursor-pointer"
-                              title="Editar nome ou peso"
+                              title="Editar nome, ordem ou peso"
                             >
                               ✏️
                             </button>
@@ -3918,7 +4044,7 @@ function ModalLancarNotasDisciplina({ turma, disciplinas = [], avaliacoesItens =
   const alvos = useMemo(() => {
     const list = [];
     disciplinas.forEach(d => {
-      const items = (avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id);
+      const items = ordenarAvaliacoesItens((avaliacoesItens || []).filter(it => it.turma_disciplina_id === d.id));
       if (items.length === 0) {
         list.push({
           id: d.id,

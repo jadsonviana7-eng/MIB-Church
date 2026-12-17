@@ -173,7 +173,30 @@ async function registrarLogAgente(supabase, payload) {
   }
 }
 
-async function executarLeituraModulo(supabase, modulo, acao, query) {
+function obterUrlServidorWhatsAppPublica(env, bridgeRow) {
+  const candidata = String(env?.WHATSAPP_SERVER_URL || bridgeRow?.config?.serverUrl || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!candidata) return '';
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(candidata)) return '';
+  return candidata;
+}
+
+async function fetchStatusHttpComTimeout(url, timeoutMs = 8500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { method: 'GET', signal: controller.signal });
+    if (!resp.ok) return null;
+    return await resp.json().catch(() => null);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
   const limite = Math.min(100, Math.max(1, Number(query?.limite) || 25));
   const busca = String(query?.busca || '').trim();
 
@@ -413,27 +436,57 @@ async function executarLeituraModulo(supabase, modulo, acao, query) {
     case 'whatsapp': {
       const { data: row, error } = await supabase
         .from('whatsapp_bridge_mib')
-        .select('bridge_status, pending_cmd, updated_at')
+        .select('bridge_status, pending_cmd, config, updated_at')
         .eq('id', 1)
         .maybeSingle();
 
-      if (error) {
+      const serverUrl = obterUrlServidorWhatsAppPublica(env, row);
+      const bs = row?.bridge_status || {};
+      const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
+      const conectadoBridge = Boolean(!error && recente && bs.connected);
+
+      if (conectadoBridge) {
         return {
-          conectado: false,
-          status_conexao: 'nao_configurado',
-          mensagem: 'Tabela whatsapp_bridge_mib não encontrada no Supabase.'
+          conectado: true,
+          status_conexao: bs.status || 'connected',
+          numero_igreja: bs.user?.id || null,
+          nome_igreja_whatsapp: bs.user?.name || null,
+          fila_ocupada: row?.pending_cmd?.status === 'pending' || row?.pending_cmd?.status === 'processing',
+          canal: 'ponte_supabase',
+          ultimo_batimento: bs.heartbeat ? new Date(bs.heartbeat).toISOString() : null
         };
       }
 
-      const bs = row?.bridge_status || {};
-      const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
-      const conectado = Boolean(recente && bs.connected);
+      // Fallback HTTP direto quando o servidor público (ex: Render) está configurado mas sem heartbeat na ponte Supabase
+      if (serverUrl) {
+        const httpStatus = await fetchStatusHttpComTimeout(`${serverUrl}/status`, 8500);
+        if (httpStatus && httpStatus.ok !== false) {
+          const conectadoHttp = Boolean(httpStatus.connected);
+          return {
+            conectado: conectadoHttp,
+            status_conexao: httpStatus.status || (conectadoHttp ? 'connected' : 'disconnected'),
+            numero_igreja: conectadoHttp ? (httpStatus.user?.id || null) : null,
+            nome_igreja_whatsapp: conectadoHttp ? (httpStatus.user?.name || null) : null,
+            fila_ocupada: false,
+            canal: 'http_direto',
+            servidor_url: serverUrl
+          };
+        }
+      }
+
+      if (error && !serverUrl) {
+        return {
+          conectado: false,
+          status_conexao: 'nao_configurado',
+          mensagem: 'Tabela whatsapp_bridge_mib não encontrada no Supabase e WHATSAPP_SERVER_URL não configurada.'
+        };
+      }
 
       return {
-        conectado,
+        conectado: false,
         status_conexao: recente ? (bs.status || 'disconnected') : 'offline',
-        numero_igreja: conectado ? (bs.user?.id || null) : null,
-        nome_igreja_whatsapp: conectado ? (bs.user?.name || null) : null,
+        numero_igreja: null,
+        nome_igreja_whatsapp: null,
         fila_ocupada: row?.pending_cmd?.status === 'pending' || row?.pending_cmd?.status === 'processing',
         ultimo_batimento: bs.heartbeat ? new Date(bs.heartbeat).toISOString() : null
       };
@@ -634,15 +687,15 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
       }
 
       const itens = await prepararItensEnvioWhatsApp(supabase, dados);
-      const serverUrl = String(env?.WHATSAPP_SERVER_URL || '').trim().replace(/\/+$/, '');
 
-      // 1. Verifica ponte Supabase (whatsapp_bridge_mib)
+      // 1. Verifica ponte Supabase (whatsapp_bridge_mib) e URL pública salva na config/env
       const { data: bridgeRow, error: errBridge } = await supabase
         .from('whatsapp_bridge_mib')
-        .select('bridge_status, pending_cmd')
+        .select('bridge_status, pending_cmd, config')
         .eq('id', 1)
         .maybeSingle();
 
+      const serverUrl = obterUrlServidorWhatsAppPublica(env, bridgeRow);
       const bs = bridgeRow?.bridge_status || {};
       const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
       const conectadoBridge = Boolean(!errBridge && recente && bs.connected);
@@ -1554,7 +1607,7 @@ export async function executarRequisicaoAgente({ method = 'GET', query = {}, hea
     const dadosPayload = body?.dados && typeof body.dados === 'object' ? body.dados : body;
     const resultado = ehEscrita
       ? await executarEscritaModulo(supabase, modulo, acao, dadosPayload, env)
-      : await executarLeituraModulo(supabase, modulo, acao, query);
+      : await executarLeituraModulo(supabase, modulo, acao, query, env);
 
     await Promise.all([
       supabase

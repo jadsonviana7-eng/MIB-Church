@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from './supabaseClient';
 import { Card } from './ui';
 import { mascaraTelefone } from './mascaras';
+import { carregarConfigWhatsAppRemota, consultarStatusWhatsApp } from './services/whatsappServerService';
 import {
   Bot,
   KeyRound,
@@ -127,7 +128,7 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
   const carregarDados = useCallback(async () => {
     setCarregando(true);
     try {
-      const [{ data: chaves, error: errChave }, { data: listaLogs, error: errLogs }, { data: bridgeRow }] = await Promise.all([
+      const [{ data: chaves, error: errChave }, { data: listaLogs, error: errLogs }, statusWa] = await Promise.all([
         supabase
           .from('agente_api_chaves')
           .select('*')
@@ -138,18 +139,14 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
           .select('*')
           .order('created_at', { ascending: false })
           .limit(20),
-        supabase
-          .from('whatsapp_bridge_mib')
-          .select('bridge_status')
-          .eq('id', 1)
-          .maybeSingle()
+        carregarConfigWhatsAppRemota()
+          .then(() => consultarStatusWhatsApp())
+          .catch(() => ({ connected: false }))
       ]);
 
-      const bs = bridgeRow?.bridge_status || {};
-      const bridgeRecente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
       setWhatsappBridgeInfo({
-        conectado: Boolean(bridgeRecente && bs.connected),
-        usuario: bs.user?.id || bs.user?.name || ''
+        conectado: Boolean(statusWa?.connected),
+        usuario: statusWa?.user?.name || statusWa?.user?.id || ''
       });
 
       if (errChave) {
@@ -171,10 +168,12 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
         setAtivo(registro.ativo !== false);
         setExigirTelefone(registro.exigir_telefone_autorizado !== false);
         setTelefonesAutorizados(Array.isArray(registro.telefones_autorizados) ? registro.telefones_autorizados : []);
-        setModulosPermissoes({
-          ...PERMISSOES_PADRAO,
-          ...(registro.modulos_permissoes || {})
-        });
+        const permsDb = registro.modulos_permissoes || {};
+        const permsReais = MODULOS_CONFIG_LISTA.reduce((acc, mod) => {
+          acc[mod.id] = permsDb[mod.id] || 'desativado';
+          return acc;
+        }, {});
+        setModulosPermissoes(permsReais);
       }
 
       if (!errLogs) {
@@ -730,11 +729,18 @@ export default function PainelAgenteApiConfig({ membroLogado = null }) {
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{mod.desc}</p>
                   {mod.id === 'whatsapp' && (
-                    <p className={`text-[10px] font-bold mt-1.5 ${whatsappBridgeInfo.conectado ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                      {whatsappBridgeInfo.conectado
-                        ? `Servidor WhatsApp conectado (${whatsappBridgeInfo.usuario || 'ativo'})`
-                        : 'Servidor WhatsApp offline — conecte em Configurações → WhatsApp Automático'}
-                    </p>
+                    <>
+                      <p className={`text-[10px] font-bold mt-1.5 ${whatsappBridgeInfo.conectado ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                        {whatsappBridgeInfo.conectado
+                          ? `Servidor WhatsApp conectado (${whatsappBridgeInfo.usuario || 'ativo'})`
+                          : 'Servidor WhatsApp offline — conecte em Configurações → WhatsApp Automático'}
+                      </p>
+                      {chaveAtual && !(chaveAtual.modulos_permissoes || {})[mod.id] && (
+                        <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-1">
+                          Ainda não ativado nesta chave: selecione "Envios Liberados" e clique em "Salvar Autorizações".
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
 

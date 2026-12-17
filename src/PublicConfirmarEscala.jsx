@@ -248,13 +248,13 @@ export default function PublicConfirmarEscala() {
     const dataInfo = formatarDataCompleta(ev);
     const pessoaNome = pessoa?.nome || 'Voluntário';
 
-    const texto = `🚨 *AVISO DE AUSÊNCIA / PEDIDO DE SUBSTITUIÇÃO*\n\n` +
+    const texto = `*AVISO DE AUSÊNCIA / PEDIDO DE SUBSTITUIÇÃO*\n\n` +
       `Olá! Sou *${pessoaNome}*, e estou avisando que infelizmente não poderei comparecer à minha escala:\n\n` +
-      `📅 *Evento:* ${ev?.titulo || 'Culto'}\n` +
-      `🗓️ *Data:* ${dataInfo.dataStr} às ${dataInfo.horaStr}\n` +
-      `🏛️ *Ministério:* ${min?.nome || 'Ministério'} - *Função:* ${func?.nome || 'Função'}\n` +
-      `📝 *Motivo:* ${motivo || item.justificativa || 'Sem justificativa informada'}\n\n` +
-      `Agradeço pela compreensão para que a liderança possa providenciar um substituto a tempo. Deus abençoe! 🙏`;
+      `*Evento:* ${ev?.titulo || 'Culto'}\n` +
+      `*Data:* ${dataInfo.dataStr} às ${dataInfo.horaStr}\n` +
+      `*Ministério:* ${min?.nome || 'Ministério'} - *Função:* ${func?.nome || 'Função'}\n` +
+      `*Motivo:* ${motivo || item.justificativa || 'Sem justificativa informada'}\n\n` +
+      `Agradeço pela compreensão para que a liderança possa providenciar um substituto a tempo. Deus abençoe!`;
 
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
     window.open(url, '_blank');

@@ -14,7 +14,11 @@ import {
   WifiOff,
   Loader2,
   Sparkles,
-  Server
+  Server,
+  Users,
+  MapPin,
+  BarChart3,
+  Bot
 } from 'lucide-react';
 import {
   obterConfigWhatsApp,
@@ -23,7 +27,10 @@ import {
   consultarStatusWhatsApp,
   solicitarCodigoPareamento,
   desconectarWhatsApp,
-  enviarMensagemWhatsApp
+  enviarMensagemWhatsApp,
+  enviarLocalizacaoWhatsApp,
+  enviarEnqueteWhatsApp,
+  listarGruposWhatsApp
 } from './services/whatsappServerService';
 
 export default function PainelWhatsAppConfig() {
@@ -41,6 +48,12 @@ export default function PainelWhatsAppConfig() {
   const [gerandoCodigo, setGerandoCodigo] = useState(false);
 
   const [telefoneTeste, setTelefoneTeste] = useState('');
+  const [tipoEnvioTeste, setTipoEnvioTeste] = useState('texto'); // 'texto' | 'enquete' | 'localizacao'
+  const [textoTesteCustom, setTextoTesteCustom] = useState('');
+  const [perguntaEnquete, setPerguntaEnquete] = useState('');
+  const [opcoesEnquete, setOpcoesEnquete] = useState('Sim, estarei presente\nNão poderei ir\nA confirmar');
+  const [gruposLista, setGruposLista] = useState([]);
+  const [carregandoGrupos, setCarregandoGrupos] = useState(false);
   const [enviandoTeste, setEnviandoTeste] = useState(false);
 
   const [salvandoCfg, setSalvandoCfg] = useState(false);
@@ -134,24 +147,71 @@ export default function PainelWhatsAppConfig() {
     }
   }
 
+  async function handleCarregarGrupos() {
+    setCarregandoGrupos(true);
+    setFeedback(null);
+    try {
+      const lista = await listarGruposWhatsApp(true);
+      setGruposLista(lista);
+      if (lista.length === 0) {
+        setFeedback({ type: 'error', msg: 'Nenhum grupo encontrado para este número do WhatsApp.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', msg: err.message || 'Não foi possível carregar os grupos do WhatsApp.' });
+    } finally {
+      setCarregandoGrupos(false);
+    }
+  }
+
   async function handleEnviarTeste(e) {
     e.preventDefault();
     if (!telefoneTeste.trim()) {
-      setFeedback({ type: 'error', msg: 'Informe um número de WhatsApp para o teste.' });
+      setFeedback({ type: 'error', msg: 'Informe um número com DDD ou selecione um grupo de destino.' });
       return;
     }
     setEnviandoTeste(true);
     setFeedback(null);
     try {
-      const res = await enviarMensagemWhatsApp({
-        phone: telefoneTeste,
-        text: '✅ *MIB Church — WhatsApp Automático*\n\nConexão validada com sucesso! O servidor próprio está pronto para enviar recibos em PDF e mensagens automáticas.'
-      });
+      let res;
+      if (tipoEnvioTeste === 'enquete') {
+        const opcoes = opcoesEnquete
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (!perguntaEnquete.trim() || opcoes.length < 2) {
+          throw new Error('Informe a pergunta e pelo menos 2 opções (uma por linha).');
+        }
+        res = await enviarEnqueteWhatsApp({
+          phone: telefoneTeste,
+          question: perguntaEnquete.trim(),
+          options: opcoes
+        });
+      } else if (tipoEnvioTeste === 'localizacao') {
+        const lat = Number(config.botLatitude);
+        const lng = Number(config.botLongitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+          throw new Error('Preencha Latitude e Longitude do templo nas configurações acima e clique em Salvar.');
+        }
+        res = await enviarLocalizacaoWhatsApp({
+          phone: telefoneTeste,
+          latitude: lat,
+          longitude: lng,
+          name: 'MIB Church'
+        });
+      } else {
+        const msgTexto =
+          textoTesteCustom.trim() ||
+          '✅ *MIB Church — WhatsApp Automático*\n\nConexão validada com sucesso! O servidor próprio está pronto para enviar recibos em PDF e mensagens automáticas.';
+        res = await enviarMensagemWhatsApp({
+          phone: telefoneTeste,
+          text: msgTexto
+        });
+      }
       const via = res?.viaBridge ? 'Ponte Supabase' : 'Servidor HTTP';
       const jidInfo = res?.jid ? ` • Destino: ${res.jid}` : '';
-      setFeedback({ type: 'success', msg: `Mensagem de teste enviada via ${via}!${jidInfo}` });
+      setFeedback({ type: 'success', msg: `Enviado com sucesso via ${via}!${jidInfo}` });
     } catch (err) {
-      setFeedback({ type: 'error', msg: err.message || 'Falha ao enviar mensagem de teste.' });
+      setFeedback({ type: 'error', msg: err.message || 'Falha ao enviar.' });
     } finally {
       setEnviandoTeste(false);
     }
@@ -432,6 +492,105 @@ export default function PainelWhatsAppConfig() {
             </div>
           </div>
 
+          <div className="pt-2 border-t border-slate-100 dark:border-[#24334f] space-y-3">
+            <div className="flex items-center gap-2">
+              <Bot size={15} className="text-emerald-600 dark:text-emerald-400" />
+              <h5 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                Autoatendimento Seguro no WhatsApp (Mensagens Recebidas)
+              </h5>
+            </div>
+
+            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800/40 bg-emerald-50/40 dark:bg-emerald-950/20 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(config.botRecepcaoAtivo)}
+                onChange={(e) => setConfig((prev) => ({ ...prev, botRecepcaoAtivo: e.target.checked }))}
+                className="mt-0.5 w-4 h-4 rounded text-emerald-600 cursor-pointer"
+              />
+              <div>
+                <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Ativar comandos recebidos no WhatsApp oficial (MENU, HORÁRIOS, ENDEREÇO, CÉLULAS)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Responde apenas comandos explícitos em conversas privadas (nunca interrompe conversas manuais nem grupos e nunca expõe dados privados).
+                </p>
+              </div>
+            </label>
+
+            {Boolean(config.botRecepcaoAtivo) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-1">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.botConfirmarEscala !== false}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botConfirmarEscala: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-blue-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Confirmar / Recusar Escala</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Voluntário responde <strong>CONFIRMO</strong> ou <strong>RECUSO motivo</strong> direto no WhatsApp.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.botPedidosOracao !== false}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botPedidosOracao: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-violet-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Pedidos de Oração (ORAR ...)</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Registra pedidos enviados com <strong>ORAR</strong> direto no mural pastoral.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="md:col-span-2">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Horários dos Cultos (Resposta Automática)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.botHorarioCultos || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botHorarioCultos: e.target.value }))}
+                    placeholder="Ex: Domingos às 18h e Quintas às 19h30"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Latitude do Templo (Opcional p/ Mapa)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.botLatitude || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botLatitude: e.target.value }))}
+                    placeholder="Ex: -9.1705"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Longitude do Templo (Opcional p/ Mapa)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.botLongitude || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botLongitude: e.target.value }))}
+                    placeholder="Ex: -36.2219"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end">
             <button
               type="submit"
@@ -445,27 +604,114 @@ export default function PainelWhatsAppConfig() {
         </Card>
       </form>
 
-      {/* 3. Teste Rápido de Envio */}
-      <Card className="p-5 sm:p-6 rounded-2xl border border-slate-100 dark:border-[#2b3954] space-y-3">
-        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
-          Testar Envio de Mensagem
-        </h4>
-        <form onSubmit={handleEnviarTeste} className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={telefoneTeste}
-            onChange={(e) => setTelefoneTeste(e.target.value)}
-            placeholder="Digite o WhatsApp com DDD (ex: 82999999999)"
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
-          />
+      {/* 3. Teste Rápido de Envio, Grupos, Enquetes e Localização */}
+      <Card className="p-5 sm:p-6 rounded-2xl border border-slate-100 dark:border-[#2b3954] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+            Enviar Mensagem, Enquete ou Localização (Individual ou Grupo)
+          </h4>
           <button
-            type="submit"
-            disabled={enviandoTeste}
-            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 shrink-0"
+            type="button"
+            onClick={handleCarregarGrupos}
+            disabled={carregandoGrupos || !statusInfo.connected}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#131d31] text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2b4a] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            {enviandoTeste ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-            {enviandoTeste ? 'Enviando...' : 'Enviar Teste'}
+            {carregandoGrupos ? <Loader2 size={12} className="animate-spin" /> : <Users size={12} className="text-blue-500" />}
+            <span>{gruposLista.length > 0 ? `Atualizar Grupos (${gruposLista.length})` : 'Carregar Grupos da Igreja'}</span>
           </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'texto', label: 'Mensagem de Texto', icon: <Send size={12} /> },
+            { id: 'enquete', label: 'Enquete Nativa', icon: <BarChart3 size={12} /> },
+            { id: 'localizacao', label: 'Localização do Templo', icon: <MapPin size={12} /> }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setTipoEnvioTeste(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 border transition cursor-pointer ${
+                tipoEnvioTeste === tab.id
+                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                  : 'bg-slate-50 dark:bg-[#0b1329] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#2b3954]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={handleEnviarTeste} className="space-y-3">
+          {gruposLista.length > 0 && (
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                Ou escolha um Grupo da Igreja
+              </label>
+              <select
+                value={telefoneTeste.endsWith('@g.us') ? telefoneTeste : ''}
+                onChange={(e) => {
+                  if (e.target.value) setTelefoneTeste(e.target.value);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-bold outline-none"
+              >
+                <option value="">-- Selecionar grupo conectado --</option>
+                {gruposLista.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.nome} ({g.participantes} membros)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {tipoEnvioTeste === 'texto' && (
+            <textarea
+              rows={2}
+              value={textoTesteCustom}
+              onChange={(e) => setTextoTesteCustom(e.target.value)}
+              placeholder="Mensagem personalizada (opcional — se vazio, envia a mensagem padrão de validação)"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500/40 resize-none"
+            />
+          )}
+
+          {tipoEnvioTeste === 'enquete' && (
+            <div className="space-y-2">
+              <input
+                type="text"
+                value={perguntaEnquete}
+                onChange={(e) => setPerguntaEnquete(e.target.value)}
+                placeholder="Pergunta da enquete (ex: Você vai participar da célula hoje?)"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+              />
+              <textarea
+                rows={3}
+                value={opcoesEnquete}
+                onChange={(e) => setOpcoesEnquete(e.target.value)}
+                placeholder="Uma opção por linha (mínimo 2, máximo 12)"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500/40 resize-none"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={telefoneTeste}
+              onChange={(e) => setTelefoneTeste(e.target.value)}
+              placeholder="WhatsApp com DDD (ex: 82999999999) ou ID do grupo (@g.us)"
+              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+            />
+            <button
+              type="submit"
+              disabled={enviandoTeste}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 shrink-0"
+            >
+              {enviandoTeste ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              {enviandoTeste ? 'Enviando...' : 'Enviar Agora'}
+            </button>
+          </div>
         </form>
         {feedback && (
           <div

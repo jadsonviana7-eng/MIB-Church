@@ -103,7 +103,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
               required: false,
               schema: { type: 'string' },
               description:
-                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status (whatsapp)'
+                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos (whatsapp)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
             { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento.' },
@@ -152,7 +152,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
                     dados: {
                       type: 'object',
                       description:
-                        'Para modulo=whatsapp (acao=enviar ou enviar_midia): envie texto ("telefone"/"pessoa_id" + "mensagem"), ou mídia ("tipo": "imagem"|"audio"|"voz"|"pdf"|"documento"|"video", "url" ou "base64", opcional "legenda"/"nome_arquivo"/"ptt"). Para lote (até 20): array "mensagens".'
+                        'Para modulo=whatsapp: acao=enviar ou enviar_midia (envie "telefone"/"pessoa_id"/"grupo_jid" + "mensagem" ou "tipo": "imagem"|"audio"|"voz"|"pdf"|"video" + "url"/"base64"); acao=enviar_localizacao ("telefone"/"grupo_jid", opcional latitude/longitude); acao=enviar_enquete ("telefone"/"grupo_jid", "pergunta", "opcoes"); acao=enviar_aniversariantes_hoje. Para lote (até 20): array "mensagens".'
                     }
                   }
                 }
@@ -449,6 +449,38 @@ async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
       const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
       const conectadoBridge = Boolean(!error && recente && bs.connected);
 
+      if (acao === 'grupos' || acao === 'listar_grupos') {
+        if (serverUrl) {
+          const force = String(query?.atualizar || query?.refresh || '') === 'true';
+          const httpGroups = await fetchStatusHttpComTimeout(`${serverUrl}/groups${force ? '?refresh=true' : ''}`, 8500);
+          if (httpGroups && httpGroups.ok && Array.isArray(httpGroups.groups)) {
+            return { total: httpGroups.groups.length, grupos: httpGroups.groups, canal: 'http_direto' };
+          }
+        }
+        if (!conectadoBridge) {
+          throw Object.assign(
+            new Error('WhatsApp da igreja desconectado para listar grupos.'),
+            { statusCode: 503 }
+          );
+        }
+        const cmdId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await supabase
+          .from('whatsapp_bridge_mib')
+          .upsert({ id: 1, pending_cmd: { id: cmdId, action: 'list-groups', forceRefresh: true, status: 'pending', createdAt: Date.now() }, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        for (let t = 0; t < 6; t++) {
+          await new Promise((r) => setTimeout(r, 1100));
+          const { data: chk } = await supabase.from('whatsapp_bridge_mib').select('pending_cmd').eq('id', 1).maybeSingle();
+          if (chk?.pending_cmd?.id === cmdId && chk.pending_cmd.status === 'done') {
+            const groups = chk.pending_cmd.result?.groups || [];
+            return { total: groups.length, grupos: groups, canal: 'ponte_supabase' };
+          }
+          if (chk?.pending_cmd?.id === cmdId && chk.pending_cmd.status === 'error') {
+            throw Object.assign(new Error(chk.pending_cmd.error || 'Erro ao listar grupos.'), { statusCode: 502 });
+          }
+        }
+        throw Object.assign(new Error('Tempo limite ao listar grupos pela ponte.'), { statusCode: 504 });
+      }
+
       if (conectadoBridge) {
         return {
           conectado: true,
@@ -583,9 +615,9 @@ async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
         });
       }
     });
-  } else if (dados?.telefone || dados?.phone || dados?.pessoa_id) {
+  } else if (dados?.telefone || dados?.phone || dados?.pessoa_id || dados?.grupo_jid || dados?.grupo) {
     entradaBruta.push({
-      telefone: dados?.telefone || dados?.phone || '',
+      telefone: dados?.grupo_jid || dados?.grupo || dados?.telefone || dados?.phone || '',
       pessoa_id: dados?.pessoa_id || null,
       mensagem: dados?.mensagem || dados?.text || dados?.legenda || dados?.caption || '',
       tipo: dados?.tipo || dados?.mediaType || dados?.media_type || '',
@@ -625,15 +657,16 @@ async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
   const itensValidos = [];
   for (const item of entradaBruta) {
     const pessoa = item?.pessoa_id ? mapaPessoas.get(String(item.pessoa_id)) : null;
-    const phone = String(item?.telefone || item?.phone || pessoa?.telefone || '').trim();
+    const phone = String(item?.grupo_jid || item?.grupo || item?.telefone || item?.phone || pessoa?.telefone || '').trim();
     const text = String(item?.mensagem || item?.text || item?.legenda || item?.caption || '').trim();
     const mediaUrl = String(item?.url || item?.mediaUrl || item?.media_url || item?.arquivo_url || item?.link || '').trim();
     const base64 = String(item?.base64 || item?.pdfBase64 || item?.arquivo_base64 || '').trim();
     const fileName = String(item?.nome_arquivo || item?.fileName || item?.filename || '').trim();
     const mimetype = String(item?.mimetype || '').trim();
+    const ehGrupoJid = phone.endsWith('@g.us');
     const digitos = phone.replace(/\D/g, '');
 
-    if (digitos.length < 10) continue;
+    if (!ehGrupoJid && digitos.length < 10) continue;
     const temMidia = Boolean(mediaUrl || base64);
     if (!temMidia && !text) continue;
 
@@ -790,20 +823,22 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
     }
 
     case 'whatsapp': {
-      const acoesValidas = ['', 'enviar', 'enviar_lote', 'enviar_whatsapp', 'enviar_midia', 'enviar_audio', 'enviar_imagem', 'enviar_pdf'];
+      const acoesValidas = [
+        '',
+        'enviar',
+        'enviar_lote',
+        'enviar_whatsapp',
+        'enviar_midia',
+        'enviar_audio',
+        'enviar_imagem',
+        'enviar_pdf',
+        'enviar_localizacao',
+        'enviar_enquete',
+        'enviar_aniversariantes_hoje'
+      ];
       if (acao && !acoesValidas.includes(acao)) {
         throw Object.assign(new Error(`Ação '${acao}' não suportada no módulo whatsapp.`), { statusCode: 400 });
       }
-
-      const dadosComAcao = { ...dados };
-      if (!dadosComAcao.tipo && !dadosComAcao.mediaType) {
-        if (acao === 'enviar_audio') dadosComAcao.tipo = 'audio';
-        else if (acao === 'enviar_imagem') dadosComAcao.tipo = 'imagem';
-        else if (acao === 'enviar_pdf') dadosComAcao.tipo = 'pdf';
-      }
-
-      const itens = await prepararItensEnvioWhatsApp(supabase, dadosComAcao);
-      const temMidia = itens.some((it) => it.temMidia);
 
       // 1. Verifica ponte Supabase (whatsapp_bridge_mib) e URL pública salva na config/env
       const { data: bridgeRow, error: errBridge } = await supabase
@@ -816,6 +851,139 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
       const bs = bridgeRow?.bridge_status || {};
       const recente = bs.heartbeat && (Date.now() - bs.heartbeat) < 12 * 60 * 1000;
       const conectadoBridge = Boolean(!errBridge && recente && bs.connected);
+
+      // Ação especial: enviar localização no mapa (usa coordenadas informadas ou as configuradas da igreja)
+      if (acao === 'enviar_localizacao' || String(dados?.tipo || '').toLowerCase() === 'localizacao') {
+        const destino = String(dados?.grupo_jid || dados?.grupo || dados?.telefone || dados?.phone || '').trim();
+        if (!destino) {
+          throw Object.assign(new Error('Informe telefone ou grupo_jid de destino para enviar a localização.'), { statusCode: 400 });
+        }
+        const cfgSaved = bridgeRow?.config || {};
+        const lat = Number(dados?.latitude ?? cfgSaved.botLatitude);
+        const lng = Number(dados?.longitude ?? cfgSaved.botLongitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+          throw Object.assign(
+            new Error('Informe latitude/longitude ou cadastre as coordenadas do templo em Configurações → WhatsApp Automático.'),
+            { statusCode: 400 }
+          );
+        }
+        let nomeLoc = String(dados?.nome || '').trim();
+        let endLoc = String(dados?.endereco || '').trim();
+        if (!nomeLoc || !endLoc) {
+          const { data: igr } = await supabase
+            .from('dados_igreja')
+            .select('nome_igreja, endereco, numero, bairro, cidade, estado')
+            .eq('id', 1)
+            .maybeSingle();
+          if (!nomeLoc) nomeLoc = igr?.nome_igreja || 'MIB Church';
+          if (!endLoc) endLoc = [igr?.endereco, igr?.numero, igr?.bairro, igr?.cidade, igr?.estado].filter(Boolean).join(', ');
+        }
+
+        if (serverUrl) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8500);
+          const resp = await fetch(`${serverUrl}/send-location`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: destino, latitude: lat, longitude: lng, name: nomeLoc, address: endLoc }),
+            signal: controller.signal
+          }).finally(() => clearTimeout(timer));
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json.ok) {
+            return { enviado: true, canal: 'whatsapp_igreja_http', tipo: 'localizacao', jid: json.jid || null, message_id: json.messageId || null };
+          }
+          if (!conectadoBridge || resp.status >= 400) {
+            throw Object.assign(new Error(json.error || 'Erro ao enviar localização pelo WhatsApp.'), { statusCode: 502 });
+          }
+        }
+        if (!conectadoBridge) {
+          throw Object.assign(new Error('WhatsApp da igreja desconectado.'), { statusCode: 503 });
+        }
+        const cmdId = `loc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await supabase.from('whatsapp_bridge_mib').upsert({
+          id: 1,
+          pending_cmd: { id: cmdId, action: 'send-location', phone: destino, latitude: lat, longitude: lng, name: nomeLoc, address: endLoc, status: 'pending', createdAt: Date.now() },
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+        return { enfileirado: true, canal: 'whatsapp_igreja_bridge', tipo: 'localizacao', destino };
+      }
+
+      // Ação especial: enviar enquete nativa do WhatsApp
+      if (acao === 'enviar_enquete' || String(dados?.tipo || '').toLowerCase() === 'enquete') {
+        const destino = String(dados?.grupo_jid || dados?.grupo || dados?.telefone || dados?.phone || '').trim();
+        const pergunta = String(dados?.pergunta || dados?.mensagem || dados?.titulo || '').trim();
+        const opcoes = Array.isArray(dados?.opcoes) ? dados.opcoes.map((o) => String(o || '').trim()).filter(Boolean).slice(0, 12) : [];
+        if (!destino || !pergunta || opcoes.length < 2) {
+          throw Object.assign(new Error('Informe telefone/grupo_jid, pergunta e pelo menos 2 opcoes para a enquete.'), { statusCode: 400 });
+        }
+        const multiple = Boolean(dados?.multipla_escolha || dados?.multiple);
+        if (serverUrl) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8500);
+          const resp = await fetch(`${serverUrl}/send-poll`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: destino, question: pergunta, options: opcoes, multiple }),
+            signal: controller.signal
+          }).finally(() => clearTimeout(timer));
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json.ok) {
+            return { enviado: true, canal: 'whatsapp_igreja_http', tipo: 'enquete', jid: json.jid || null, message_id: json.messageId || null };
+          }
+          if (!conectadoBridge || resp.status >= 400) {
+            throw Object.assign(new Error(json.error || 'Erro ao enviar enquete pelo WhatsApp.'), { statusCode: 502 });
+          }
+        }
+        if (!conectadoBridge) {
+          throw Object.assign(new Error('WhatsApp da igreja desconectado.'), { statusCode: 503 });
+        }
+        const cmdId = `poll_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await supabase.from('whatsapp_bridge_mib').upsert({
+          id: 1,
+          pending_cmd: { id: cmdId, action: 'send-poll', phone: destino, question: pergunta, options: opcoes, multiple, status: 'pending', createdAt: Date.now() },
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+        return { enfileirado: true, canal: 'whatsapp_igreja_bridge', tipo: 'enquete', destino };
+      }
+
+      const dadosComAcao = { ...dados };
+      if (acao === 'enviar_aniversariantes_hoje') {
+        const ctxHoje = obterContextoHorarioSaoPaulo();
+        const mesHoje = Number(ctxHoje.hojeISO.split('-')[1]);
+        const diaHoje = Number(ctxHoje.hojeISO.split('-')[2]);
+        const { data: pessoasAniv, error: errAniv } = await supabase
+          .from('pessoas')
+          .select('id, nome, telefone, data_nascimento')
+          .neq('status', 'excluido')
+          .not('data_nascimento', 'is', null);
+        if (errAniv) throw errAniv;
+        const aniversariantes = (pessoasAniv || []).filter((p) => {
+          const [, m, d] = String(p.data_nascimento || '').split('-');
+          return Number(m) === mesHoje && Number(d) === diaHoje && String(p.telefone || '').replace(/\D/g, '').length >= 10;
+        }).slice(0, 20);
+        if (aniversariantes.length === 0) {
+          return { enviado: false, total_destinatarios: 0, mensagem: 'Nenhum aniversariante com telefone válido hoje.' };
+        }
+        const modelosAniv = [
+          (nome) => `Shalom, *${nome}*! A família *MIB Church* deseja a você um feliz aniversário! Que a graça, a paz e as bênçãos do Senhor transbordem sobre sua vida neste novo ciclo.`,
+          (nome) => `Parabéns, *${nome}*! Hoje celebramos a sua vida com muita alegria na *MIB Church*. Que Deus renove suas forças, realize os sonhos do Seu coração e te abençoe grandemente!`,
+          (nome) => `Feliz aniversário, *${nome}*! Somos gratos a Deus por ter você na *MIB Church*. Que o Senhor continue guiando cada passo seu com saúde, alegria e propósito!`
+        ];
+        dadosComAcao.mensagens = aniversariantes.map((p, idx) => ({
+          telefone: p.telefone,
+          nome: p.nome,
+          mensagem: modelosAniv[idx % modelosAniv.length](String(p.nome || '').split(' ')[0] || 'irmão(ã)')
+        }));
+      }
+
+      if (!dadosComAcao.tipo && !dadosComAcao.mediaType) {
+        if (acao === 'enviar_audio') dadosComAcao.tipo = 'audio';
+        else if (acao === 'enviar_imagem') dadosComAcao.tipo = 'imagem';
+        else if (acao === 'enviar_pdf') dadosComAcao.tipo = 'pdf';
+      }
+
+      const itens = await prepararItensEnvioWhatsApp(supabase, dadosComAcao);
+      const temMidia = itens.some((it) => it.temMidia);
 
       // Economia máxima do Supabase: quando houver servidor HTTP público (Render), prefere HTTP direto para mídias (zero egress no banco)
       if (serverUrl && (temMidia || !conectadoBridge)) {

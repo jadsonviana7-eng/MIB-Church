@@ -62,6 +62,38 @@ let authBackupTimer = null;
 const recentSentMessages = new Map();
 const recentDeliveryEvents = [];
 const pendingAckWaiters = new Map();
+const processedIncomingMsgIds = new Set();
+const incomingMenuState = new Map(); // { jid -> expiresAt }
+const incomingRateLimit = new Map(); // { jid -> lastReplyTs }
+let cachedBridgeConfig = { data: {}, fetchedAt: 0 };
+let groupsCache = { items: [], fetchedAt: 0 };
+
+function getHojeBrasiliaISO() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+async function obterConfigRemotaCached(force = false) {
+  if (!supabase) return cachedBridgeConfig.data || {};
+  if (!force && Date.now() - cachedBridgeConfig.fetchedAt < 60000) {
+    return cachedBridgeConfig.data || {};
+  }
+  try {
+    const { data, error } = await supabase
+      .from(BRIDGE_TABLE)
+      .select("config")
+      .eq("id", 1)
+      .maybeSingle();
+    if (!error && data?.config && typeof data.config === "object") {
+      cachedBridgeConfig = { data: data.config, fetchedAt: Date.now() };
+    }
+  } catch (_) {}
+  return cachedBridgeConfig.data || {};
+}
 
 function aguardarConfirmacaoAck(messageId, timeoutMs = 1600) {
   if (!messageId) return Promise.resolve({ ok: true });
@@ -269,7 +301,15 @@ function normalizeBrazilPhones(rawPhone) {
 }
 
 async function resolveWhatsAppJid(rawPhone) {
-  const candidates = normalizeBrazilPhones(rawPhone);
+  const bruto = String(rawPhone || "").trim();
+  if (bruto.endsWith("@g.us")) {
+    return { jid: bruto, verified: true, isGroup: true, candidates: [] };
+  }
+  if (bruto.endsWith("@s.whatsapp.net") || bruto.endsWith("@lid")) {
+    return { jid: bruto, verified: true, isGroup: false, candidates: [] };
+  }
+
+  const candidates = normalizeBrazilPhones(bruto);
   if (!candidates.length) {
     throw new Error("Número de telefone inválido.");
   }
@@ -535,6 +575,390 @@ async function sendMediaMessageToPhone({
   return { jid, verified, messageId, mediaType: midia.tipo };
 }
 
+async function listWhatsAppGroups(forceRefresh = false) {
+  if (connectionStatus !== "connected" || !sock) {
+    throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
+  }
+  if (!forceRefresh && groupsCache.items.length > 0 && Date.now() - groupsCache.fetchedAt < 5 * 60 * 1000) {
+    return groupsCache.items;
+  }
+
+  const participating = await sock.groupFetchAllParticipating();
+  const mePn = String(connectedUser?.id || "").split("@")[0].split(":")[0];
+  const meLid = String(sock?.authState?.creds?.me?.lid || "").split("@")[0].split(":")[0];
+
+  const lista = Object.values(participating || {})
+    .map((g) => {
+      const participants = Array.isArray(g.participants) ? g.participants : [];
+      const mePart = participants.find((p) => {
+        const pUser = String(p?.id || "").split("@")[0].split(":")[0];
+        return (mePn && pUser === mePn) || (meLid && pUser === meLid);
+      });
+      return {
+        id: g.id,
+        nome: g.subject || "Grupo sem nome",
+        participantes: g.size || participants.length || 0,
+        somente_admins: Boolean(g.announce),
+        sou_admin: Boolean(mePart?.admin === "admin" || mePart?.admin === "superadmin")
+      };
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  groupsCache = { items: lista, fetchedAt: Date.now() };
+  return lista;
+}
+
+async function sendLocationToPhone({ phone, latitude, longitude, name = "", address = "" }) {
+  if (connectionStatus !== "connected" || !sock) {
+    throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
+  }
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!phone || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new Error("Telefone/grupo e coordenadas válidas (latitude/longitude) são obrigatórios.");
+  }
+
+  const { jid, verified } = await resolveWhatsAppJid(phone);
+  const sentMsg = await sock.sendMessage(jid, {
+    location: {
+      degreesLatitude: lat,
+      degreesLongitude: lng,
+      ...(name ? { name: String(name).trim() } : {}),
+      ...(address ? { address: String(address).trim() } : {})
+    }
+  });
+  registrarMensagemEnviadaCache(sentMsg);
+
+  const messageId = sentMsg?.key?.id || null;
+  const ack = await aguardarConfirmacaoAck(messageId);
+  validarAckOuLancarErro(ack, jid);
+
+  registrarEventoEntrega({ tipo: "location", jid, verified, messageId });
+  scheduleAuthSessionBackupToSupabase();
+  console.log(`[WhatsApp MIB] Localização enviada para ${jid} (id=${messageId})`);
+  return { jid, verified, messageId };
+}
+
+async function sendPollToPhone({ phone, question, options = [], multiple = false }) {
+  if (connectionStatus !== "connected" || !sock) {
+    throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
+  }
+  const pergunta = String(question || "").trim();
+  const opcoes = (Array.isArray(options) ? options : [])
+    .map((o) => String(o || "").trim())
+    .filter(Boolean)
+    .slice(0, 12);
+
+  if (!phone || !pergunta || opcoes.length < 2) {
+    throw new Error("Informe destinatário, pergunta e pelo menos 2 opções para a enquete (máx. 12).");
+  }
+
+  const { jid, verified } = await resolveWhatsAppJid(phone);
+  const sentMsg = await sock.sendMessage(jid, {
+    poll: {
+      name: pergunta,
+      values: opcoes,
+      selectableCount: multiple ? 0 : 1
+    }
+  });
+  registrarMensagemEnviadaCache(sentMsg);
+
+  const messageId = sentMsg?.key?.id || null;
+  const ack = await aguardarConfirmacaoAck(messageId);
+  validarAckOuLancarErro(ack, jid);
+
+  registrarEventoEntrega({ tipo: "poll", jid, verified, messageId });
+  scheduleAuthSessionBackupToSupabase();
+  console.log(`[WhatsApp MIB] Enquete enviada para ${jid} (id=${messageId})`);
+  return { jid, verified, messageId };
+}
+
+async function resolverTelefoneRemetenteIncoming(msg) {
+  const remoteJid = String(msg?.key?.remoteJid || "");
+  const alt = String(msg?.key?.remoteJidAlt || "");
+  if (alt.endsWith("@s.whatsapp.net")) {
+    return alt.split("@")[0].split(":")[0];
+  }
+  if (remoteJid.endsWith("@s.whatsapp.net")) {
+    return remoteJid.split("@")[0].split(":")[0];
+  }
+  if (remoteJid.endsWith("@lid") && sock?.signalRepository?.lidMapping?.getPNForLID) {
+    try {
+      const pn = await sock.signalRepository.lidMapping.getPNForLID(remoteJid);
+      if (pn) return String(pn).split("@")[0].split(":")[0];
+    } catch (_) {}
+  }
+  return "";
+}
+
+async function buscarPessoaPorTelefoneSupabase(rawPhone) {
+  if (!supabase || !rawPhone) return null;
+  const candidates = normalizeBrazilPhones(rawPhone);
+  if (!candidates.length) return null;
+  const ultimos8 = candidates[0].slice(-8);
+  if (ultimos8.length < 8) return null;
+
+  const { data, error } = await supabase
+    .from("pessoas")
+    .select("id, nome, telefone, status")
+    .neq("status", "excluido")
+    .ilike("telefone", `%${ultimos8.slice(-4)}`)
+    .limit(40);
+
+  if (error || !Array.isArray(data)) return null;
+  for (const p of data) {
+    const candsPessoa = normalizeBrazilPhones(p.telefone);
+    if (candsPessoa.some((cp) => candidates.includes(cp))) {
+      return p;
+    }
+  }
+  return null;
+}
+
+function extrairTextoMensagemRecebida(msg) {
+  const m = msg?.message || {};
+  return String(
+    m.conversation ||
+      m.extendedTextMessage?.text ||
+      m.imageMessage?.caption ||
+      m.videoMessage?.caption ||
+      m.buttonsResponseMessage?.selectedDisplayText ||
+      ""
+  ).trim();
+}
+
+async function processarMensagemRecebidaBot(msg) {
+  if (!supabase || !sock || connectionStatus !== "connected") return;
+  const key = msg?.key;
+  if (!key || key.fromMe) return;
+
+  const remoteJid = String(key.remoteJid || "");
+  if (!remoteJid || remoteJid.endsWith("@g.us") || remoteJid === "status@broadcast" || remoteJid.endsWith("@newsletter")) {
+    return;
+  }
+
+  if (key.id && processedIncomingMsgIds.has(key.id)) return;
+  if (key.id) {
+    processedIncomingMsgIds.add(key.id);
+    if (processedIncomingMsgIds.size > 500) {
+      const firstId = processedIncomingMsgIds.values().next().value;
+      if (firstId) processedIncomingMsgIds.delete(firstId);
+    }
+  }
+
+  const textoOriginal = extrairTextoMensagemRecebida(msg);
+  if (!textoOriginal) return;
+
+  const cfg = await obterConfigRemotaCached();
+  if (!cfg?.botRecepcaoAtivo) return;
+
+  const agora = Date.now();
+  const ultimoEnvio = incomingRateLimit.get(remoteJid) || 0;
+  if (agora - ultimoEnvio < 2500) return;
+
+  const norm = textoOriginal
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+  const menuExpira = incomingMenuState.get(remoteJid) || 0;
+  const menuRecente = agora < menuExpira;
+
+  const responder = async (texto) => {
+    incomingRateLimit.set(remoteJid, Date.now());
+    const sent = await sock.sendMessage(remoteJid, { text: texto });
+    registrarMensagemEnviadaCache(sent);
+    registrarEventoEntrega({ tipo: "bot_reply", jid: remoteJid, messageId: sent?.key?.id || null });
+  };
+
+  // 1. Menu principal
+  if (/^(menu|#menu|ajuda|oi mib|comandos|opcoes)$/.test(norm)) {
+    incomingMenuState.set(remoteJid, agora + 5 * 60 * 1000);
+    await responder(
+      "*MIB Church — Autoatendimento*\n\n" +
+        "Responda com uma das opções abaixo:\n" +
+        "*1* ou *HORÁRIOS* — Dias e horários dos cultos\n" +
+        "*2* ou *ENDEREÇO* — Endereço e localização no mapa\n" +
+        "*3* ou *CÉLULAS* — Células ativas e horários\n" +
+        "*4* ou *ORAR <seu pedido>* — Enviar pedido de oração\n\n" +
+        "_Voluntários escalados também podem digitar *MINHAS ESCALAS*, *CONFIRMO* ou *RECUSO <motivo>*._"
+    );
+    return;
+  }
+
+  // 2. Horários dos cultos
+  if (norm === "horarios" || norm === "horario" || norm === "cultos" || (menuRecente && norm === "1")) {
+    const { data: igr } = await supabase
+      .from("dados_igreja")
+      .select("nome_igreja, endereco, numero, bairro, cidade")
+      .eq("id", 1)
+      .maybeSingle();
+    const horarios = String(cfg.botHorarioCultos || "").trim() || "Consulte nossa programação semanal com a secretaria.";
+    const nomeIgr = igr?.nome_igreja || "MIB Church";
+    const endTexto = [igr?.endereco, igr?.numero, igr?.bairro, igr?.cidade].filter(Boolean).join(", ");
+    await responder(
+      `*${nomeIgr} — Horários de Culto*\n\n${horarios}` + (endTexto ? `\n\nLocal: ${endTexto}` : "")
+    );
+    return;
+  }
+
+  // 3. Endereço e Localização no Mapa
+  if (norm === "endereco" || norm === "localizacao" || norm === "onde fica" || (menuRecente && norm === "2")) {
+    const { data: igr } = await supabase
+      .from("dados_igreja")
+      .select("nome_igreja, endereco, numero, bairro, cidade, estado")
+      .eq("id", 1)
+      .maybeSingle();
+    const nomeIgr = igr?.nome_igreja || "MIB Church";
+    const endTexto = [igr?.endereco, igr?.numero, igr?.bairro, igr?.cidade, igr?.estado].filter(Boolean).join(", ");
+    const lat = Number(cfg.botLatitude);
+    const lng = Number(cfg.botLongitude);
+    const temCoord = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+
+    await responder(`*${nomeIgr} — Endereço*\n\n${endTexto || "Endereço disponível na secretaria da igreja."}`);
+    if (temCoord) {
+      const sentLoc = await sock.sendMessage(remoteJid, {
+        location: { degreesLatitude: lat, degreesLongitude: lng, name: nomeIgr, address: endTexto }
+      });
+      registrarMensagemEnviadaCache(sentLoc);
+    }
+    return;
+  }
+
+  // 4. Células (somente nome, dia, horário e bairro — sem telefones privados)
+  if (norm === "celulas" || norm === "celula" || (menuRecente && norm === "3")) {
+    const { data: celulas } = await supabase
+      .from("celulas")
+      .select("nome, dia_semana, horario, bairro")
+      .order("nome", { ascending: true })
+      .limit(20);
+    if (!celulas || celulas.length === 0) {
+      await responder("No momento não há células listadas. Fale com nossa equipe para mais informações.");
+      return;
+    }
+    const linhas = celulas.map(
+      (c) => `• *${c.nome}* — ${[c.dia_semana, c.horario, c.bairro].filter(Boolean).join(" · ") || "Horário a confirmar"}`
+    );
+    await responder(`*Células MIB Church*\n\n${linhas.join("\n")}\n\n_Venha participar de uma célula perto de você!_`);
+    return;
+  }
+
+  // 5. Pedidos de Oração
+  if (cfg.botPedidosOracao !== false && (/^(orar|oracao|#orar)\b/.test(norm) || (menuRecente && norm === "4"))) {
+    const textoPedido = textoOriginal.replace(/^(orar|oração|oracao|#orar|4)[:\s-]*/i, "").trim();
+    if (!textoPedido || textoPedido.length < 4) {
+      await responder("Para registrar seu pedido de oração, envie:\n*ORAR* seguido do seu pedido.\n\nExemplo: _ORAR pela saúde da minha família_");
+      return;
+    }
+    const phone = await resolverTelefoneRemetenteIncoming(msg);
+    const pessoa = await buscarPessoaPorTelefoneSupabase(phone);
+    const nomePush = String(msg?.pushName || "").trim();
+    const prefixo = pessoa ? "" : `[WhatsApp${nomePush ? ` - ${nomePush}` : ""}] `;
+
+    const { error } = await supabase.from("pedidos_oracao").insert([
+      {
+        pessoa_id: pessoa?.id || null,
+        pedido: `${prefixo}${textoPedido}`.slice(0, 1000),
+        urgente: /\burgente\b/i.test(textoOriginal)
+      }
+    ]);
+    if (error) {
+      await responder("Não foi possível registrar seu pedido agora. Tente novamente em instantes.");
+      return;
+    }
+    await responder(
+      `Shalom${pessoa?.nome ? `, ${pessoa.nome.split(" ")[0]}` : ""}! Seu pedido de oração foi recebido e já está com nossa equipe pastoral. Estamos orando com você!`
+    );
+    return;
+  }
+
+  // 6. Confirmação / Recusa de Escalas por WhatsApp (somente o próprio voluntário pelo telefone cadastrado)
+  const ehComandoEscala =
+    /^(minhas escalas|escalas|confirmo|confirmar|sim)$/.test(norm) ||
+    /^(recuso|recusar|nao posso|não posso|falta)\b/.test(norm);
+
+  if (cfg.botConfirmarEscala !== false && ehComandoEscala) {
+    const phone = await resolverTelefoneRemetenteIncoming(msg);
+    const pessoa = await buscarPessoaPorTelefoneSupabase(phone);
+    if (!pessoa) {
+      await responder("Seu número não está vinculado a nenhum cadastro de voluntário. Procure o líder do seu ministério para atualizar seu telefone.");
+      return;
+    }
+
+    const hoje = getHojeBrasiliaISO();
+    const { data: escalas, error } = await supabase
+      .from("escalas")
+      .select("id, status, ministerios(nome), ministerio_funcoes(nome), eventos_ministeriais!inner(titulo, data_evento)")
+      .eq("pessoa_id", pessoa.id)
+      .gte("eventos_ministeriais.data_evento", hoje)
+      .order("created_at", { ascending: true })
+      .limit(15);
+
+    if (error) {
+      await responder("Erro ao consultar suas escalas. Tente novamente pelo link oficial.");
+      return;
+    }
+
+    const pendentes = (escalas || []).filter((e) => e.status === "pendente");
+
+    if (/^(minhas escalas|escalas)$/.test(norm)) {
+      if (!escalas || escalas.length === 0) {
+        await responder(`${pessoa.nome.split(" ")[0]}, você não possui escalas futuras cadastradas no momento.`);
+        return;
+      }
+      const listaTxt = escalas.map((e, idx) => {
+        const dt = e.eventos_ministeriais?.data_evento || "";
+        return `${idx + 1}. *${e.eventos_ministeriais?.titulo || "Culto"}* (${dt}) — ${e.ministerios?.nome || ""} (${e.ministerio_funcoes?.nome || "Voluntário"}) [${e.status}]`;
+      });
+      await responder(
+        `*Próximas escalas de ${pessoa.nome.split(" ")[0]}:*\n\n${listaTxt.join("\n")}` +
+          (pendentes.length > 0 ? "\n\nPara confirmar todas as pendentes, responda *CONFIRMO*." : "")
+      );
+      return;
+    }
+
+    if (pendentes.length === 0) {
+      await responder(`${pessoa.nome.split(" ")[0]}, você não possui escalas pendentes para responder no momento.`);
+      return;
+    }
+
+    const idsPendentes = pendentes.map((p) => p.id);
+    if (/^(confirmo|confirmar|sim)$/.test(norm)) {
+      const { error: upErr } = await supabase
+        .from("escalas")
+        .update({ status: "confirmado", pedido_substituicao: false })
+        .in("id", idsPendentes)
+        .eq("pessoa_id", pessoa.id);
+
+      if (upErr) {
+        await responder("Não foi possível confirmar suas escalas agora. Use o link oficial enviado anteriormente.");
+        return;
+      }
+      const resumo = pendentes
+        .map((e) => `• ${e.eventos_ministeriais?.titulo || "Culto"} (${e.eventos_ministeriais?.data_evento || ""}) — ${e.ministerios?.nome || ""}`)
+        .join("\n");
+      await responder(`Presença confirmada com sucesso, *${pessoa.nome.split(" ")[0]}*!\n\n${resumo}\n\nQue Deus abençoe seu ministério!`);
+      return;
+    }
+
+    const motivo = textoOriginal.replace(/^(recuso|recusar|não posso|nao posso|falta)[:\s-]*/i, "").trim() || "Ausência informada via WhatsApp";
+    const { error: recErr } = await supabase
+      .from("escalas")
+      .update({ status: "recusado", justificativa: motivo.slice(0, 300), pedido_substituicao: true })
+      .in("id", idsPendentes)
+      .eq("pessoa_id", pessoa.id);
+
+    if (recErr) {
+      await responder("Não foi possível registrar sua justificativa agora. Use o link oficial enviado anteriormente.");
+      return;
+    }
+    await responder(
+      `Aviso registrado, *${pessoa.nome.split(" ")[0]}*. Suas ${pendentes.length} escala(s) pendente(s) foram marcadas como recusadas e a liderança será notificada para substituição.`
+    );
+  }
+}
+
 async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
   if (connectionStatus !== "connected" || !sock) {
     throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
@@ -683,6 +1107,24 @@ async function pollSupabaseBridgeCommands() {
           mimetype: cmd.mimetype,
           ptt: cmd.ptt
         });
+      } else if (cmd.action === "send-location") {
+        resultData = await sendLocationToPhone({
+          phone: cmd.phone,
+          latitude: cmd.latitude,
+          longitude: cmd.longitude,
+          name: cmd.name,
+          address: cmd.address
+        });
+      } else if (cmd.action === "send-poll") {
+        resultData = await sendPollToPhone({
+          phone: cmd.phone,
+          question: cmd.question,
+          options: cmd.options,
+          multiple: cmd.multiple
+        });
+      } else if (cmd.action === "list-groups") {
+        const groups = await listWhatsAppGroups(Boolean(cmd.forceRefresh));
+        resultData = { groups };
       } else if (cmd.action === "send-batch") {
         resultData = await sendBatchMessagesSafely({
           items: cmd.items,
@@ -825,6 +1267,17 @@ async function startWhatsApp(forceFresh = false) {
     sock.ev.on("creds.update", async () => {
       await saveCreds();
       scheduleAuthSessionBackupToSupabase();
+    });
+
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify" || !Array.isArray(messages)) return;
+      for (const m of messages) {
+        try {
+          await processarMensagemRecebidaBot(m);
+        } catch (errBot) {
+          console.warn("[WhatsApp MIB Bot] Erro ao processar mensagem recebida:", errBot?.message || errBot);
+        }
+      }
     });
 
     sock.ev.on("connection.update", async (update) => {
@@ -1002,6 +1455,47 @@ const server = http.createServer(async (req, res) => {
       console.error("[WhatsApp MIB] Erro ao enviar mensagem:", err);
       res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar mensagem no WhatsApp" }));
+    }
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/groups") {
+    try {
+      const force = url.searchParams.get("refresh") === "true";
+      const groups = await listWhatsAppGroups(force);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, groups }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao listar grupos" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/send-location") {
+    try {
+      const payload = await readJsonBody(req);
+      const result = await sendLocationToPhone(payload);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      console.error("[WhatsApp MIB] Erro ao enviar localização:", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar localização" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/send-poll") {
+    try {
+      const payload = await readJsonBody(req);
+      const result = await sendPollToPhone(payload);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      console.error("[WhatsApp MIB] Erro ao enviar enquete:", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err.message || "Falha ao enviar enquete" }));
     }
     return;
   }

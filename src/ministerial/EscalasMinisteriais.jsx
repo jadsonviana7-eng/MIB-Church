@@ -1722,7 +1722,7 @@ export default function EscalasMinisteriais({
 
     setSalvandoSubstituicao(true);
     try {
-      await escalasService.substituirVoluntarioEscala({
+      const resSubstituicao = await escalasService.substituirVoluntarioEscala({
         escalaOriginalId: modalSubstituicao.escala.id,
         novoPessoaId: substitutoSelecionado.pessoa_id,
         statusInicial: statusInicialSubstituto,
@@ -1740,15 +1740,41 @@ export default function EscalasMinisteriais({
         const nomeSubstituto = substitutoSelecionado.pessoas?.nome || 'Voluntário';
         const nomeOriginal = modalSubstituicao.escala.pessoas?.nome || 'nosso voluntário';
 
-        const texto = `👋 Shalom, *${nomeSubstituto}*!\n\n` +
-          `Você foi escalado(a) no ministério *${min?.nome || 'Ministério'}* para substituir *${nomeOriginal}* no culto abaixo:\n\n` +
-          `📅 *Evento:* ${ev?.titulo || 'Culto'}\n` +
-          `🗓️ *Data:* ${dataInfo.dia}/${dataInfo.mesIndex + 1}/${dataInfo.ano} às ${hora}\n` +
-          `📍 *Local:* ${ev?.local || 'Templo Sede'}\n` +
-          `🎯 *Função:* ${func?.nome || 'Geral'}\n\n` +
-          `Contamos com você! Por gentileza, confirme sua presença no sistema MIB Church. Deus abençoe! 🙏`;
+        const novaEscalaId = resSubstituicao?.novaEscala?.id;
+        const linkParams = new URLSearchParams();
+        if (novaEscalaId) linkParams.set('id', String(novaEscalaId));
+        if (substitutoSelecionado?.pessoa_id) linkParams.set('pessoa', String(substitutoSelecionado.pessoa_id));
+        if (Number.isFinite(dataInfo?.mesIndex)) linkParams.set('mes', String(dataInfo.mesIndex));
+        if (dataInfo?.ano) linkParams.set('ano', String(dataInfo.ano));
+        const linkConfirmacao = `${window.location.origin}/confirmar-escala?${linkParams.toString()}`;
 
-        copiarEAbrirWhatsApp(texto, `✓ WhatsApp aberto para avisar ${nomeSubstituto}!`);
+        const dataFmt = `${String(dataInfo.dia).padStart(2, '0')}/${String(dataInfo.mesIndex + 1).padStart(2, '0')}/${dataInfo.ano}`;
+        const texto =
+          `Shalom, *${nomeSubstituto}*!\n\n` +
+          `Você foi escalado(a) no ministério *${min?.nome || 'Ministério'}* na *MIB Church* para substituir *${nomeOriginal}*:\n\n` +
+          `*Evento:* ${ev?.titulo || 'Culto'}\n` +
+          `*Data:* ${dataFmt} às ${hora}\n` +
+          `*Local:* ${ev?.local || 'Templo Local'}\n` +
+          `*Função:* ${func?.nome || 'Voluntário'}\n\n` +
+          `*Por favor, confirme sua escala no link oficial abaixo:*\n` +
+          `${linkConfirmacao}\n\n` +
+          `_Que Deus abençoe seu ministério!_`;
+
+        const pessoaMatch = (todasPessoasSistema || []).find(p =>
+          substitutoSelecionado?.pessoa_id && String(p.id) === String(substitutoSelecionado.pessoa_id)
+        );
+        const telBruto = substitutoSelecionado.pessoas?.telefone || pessoaMatch?.telefone || '';
+        const telLimpo = String(telBruto).replace(/\D/g, '').replace(/^55/, '');
+
+        if (telLimpo.length >= 10) {
+          try {
+            navigator.clipboard?.writeText?.(texto).catch(() => { });
+          } catch (_) { }
+          window.open(`https://wa.me/55${telLimpo}?text=${encodeURIComponent(texto)}`, '_blank');
+          mostrarToast(`✓ WhatsApp aberto para avisar ${nomeSubstituto} com link de confirmação!`);
+        } else {
+          copiarEAbrirWhatsApp(texto, `✓ Mensagem copiada e WhatsApp aberto para avisar ${nomeSubstituto}!`);
+        }
       }
 
       fecharModalSubstituicao();
@@ -2097,8 +2123,8 @@ export default function EscalasMinisteriais({
       const fardaSel = eventoSelecionado?.fardamentos?.[grupo.id];
       texto += `*${minNome.toUpperCase()}*${fardaSel ? ` _(Farda: ${fardaSel})_` : ''}\n`;
       grupo.itens.forEach(item => {
-        const statusIcon = item.status === 'confirmado' ? '🟢' : item.status === 'recusado' ? '🔴' : '🟡';
-        texto += ` • _${item.ministerio_funcoes?.nome || 'Função'}:_ *${item.pessoas?.nome}* ${statusIcon}\n`;
+        const statusTexto = item.status === 'confirmado' ? '(Confirmado)' : item.status === 'recusado' ? '(Recusado)' : '(Pendente)';
+        texto += ` • _${item.ministerio_funcoes?.nome || 'Função'}:_ *${item.pessoas?.nome}* ${statusTexto}\n`;
       });
       texto += `\n`;
     });
@@ -2136,8 +2162,8 @@ export default function EscalasMinisteriais({
     const fardaSel = eventoSelecionado?.fardamentos?.[grupo.id];
     texto += `*${grupo.nome.toUpperCase()}*${fardaSel ? ` _(Farda: ${fardaSel})_` : ''}\n`;
     grupo.itens.forEach(item => {
-      const statusIcon = item.status === 'confirmado' ? '🟢' : item.status === 'recusado' ? '🔴' : '🟡';
-      texto += ` • _${item.ministerio_funcoes?.nome || 'Função'}:_ *${item.pessoas?.nome}* ${statusIcon}\n`;
+      const statusTexto = item.status === 'confirmado' ? '(Confirmado)' : item.status === 'recusado' ? '(Recusado)' : '(Pendente)';
+      texto += ` • _${item.ministerio_funcoes?.nome || 'Função'}:_ *${item.pessoas?.nome}* ${statusTexto}\n`;
     });
 
     copiarEAbrirWhatsApp(texto, `✓ Escala do ${grupo.nome} copiada e WhatsApp aberto!`);
@@ -2236,7 +2262,7 @@ export default function EscalasMinisteriais({
       const pregadorQuery = item.isPregadorManual ? `&pregador=${encodeURIComponent(nomePessoa)}` : '';
       const linkConfirmacao = `${window.location.origin}/confirmar-escala?id=${encodeURIComponent(item.id)}&pessoa=${resolvedPessoaId || ''}&mes=${filtroMes}&ano=${filtroAno}${pregadorQuery}`;
 
-      let texto = `Shalom, *${nomePessoa}*! 🙌\n\n`;
+      let texto = `Shalom, *${nomePessoa}*!\n\n`;
       if (escalasPessoaMes.length > 1) {
         texto += `Você foi escalado(a) para servir na *MIB Church* no mês de *${mesNomeCapitalizado}/${filtroAno}* (${escalasPessoaMes.length} escalas):\n\n`;
       } else {
@@ -2253,9 +2279,9 @@ export default function EscalasMinisteriais({
         const funcNome = esc.ministerio_funcoes?.nome || 'Voluntário';
         const fardaSel = ev?.fardamentos?.[esc.ministerio_id || grupo?.id];
 
-        const statusIcon = esc.status === 'confirmado' ? '✅' : esc.status === 'recusado' ? '❌' : '⏳';
+        const statusTexto = esc.status === 'confirmado' ? '(Confirmado)' : esc.status === 'recusado' ? '(Recusado)' : '(Pendente)';
 
-        texto += `🗓️ *${idx + 1}. ${diaSemanaLong ? diaSemanaLong.toUpperCase() : ''}, ${Number(dataInfo.diaNum)} de ${mesNome} às ${horaStr}* ${statusIcon}\n`;
+        texto += `*${idx + 1}. ${diaSemanaLong ? diaSemanaLong.toUpperCase() : ''}, ${Number(dataInfo.diaNum)} de ${mesNome} às ${horaStr}* ${statusTexto}\n`;
         texto += ` • Evento: ${ev?.titulo || 'Culto'}\n`;
         if (minNome) texto += ` • Ministério: ${minNome}\n`;
         texto += ` • Função: ${funcNome}\n`;
@@ -2264,7 +2290,7 @@ export default function EscalasMinisteriais({
         texto += `\n`;
       });
 
-      texto += `👉 *Por favor, confirme todas as suas escalas clicando no link abaixo:*\n`;
+      texto += `*Por favor, confirme todas as suas escalas clicando no link abaixo:*\n`;
       texto += `${linkConfirmacao}\n`;
 
       const telLimpo = resolvedTelefone ? String(resolvedTelefone).replace(/\D/g, '') : '';
@@ -2317,16 +2343,16 @@ export default function EscalasMinisteriais({
     const funcNome = item.ministerio_funcoes?.nome || 'Voluntário';
     const observacao = limparTextoJustificativa(item.justificativa);
 
-    let texto = `Graça e Paz, *${primeiroNome}*! 🙏\n\n`;
+    let texto = `Graça e Paz, *${primeiroNome}*!\n\n`;
     texto += `Passando com carinho para comunicar o registro de *apontamento de falta sem justificativa* na sua escala ministerial:\n\n`;
-    texto += `📅 *Evento:* ${tituloEvento}\n`;
-    if (dataFormatada) texto += `🗓️ *Data:* ${dataFormatada}\n`;
-    if (minNome) texto += `🏛️ *Ministério:* ${minNome}\n`;
-    texto += `🎯 *Função:* ${funcNome}\n`;
-    if (observacao) texto += `📝 *Observação:* ${observacao}\n`;
+    texto += `*Evento:* ${tituloEvento}\n`;
+    if (dataFormatada) texto += `*Data:* ${dataFormatada}\n`;
+    if (minNome) texto += `*Ministério:* ${minNome}\n`;
+    texto += `*Função:* ${funcNome}\n`;
+    if (observacao) texto += `*Observação:* ${observacao}\n`;
     texto += `\nSentimos a sua falta servindo conosco! Quando houver qualquer imprevisto, por favor, avise a liderança com antecedência para que possamos organizar uma substituição e zelar juntos pela excelência na casa de Deus.\n\n`;
-    texto += `📖 _"Tudo o que fizerem, façam de todo o coração, como para o Senhor, e não para os homens."_ *(Colossenses 3:23)*\n\n`;
-    texto += `Contamos com você na obra do Senhor! 💙🙌`;
+    texto += `_"Tudo o que fizerem, façam de todo o coração, como para o Senhor, e não para os homens."_ *(Colossenses 3:23)*\n\n`;
+    texto += `Contamos com você na obra do Senhor!`;
 
     const rawTel = String(resolvedTelefone || '').replace(/\D/g, '');
     const telLimpo = (rawTel.length === 10 || rawTel.length === 11) ? `55${rawTel}` : rawTel;

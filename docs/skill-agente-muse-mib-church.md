@@ -213,7 +213,46 @@ Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um env
 }
 ```
 
+### 6.5 Enviar em Grupos da Igreja, Localização, Enquetes e Aniversariantes
+- **Listar grupos em que o WhatsApp da igreja participa:**
+  - **GET** `https://<SEU-DOMINIO-VERCEL>/api/agente?modulo=whatsapp&acao=grupos`
+  - Retorna `grupos` com `id` (`xxxx@g.us`), `nome` e `participantes`. Você pode passar `"grupo_jid": "<id>@g.us"` em qualquer envio (`enviar`, `enviar_midia`, `enviar_localizacao`, `enviar_enquete`).
+- **Enviar Localização no Mapa** (`acao: "enviar_localizacao"` — se omitir `latitude`/`longitude`, usa as coordenadas salvas do templo):
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_localizacao",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "telefone": "(82) 9 9999-9999"
+  }
+}
+```
+- **Enviar Enquete Nativa** (`acao: "enviar_enquete"`):
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_enquete",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "grupo_jid": "120363000000000000@g.us",
+    "pergunta": "Você vai participar da célula esta semana?",
+    "opcoes": ["Sim, estarei lá", "Não poderei ir", "Vou levar visitante"]
+  }
+}
+```
+- **Parabenizar Aniversariantes do Dia** (`acao: "enviar_aniversariantes_hoje"` — envia automaticamente apenas quando solicitado/aprovado pelo Pastor, alternando 3 mensagens):
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar_aniversariantes_hoje",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {}
+}
+```
+
 ### Regras de Uso Responsável
 - Nunca dispare mensagens em massa sem solicitação ou regra autorizada pelo Pastor/Admin.
+- Prefira envios em **grupos oficiais** ou contatos com histórico prévio para evitar bloqueio temporário (`erro 463`).
 - Nunca inclua dados financeiros nem informações confidenciais de terceiros nas mensagens enviadas a membros.
 - Para mensagens automáticas de escala/aniversário/visitante, use saudação cordial e clara identificando a **MIB Church**.

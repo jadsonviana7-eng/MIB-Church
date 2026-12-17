@@ -14,7 +14,13 @@ export const DEFAULT_WHATSAPP_CONFIG = {
   autoEnviarBoasVindasEvento: true,
   autoEnviarBoasVindasCheckin: true,
   mensagemBoasVindasTemplate: '',
-  mensagemCheckinTemplate: ''
+  mensagemCheckinTemplate: '',
+  botRecepcaoAtivo: false,
+  botConfirmarEscala: true,
+  botPedidosOracao: true,
+  botHorarioCultos: 'Domingos às 18h e Quintas às 19h30',
+  botLatitude: '',
+  botLongitude: ''
 };
 
 export function obterConfigWhatsApp() {
@@ -248,21 +254,20 @@ export async function enviarDocumentoWhatsApp({ phone, fileName, caption, pdfBas
   return executarComandoBridgeSupabase({ action: 'send-document', ...payload }, 35000);
 }
 
-export async function enviarMensagemWhatsApp({ phone, text }) {
+async function chamarPostServidorOuBridge({ rota, bridgeAction, payload, timeoutHttp = 20000, timeoutBridge = 30000 }) {
   const cfg = await carregarConfigWhatsAppRemota();
   const baseUrl = limparBaseUrl(cfg.serverUrl);
-  const payload = { phone, text };
 
   if (baseUrl) {
     try {
       const res = await fetchComTimeout(
-        `${baseUrl}/send-message`,
+        `${baseUrl}${rota}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         },
-        20000
+        timeoutHttp
       );
       let data = null;
       try {
@@ -282,11 +287,56 @@ export async function enviarMensagemWhatsApp({ phone, text }) {
       if (err?.isWhatsAppBusinessError) {
         throw err;
       }
-      // Qualquer erro de rede/CORS/timeout/502 faz fallback automático para a Ponte Supabase
     }
   }
 
-  return executarComandoBridgeSupabase({ action: 'send-message', ...payload }, 30000);
+  return executarComandoBridgeSupabase({ action: bridgeAction, ...payload }, timeoutBridge);
+}
+
+export async function enviarMensagemWhatsApp({ phone, text }) {
+  return chamarPostServidorOuBridge({
+    rota: '/send-message',
+    bridgeAction: 'send-message',
+    payload: { phone, text }
+  });
+}
+
+export async function enviarLocalizacaoWhatsApp({ phone, latitude, longitude, name = '', address = '' }) {
+  return chamarPostServidorOuBridge({
+    rota: '/send-location',
+    bridgeAction: 'send-location',
+    payload: { phone, latitude, longitude, name, address }
+  });
+}
+
+export async function enviarEnqueteWhatsApp({ phone, question, options = [], multiple = false }) {
+  return chamarPostServidorOuBridge({
+    rota: '/send-poll',
+    bridgeAction: 'send-poll',
+    payload: { phone, question, options, multiple }
+  });
+}
+
+export async function listarGruposWhatsApp(forceRefresh = false) {
+  const cfg = await carregarConfigWhatsAppRemota();
+  const baseUrl = limparBaseUrl(cfg.serverUrl);
+
+  if (baseUrl) {
+    try {
+      const res = await fetchComTimeout(
+        `${baseUrl}/groups${forceRefresh ? '?refresh=true' : ''}`,
+        { method: 'GET' },
+        12000
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok && Array.isArray(data.groups)) {
+        return data.groups;
+      }
+    } catch (_) {}
+  }
+
+  const resBridge = await executarComandoBridgeSupabase({ action: 'list-groups', forceRefresh }, 25000);
+  return Array.isArray(resBridge?.groups) ? resBridge.groups : [];
 }
 
 /**

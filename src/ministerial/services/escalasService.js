@@ -764,6 +764,7 @@ export const escalasService = {
         pessoas (
           id,
           nome,
+          telefone,
           status,
           foto_url
         )

@@ -126,13 +126,16 @@ function scheduleAuthSessionBackupToSupabase() {
 
       const files = fs.readdirSync(AUTH_DIR).filter((f) => f.endsWith(".json"));
       const backup = {};
-      for (const file of files) {
+      for (const file of files.slice(0, 500)) {
         if (
           file === "creds.json" ||
           file.startsWith("app-state-sync-key") ||
           file.startsWith("session-") ||
           file.startsWith("lid-mapping-") ||
-          file.startsWith("device-list-")
+          file.startsWith("device-list-") ||
+          file.startsWith("tctoken-") ||
+          file.startsWith("pre-key-") ||
+          file.startsWith("sender-key-")
         ) {
           backup[file] = fs.readFileSync(path.join(AUTH_DIR, file), "utf-8");
         }
@@ -517,11 +520,36 @@ async function startWhatsApp(forceFresh = false) {
             tipo: "ack",
             jid: u.key.remoteJid,
             messageId: u.key.id,
-            ackStatus: u.update.status
+            ackStatus: u.update.status,
+            detalhes: u.update.messageStubParameters || null
           });
-          console.log(`[WhatsApp MIB] ACK msg ${u.key.id} -> status ${u.update.status} (${u.key.remoteJid})`);
+          console.log(`[WhatsApp MIB] ACK msg ${u.key.id} -> status ${u.update.status} (${u.key.remoteJid})`, u.update.messageStubParameters || "");
         }
       }
+    });
+
+    sock.ws.on("CB:ack,class:message", (node) => {
+      const a = node?.attrs || {};
+      registrarEventoEntrega({
+        tipo: "wa_ack",
+        messageId: a.id || null,
+        from: a.from || null,
+        error: a.error || null,
+        phash: Boolean(a.phash)
+      });
+      if (a.error) {
+        console.warn(`[WhatsApp MIB] Servidor WhatsApp rejeitou msg ${a.id}: erro ${a.error} (${a.from})`);
+      }
+    });
+
+    sock.ws.on("CB:receipt", (node) => {
+      const a = node?.attrs || {};
+      registrarEventoEntrega({
+        tipo: "wa_receipt",
+        messageId: a.id || null,
+        from: a.from || null,
+        receiptType: a.type || "delivered"
+      });
     });
 
     sock.ev.on("creds.update", async () => {

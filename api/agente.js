@@ -846,8 +846,17 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
             }).finally(() => clearTimeout(timer));
 
             const json = await resp.json().catch(() => ({}));
+            if (resp.status === 404) {
+              throw Object.assign(
+                new Error('O servidor WhatsApp no Render ainda está desatualizado (sem a rota /send-media). Faça Manual Deploy no Render para atualizar o whatsapp-server.mjs.'),
+                { statusCode: 502, naoFazerFallback: true }
+              );
+            }
             if (!resp.ok || !json.ok) {
-              throw Object.assign(new Error(json.error || 'Erro ao enviar pelo servidor WhatsApp HTTP.'), { statusCode: 502 });
+              throw Object.assign(new Error(json.error || 'Erro ao enviar pelo servidor WhatsApp HTTP.'), {
+                statusCode: 502,
+                naoFazerFallback: resp.status >= 400 && resp.status < 500
+              });
             }
             return {
               enviado: true,
@@ -875,7 +884,7 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
             mensagem: `Lote de ${itens.length} envio(s) enfileirado com pausa anti-bloqueio.`
           };
         } catch (errHttp) {
-          if (!conectadoBridge) {
+          if (errHttp?.naoFazerFallback || !conectadoBridge) {
             throw errHttp;
           }
         }
@@ -956,12 +965,19 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
 
           const atual = checkRow?.pending_cmd;
           if (atual?.id === cmdId && atual.status === 'done') {
+            if (!atual.result?.jid && !atual.result?.messageId) {
+              throw Object.assign(
+                new Error('O servidor WhatsApp no Render retornou sem confirmar o envio (versão antiga do whatsapp-server.mjs). Faça Manual Deploy no Render.'),
+                { statusCode: 502 }
+              );
+            }
             return {
               enviado: true,
               canal: 'whatsapp_igreja_bridge',
               tipo: item.temMidia ? (item.ptt ? 'voz' : item.mediaType) : 'texto',
               destinatario: item.nome || item.phone,
-              jid: atual.result?.jid || null
+              jid: atual.result?.jid || null,
+              message_id: atual.result?.messageId || null
             };
           }
           if (atual?.id === cmdId && atual.status === 'error') {

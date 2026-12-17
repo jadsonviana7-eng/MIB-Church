@@ -654,6 +654,8 @@ async function pollSupabaseBridgeCommands() {
         currentQrDataUrl = "";
         setTimeout(() => startWhatsApp(), 1000);
         resultData = { message: "Desconectado" };
+      } else {
+        throw new Error(`Ação '${cmd.action}' não suportada por esta versão do servidor WhatsApp. Faça o redeploy no Render.`);
       }
 
       updatedCmd = {

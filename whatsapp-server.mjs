@@ -59,6 +59,28 @@ let connectedUser = null;
 let isReconnecting = false;
 let isProcessingBridge = false;
 let authBackupTimer = null;
+const recentSentMessages = new Map();
+const recentDeliveryEvents = [];
+
+function registrarMensagemEnviadaCache(sentMsg) {
+  const msgId = sentMsg?.key?.id;
+  if (!msgId || !sentMsg?.message) return;
+  recentSentMessages.set(msgId, sentMsg.message);
+  if (recentSentMessages.size > 500) {
+    const oldestKey = recentSentMessages.keys().next().value;
+    if (oldestKey) recentSentMessages.delete(oldestKey);
+  }
+}
+
+function registrarEventoEntrega(evento) {
+  recentDeliveryEvents.unshift({
+    at: new Date().toISOString(),
+    ...evento
+  });
+  if (recentDeliveryEvents.length > 30) {
+    recentDeliveryEvents.length = 30;
+  }
+}
 
 // ─── Backup e Restauração da Sessão do WhatsApp no Supabase (Nuvem 24h / Render) ───
 async function restoreAuthSessionFromSupabase() {
@@ -105,7 +127,13 @@ function scheduleAuthSessionBackupToSupabase() {
       const files = fs.readdirSync(AUTH_DIR).filter((f) => f.endsWith(".json"));
       const backup = {};
       for (const file of files) {
-        if (file === "creds.json" || file.startsWith("app-state-sync-key") || file.startsWith("session-")) {
+        if (
+          file === "creds.json" ||
+          file.startsWith("app-state-sync-key") ||
+          file.startsWith("session-") ||
+          file.startsWith("lid-mapping-") ||
+          file.startsWith("device-list-")
+        ) {
           backup[file] = fs.readFileSync(path.join(AUTH_DIR, file), "utf-8");
         }
       }
@@ -212,16 +240,35 @@ async function resolveWhatsAppJid(rawPhone) {
     throw new Error("Número de telefone inválido.");
   }
 
+  let checkExecutadoSemErro = false;
+  try {
+    const results = await sock.onWhatsApp(...candidates);
+    checkExecutadoSemErro = true;
+    const valid = Array.isArray(results) ? results.find((r) => r?.exists && r?.jid) : null;
+    if (valid?.jid) {
+      return { jid: valid.jid, verified: true, candidates };
+    }
+  } catch (err) {
+    console.warn("[WhatsApp MIB] Aviso no lote onWhatsApp, tentando individual:", err?.message);
+  }
+
   for (const candidate of candidates) {
     try {
       const results = await sock.onWhatsApp(candidate);
+      checkExecutadoSemErro = true;
       if (Array.isArray(results) && results.length > 0 && results[0].exists && results[0].jid) {
-        return results[0].jid;
+        return { jid: results[0].jid, verified: true, candidates };
       }
-    } catch (_) {}
+    } catch (err) {
+      console.warn(`[WhatsApp MIB] Erro ao verificar ${candidate} no onWhatsApp:`, err?.message);
+    }
   }
 
-  return `${candidates[0]}@s.whatsapp.net`;
+  if (checkExecutadoSemErro) {
+    throw new Error(`Número não encontrado no WhatsApp (${candidates.join(" / ")}). Confira DDD e dígitos.`);
+  }
+
+  return { jid: `${candidates[0]}@s.whatsapp.net`, verified: false, candidates };
 }
 
 async function sendPdfDocumentToPhone({ phone, fileName, caption, pdfBase64, mimetype }) {
@@ -232,21 +279,24 @@ async function sendPdfDocumentToPhone({ phone, fileName, caption, pdfBase64, mim
     throw new Error("Telefone e arquivo PDF são obrigatórios.");
   }
 
-  const jid = await resolveWhatsAppJid(phone);
+  const { jid, verified } = await resolveWhatsAppJid(phone);
   const cleanBase64 = String(pdfBase64).includes(",")
     ? String(pdfBase64).split(",")[1]
     : String(pdfBase64);
   const pdfBuffer = Buffer.from(cleanBase64, "base64");
 
-  await sock.sendMessage(jid, {
+  const sentMsg = await sock.sendMessage(jid, {
     document: pdfBuffer,
     mimetype: mimetype || "application/pdf",
     fileName: fileName || "Recibo_MIB_Church.pdf",
     caption: caption || ""
   });
+  registrarMensagemEnviadaCache(sentMsg);
 
-  console.log(`[WhatsApp MIB] Documento ${fileName || "PDF"} enviado com sucesso para ${jid}`);
-  return { jid };
+  const messageId = sentMsg?.key?.id || null;
+  registrarEventoEntrega({ tipo: "document", jid, verified, messageId });
+  console.log(`[WhatsApp MIB] Documento ${fileName || "PDF"} enviado para ${jid} (verified=${verified}, id=${messageId})`);
+  return { jid, verified, messageId };
 }
 
 async function sendTextMessageToPhone({ phone, text }) {
@@ -257,10 +307,14 @@ async function sendTextMessageToPhone({ phone, text }) {
     throw new Error("Telefone e mensagem são obrigatórios.");
   }
 
-  const jid = await resolveWhatsAppJid(phone);
-  await sock.sendMessage(jid, { text: String(text) });
-  console.log(`[WhatsApp MIB] Mensagem de texto enviada com sucesso para ${jid}`);
-  return { jid };
+  const { jid, verified } = await resolveWhatsAppJid(phone);
+  const sentMsg = await sock.sendMessage(jid, { text: String(text) });
+  registrarMensagemEnviadaCache(sentMsg);
+
+  const messageId = sentMsg?.key?.id || null;
+  registrarEventoEntrega({ tipo: "text", jid, verified, messageId });
+  console.log(`[WhatsApp MIB] Mensagem enviada para ${jid} (verified=${verified}, id=${messageId})`);
+  return { jid, verified, messageId };
 }
 
 async function sendBatchMessagesSafely({ items = [], delayMs = 4500 }) {
@@ -446,10 +500,28 @@ async function startWhatsApp(forceFresh = false) {
       version,
       auth: state,
       printQRInTerminal: false,
-      logger: pino({ level: "silent" }),
+      logger: pino({ level: "warn" }),
       browser: Browsers.ubuntu("Chrome"),
       syncFullHistory: false,
-      markOnlineOnConnect: false
+      markOnlineOnConnect: false,
+      getMessage: async (key) => {
+        if (!key?.id) return undefined;
+        return recentSentMessages.get(key.id);
+      }
+    });
+
+    sock.ev.on("messages.update", (updates) => {
+      for (const u of updates || []) {
+        if (u?.key?.fromMe && u?.update?.status !== undefined) {
+          registrarEventoEntrega({
+            tipo: "ack",
+            jid: u.key.remoteJid,
+            messageId: u.key.id,
+            ackStatus: u.update.status
+          });
+          console.log(`[WhatsApp MIB] ACK msg ${u.key.id} -> status ${u.update.status} (${u.key.remoteJid})`);
+        }
+      }
     });
 
     sock.ev.on("creds.update", async () => {
@@ -567,7 +639,8 @@ const server = http.createServer(async (req, res) => {
         status: connectionStatus,
         connected: connectionStatus === "connected",
         qrDataUrl: currentQrDataUrl,
-        user: connectedUser
+        user: connectedUser,
+        recentEvents: recentDeliveryEvents.slice(0, 10)
       })
     );
     return;

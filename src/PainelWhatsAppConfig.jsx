@@ -143,11 +143,13 @@ export default function PainelWhatsAppConfig() {
     setEnviandoTeste(true);
     setFeedback(null);
     try {
-      await enviarMensagemWhatsApp({
+      const res = await enviarMensagemWhatsApp({
         phone: telefoneTeste,
         text: '✅ *MIB Church — WhatsApp Automático*\n\nConexão validada com sucesso! O servidor próprio está pronto para enviar recibos em PDF e mensagens automáticas.'
       });
-      setFeedback({ type: 'success', msg: 'Mensagem de teste enviada com sucesso!' });
+      const via = res?.viaBridge ? 'Ponte Supabase' : 'Servidor HTTP';
+      const jidInfo = res?.jid ? ` • Destino: ${res.jid}` : '';
+      setFeedback({ type: 'success', msg: `Mensagem de teste enviada via ${via}!${jidInfo}` });
     } catch (err) {
       setFeedback({ type: 'error', msg: err.message || 'Falha ao enviar mensagem de teste.' });
     } finally {

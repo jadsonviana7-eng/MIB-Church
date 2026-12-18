@@ -44,12 +44,27 @@ export default function PublicCheckinCulto() {
     setErro('');
     try {
       const emailUser = String(user?.email || '').trim().toLowerCase();
-      const { data: pRow } = await supabase
+      let pRow = null;
+      const { data: porAuth } = await supabase
         .from('pessoas')
         .select('id, nome, foto_url')
-        .or(`auth_user_id.eq.${user.id}${emailUser ? `,email.ilike.${emailUser}` : ''}`)
+        .eq('auth_user_id', user.id)
+        .neq('status', 'excluido')
         .limit(1)
         .maybeSingle();
+
+      if (porAuth) {
+        pRow = porAuth;
+      } else if (emailUser) {
+        const { data: porEmail } = await supabase
+          .from('pessoas')
+          .select('id, nome, foto_url')
+          .ilike('email', emailUser)
+          .neq('status', 'excluido')
+          .limit(1)
+          .maybeSingle();
+        pRow = porEmail || null;
+      }
 
       setPessoaAtual(pRow || null);
 

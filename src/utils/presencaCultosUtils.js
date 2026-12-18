@@ -225,12 +225,12 @@ export async function buscarCultoAbertoHojeParaMembro(pessoaId) {
 }
 
 /**
- * Busca familiares vinculados (cônjuge + relacoes_familiares) para marcação em 1 toque.
+ * Busca familiares vinculados (cônjuge + filhos/pais em relacoes_familiares) para marcação em 1 toque.
  */
 export async function buscarFamiliaresVinculados(pessoaId) {
   if (!pessoaId) return [];
   try {
-    const [{ data: pessoaBase }, { data: conjugesReverso }, { data: relacoes }] = await Promise.all([
+    const [{ data: pessoaBase }, { data: conjugesReverso }] = await Promise.all([
       supabase
         .from('pessoas')
         .select('id, conjuge_id')
@@ -239,21 +239,47 @@ export async function buscarFamiliaresVinculados(pessoaId) {
       supabase
         .from('pessoas')
         .select('id, nome, status')
-        .eq('conjuge_id', pessoaId),
-      supabase
-        .from('relacoes_familiares')
-        .select('id_pai_mae, id_filho, tipo_relacao')
-        .or(`id_pai_mae.eq.${pessoaId},id_filho.eq.${pessoaId}`)
+        .eq('conjuge_id', pessoaId)
     ]);
 
-    const idsFamilia = new Set();
-    if (pessoaBase?.conjuge_id) idsFamilia.add(String(pessoaBase.conjuge_id));
-    for (const c of (conjugesReverso || [])) {
-      if (c?.id) idsFamilia.add(String(c.id));
+    const idsPaisReferencia = new Set([String(pessoaId)]);
+    const parentescoPorId = new Map();
+
+    if (pessoaBase?.conjuge_id) {
+      const cid = String(pessoaBase.conjuge_id);
+      idsPaisReferencia.add(cid);
+      parentescoPorId.set(cid, 'Cônjuge');
     }
+    for (const c of (conjugesReverso || [])) {
+      if (c?.id) {
+        const cid = String(c.id);
+        idsPaisReferencia.add(cid);
+        parentescoPorId.set(cid, 'Cônjuge');
+      }
+    }
+
+    const listaPaisRef = [...idsPaisReferencia];
+    const filtroOr = listaPaisRef
+      .map((id) => `id_pai_mae.eq.${id},id_filho.eq.${id}`)
+      .join(',');
+
+    const { data: relacoes } = await supabase
+      .from('relacoes_familiares')
+      .select('id_pai_mae, id_filho')
+      .or(filtroOr);
+
+    const idsFamilia = new Set(parentescoPorId.keys());
     for (const r of (relacoes || [])) {
-      if (r.id_pai_mae && String(r.id_pai_mae) !== String(pessoaId)) idsFamilia.add(String(r.id_pai_mae));
-      if (r.id_filho && String(r.id_filho) !== String(pessoaId)) idsFamilia.add(String(r.id_filho));
+      const paiId = r?.id_pai_mae ? String(r.id_pai_mae) : '';
+      const filhoId = r?.id_filho ? String(r.id_filho) : '';
+      if (paiId && idsPaisReferencia.has(paiId) && filhoId && filhoId !== String(pessoaId)) {
+        idsFamilia.add(filhoId);
+        if (!parentescoPorId.has(filhoId)) parentescoPorId.set(filhoId, 'Filho(a)');
+      }
+      if (filhoId === String(pessoaId) && paiId && paiId !== String(pessoaId)) {
+        idsFamilia.add(paiId);
+        if (!parentescoPorId.has(paiId)) parentescoPorId.set(paiId, 'Pai/Mãe');
+      }
     }
     idsFamilia.delete(String(pessoaId));
 
@@ -264,7 +290,12 @@ export async function buscarFamiliaresVinculados(pessoaId) {
       .select('id, nome, status, cargo')
       .in('id', [...idsFamilia]);
 
-    return (membrosFam || []).filter((m) => (m.status || 'ativo').toLowerCase() !== 'excluido');
+    return (membrosFam || [])
+      .filter((m) => (m.status || 'ativo').toLowerCase() !== 'excluido')
+      .map((m) => ({
+        ...m,
+        parentesco: parentescoPorId.get(String(m.id)) || 'Familiar'
+      }));
   } catch {
     return [];
   }

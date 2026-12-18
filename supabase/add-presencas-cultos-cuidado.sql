@@ -301,6 +301,16 @@ BEGIN
             WHERE (rf.id_pai_mae = v_pessoa_id AND rf.id_filho = v_fam_id)
                OR (rf.id_pai_mae = v_fam_id AND rf.id_filho = v_pessoa_id)
           )
+          OR EXISTS (
+            SELECT 1
+            FROM public.pessoas conj
+            JOIN public.relacoes_familiares rf ON rf.id_pai_mae = conj.id
+            WHERE rf.id_filho = v_fam_id
+              AND (
+                conj.id = (SELECT p2.conjuge_id FROM public.pessoas p2 WHERE p2.id = v_pessoa_id LIMIT 1)
+                OR conj.conjuge_id = v_pessoa_id
+              )
+          )
         ) INTO v_eh_familiar;
 
         IF v_eh_familiar THEN

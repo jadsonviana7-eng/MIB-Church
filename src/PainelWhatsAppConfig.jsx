@@ -509,7 +509,7 @@ export default function PainelWhatsAppConfig() {
               />
               <div>
                 <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                  Ativar comandos recebidos no WhatsApp oficial (MENU, HORÁRIOS, ENDEREÇO, CÉLULAS)
+                  Ativar comandos recebidos no WhatsApp oficial (MENU, HORÁRIOS, ENDEREÇO, CÉLULAS, PRESENÇA)
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Responde apenas comandos explícitos em conversas privadas (nunca interrompe conversas manuais nem grupos e nunca expõe dados privados).
@@ -545,6 +545,21 @@ export default function PainelWhatsAppConfig() {
                     <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Pedidos de Oração (ORAR ...)</p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
                       Registra pedidos enviados com <strong>ORAR</strong> direto no mural pastoral.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="md:col-span-2 flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.botPresencaCulto !== false}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botPresencaCulto: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-emerald-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Check-in de Presença no Culto (PRESENÇA &lt;código&gt;)</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Membros enviam <strong>PRESENÇA código</strong> (e opcionalmente <strong>FAMÍLIA</strong>) pelo WhatsApp para registrar presença no culto ativo.
                     </p>
                   </div>
                 </label>

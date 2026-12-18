@@ -64,17 +64,20 @@ const recentDeliveryEvents = [];
 const pendingAckWaiters = new Map();
 const processedIncomingMsgIds = new Set();
 const incomingMenuState = new Map(); // { jid -> expiresAt }
+const incomingPresencaState = new Map(); // { jid -> { sessaoId, codigo, titulo, dataCulto, pessoaId, pessoaNome, familiaIds, expiresAt } }
 const incomingRateLimit = new Map(); // { jid -> lastReplyTs }
 let cachedBridgeConfig = { data: {}, fetchedAt: 0 };
 let groupsCache = { items: [], fetchedAt: 0 };
 
-function getHojeBrasiliaISO() {
+function getHojeBrasiliaISO(offsetDays = 0) {
+  const d = new Date();
+  if (offsetDays !== 0) d.setDate(d.getDate() + offsetDays);
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
-  }).format(new Date());
+  }).format(d);
 }
 
 async function obterConfigRemotaCached(force = false) {
@@ -700,7 +703,7 @@ async function buscarPessoaPorTelefoneSupabase(rawPhone) {
 
   const { data, error } = await supabase
     .from("pessoas")
-    .select("id, nome, telefone, status")
+    .select("id, nome, telefone, status, conjuge_id")
     .neq("status", "excluido")
     .ilike("telefone", `%${ultimos8.slice(-4)}`)
     .limit(40);
@@ -713,6 +716,56 @@ async function buscarPessoaPorTelefoneSupabase(rawPhone) {
     }
   }
   return null;
+}
+
+async function buscarFamiliaresParaBotWhatsApp(pessoa) {
+  if (!supabase || !pessoa?.id) return [];
+  const pessoaId = String(pessoa.id);
+  const paisRef = new Set([pessoaId]);
+
+  const [{ data: conjRev }, { data: relProprias }] = await Promise.all([
+    supabase.from("pessoas").select("id, nome, status").eq("conjuge_id", pessoaId),
+    supabase.from("relacoes_familiares").select("id_pai_mae, id_filho").or(`id_pai_mae.eq.${pessoaId},id_filho.eq.${pessoaId}`)
+  ]);
+
+  const idsFam = new Set();
+  if (pessoa.conjuge_id) {
+    const cid = String(pessoa.conjuge_id);
+    idsFam.add(cid);
+    paisRef.add(cid);
+  }
+  for (const c of (conjRev || [])) {
+    if (c?.id && String(c.id) !== pessoaId) {
+      idsFam.add(String(c.id));
+      paisRef.add(String(c.id));
+    }
+  }
+  for (const r of (relProprias || [])) {
+    if (r?.id_pai_mae && String(r.id_pai_mae) !== pessoaId) idsFam.add(String(r.id_pai_mae));
+    if (r?.id_filho && String(r.id_filho) !== pessoaId) idsFam.add(String(r.id_filho));
+  }
+
+  // Também busca filhos vinculados ao cônjuge (casais costumam cadastrar filhos em apenas um dos pais)
+  const paisExtras = [...paisRef].filter((id) => id !== pessoaId);
+  if (paisExtras.length > 0) {
+    const { data: relConj } = await supabase
+      .from("relacoes_familiares")
+      .select("id_pai_mae, id_filho")
+      .in("id_pai_mae", paisExtras);
+    for (const r of (relConj || [])) {
+      if (r?.id_filho && String(r.id_filho) !== pessoaId) idsFam.add(String(r.id_filho));
+    }
+  }
+
+  idsFam.delete(pessoaId);
+  if (idsFam.size === 0) return [];
+
+  const { data: membros } = await supabase
+    .from("pessoas")
+    .select("id, nome, status")
+    .in("id", [...idsFam]);
+
+  return (membros || []).filter((m) => String(m.status || "ativo").toLowerCase() !== "excluido");
 }
 
 function extrairTextoMensagemRecebida(msg) {
@@ -781,7 +834,8 @@ async function processarMensagemRecebidaBot(msg) {
         "*1* ou *HORÁRIOS* — Dias e horários dos cultos\n" +
         "*2* ou *ENDEREÇO* — Endereço e localização no mapa\n" +
         "*3* ou *CÉLULAS* — Células ativas e horários\n" +
-        "*4* ou *ORAR <seu pedido>* — Enviar pedido de oração\n\n" +
+        "*4* ou *ORAR <seu pedido>* — Enviar pedido de oração\n" +
+        "*5* ou *PRESENÇA <código>* — Confirmar presença no culto\n\n" +
         "_Voluntários escalados também podem digitar *MINHAS ESCALAS*, *CONFIRMO* ou *RECUSO <motivo>*._"
     );
     return;
@@ -869,6 +923,159 @@ async function processarMensagemRecebidaBot(msg) {
     }
     await responder(
       `Shalom${pessoa?.nome ? `, ${pessoa.nome.split(" ")[0]}` : ""}! Seu pedido de oração foi recebido e já está com nossa equipe pastoral. Estamos orando com você!`
+    );
+    return;
+  }
+
+  // 5B. Confirmar Presença no Culto por WhatsApp (PRESENÇA <CODIGO> [FAMILIA])
+  const presencaCtx = incomingPresencaState.get(remoteJid);
+  if (
+    cfg.botPresencaCulto !== false &&
+    presencaCtx &&
+    agora < presencaCtx.expiresAt &&
+    /^(familia|todos|sim|marcar familia)$/.test(norm) &&
+    Array.isArray(presencaCtx.familia) &&
+    presencaCtx.familia.length > 0
+  ) {
+    incomingPresencaState.delete(remoteJid);
+    const linhasFam = presencaCtx.familia.map((f) => ({
+      culto_sessao_id: presencaCtx.sessaoId,
+      pessoa_id: f.id,
+      origem: "auto_checkin",
+      registrado_por_id: presencaCtx.pessoaId,
+      registrado_por_nome: `${presencaCtx.pessoaNome} (WhatsApp)`
+    }));
+    const { error: famErr } = await supabase
+      .from("cultos_presencas")
+      .upsert(linhasFam, { onConflict: "culto_sessao_id,pessoa_id", ignoreDuplicates: true });
+
+    if (famErr) {
+      await responder("Não foi possível registrar a presença dos familiares agora. Tente pelo link oficial no telão.");
+      return;
+    }
+    const nomesFam = presencaCtx.familia.map((f) => `• ${f.nome}`).join("\n");
+    await responder(
+      `Presença da sua família confirmada no *${presencaCtx.titulo}*!\n\n${nomesFam}\n\nQue Deus abençoe a casa de vocês!`
+    );
+    return;
+  }
+
+  const ehComandoPresenca =
+    /^(presenca|checkin|check-in|#presenca)\b/.test(norm) || (menuRecente && norm === "5");
+
+  if (cfg.botPresencaCulto !== false && ehComandoPresenca) {
+    const corpoSemPrefixo = textoOriginal
+      .replace(/^(#?presen[cç]a|check[-\s]?in|5)\b[:\s-]*/i, "")
+      .trim();
+
+    const incluirFamilia = /\b(fam[ií]lia|todos)\b/i.test(corpoSemPrefixo);
+    const matchCodigo = corpoSemPrefixo
+      .replace(/\b(fam[ií]lia|todos|e|mais|\+)\b/gi, " ")
+      .trim()
+      .match(/[A-Za-z0-9]{4,16}/);
+    const codigoInformado = matchCodigo ? matchCodigo[0].toUpperCase() : "";
+
+    if (!codigoInformado) {
+      await responder(
+        "Para confirmar sua presença no culto, envie *PRESENÇA* seguido do código exibido no telão ou na recepção.\n\n" +
+          "Exemplo: *PRESENÇA MIB123ABC*\n" +
+          "_Se sua família também estiver no culto, adicione *FAMÍLIA*:_ *PRESENÇA MIB123ABC FAMÍLIA*"
+      );
+      return;
+    }
+
+    const phone = await resolverTelefoneRemetenteIncoming(msg);
+    const pessoa = await buscarPessoaPorTelefoneSupabase(phone);
+    if (!pessoa) {
+      await responder(
+        "Não encontramos seu número vinculado ao cadastro de membros. Procure a equipe da Recepção/Introdução para registrar sua presença e atualizar seu WhatsApp."
+      );
+      return;
+    }
+
+    const { data: sessao, error: errSessao } = await supabase
+      .from("cultos_sessoes")
+      .select("id, data_culto, titulo, horario, codigo_checkin, checkin_aberto")
+      .ilike("codigo_checkin", codigoInformado)
+      .limit(1)
+      .maybeSingle();
+
+    if (errSessao || !sessao) {
+      await responder(`Código *${codigoInformado}* não encontrado. Confira o código exibido no telão ou na recepção.`);
+      return;
+    }
+
+    if (!sessao.checkin_aberto) {
+      await responder(`O auto check-in para *${sessao.titulo}* já foi encerrado.`);
+      return;
+    }
+
+    const ontem = getHojeBrasiliaISO(-1);
+    const amanha = getHojeBrasiliaISO(1);
+    if (sessao.data_culto < ontem || sessao.data_culto > amanha) {
+      await responder(`O código *${codigoInformado}* pertence a outra data e está fora da janela de check-in de hoje.`);
+      return;
+    }
+
+    const familia = await buscarFamiliaresParaBotWhatsApp(pessoa);
+    const registros = [
+      {
+        culto_sessao_id: sessao.id,
+        pessoa_id: pessoa.id,
+        origem: "auto_checkin",
+        registrado_por_id: pessoa.id,
+        registrado_por_nome: `${pessoa.nome} (WhatsApp)`
+      }
+    ];
+
+    if (incluirFamilia && familia.length > 0) {
+      for (const fam of familia) {
+        registros.push({
+          culto_sessao_id: sessao.id,
+          pessoa_id: fam.id,
+          origem: "auto_checkin",
+          registrado_por_id: pessoa.id,
+          registrado_por_nome: `${pessoa.nome} (WhatsApp)`
+        });
+      }
+    }
+
+    const { error: insErr } = await supabase
+      .from("cultos_presencas")
+      .upsert(registros, { onConflict: "culto_sessao_id,pessoa_id", ignoreDuplicates: true });
+
+    if (insErr) {
+      await responder("Não foi possível registrar sua presença agora. Tente pelo QR Code no telão.");
+      return;
+    }
+
+    const primeiroNome = pessoa.nome.split(" ")[0];
+    if (incluirFamilia && familia.length > 0) {
+      incomingPresencaState.delete(remoteJid);
+      const listaNomes = [`• ${pessoa.nome}`, ...familia.map((f) => `• ${f.nome}`)].join("\n");
+      await responder(
+        `Presença confirmada com sucesso no *${sessao.titulo}*!\n\n${listaNomes}\n\nQue Deus abençoe você e sua família neste culto!`
+      );
+      return;
+    }
+
+    let msgExtraFamilia = "";
+    if (familia.length > 0) {
+      incomingPresencaState.set(remoteJid, {
+        sessaoId: sessao.id,
+        codigo: sessao.codigo_checkin,
+        titulo: sessao.titulo,
+        pessoaId: pessoa.id,
+        pessoaNome: pessoa.nome,
+        familia,
+        expiresAt: agora + 5 * 60 * 1000
+      });
+      const nomesSugestao = familia.map((f) => f.nome.split(" ")[0]).join(", ");
+      msgExtraFamilia = `\n\n_Se *${nomesSugestao}* também estiverem no culto com você, responda *FAMÍLIA* em até 5 minutos para confirmar todos!_`;
+    }
+
+    await responder(
+      `Shalom, *${primeiroNome}*! Sua presença foi confirmada no *${sessao.titulo}* (${sessao.data_culto.split("-").reverse().join("/")}).${msgExtraFamilia}`
     );
     return;
   }

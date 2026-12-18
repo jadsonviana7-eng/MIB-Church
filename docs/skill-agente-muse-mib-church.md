@@ -256,3 +256,39 @@ Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um env
 - Prefira envios em **grupos oficiais** ou contatos com histórico prévio para evitar bloqueio temporário (`erro 463`).
 - Nunca inclua dados financeiros nem informações confidenciais de terceiros nas mensagens enviadas a membros.
 - Para mensagens automáticas de escala/aniversário/visitante, use saudação cordial e clara identificando a **MIB Church**.
+
+---
+
+## 7. Presença nos Cultos & Termômetro de Cuidado Pastoral
+
+O MIB Church agora registra presenças dos cultos de forma híbrida (Recepção/Introdução + QR Code da Carteirinha + Auto Check-in no telão/app) e cruza automaticamente com a frequência nas células.
+
+### 7.1 Consultar Frequência e Ausências para Cuidado Pastoral
+- **GET** `https://<SEU-DOMINIO-VERCEL>/api/agente?modulo=pessoas&acao=frequencia_cultos`
+- Também incluído automaticamente no monitoramento (`modulo=sistema&acao=monitoramento` dentro de `pessoas.frequencia_cultos`).
+- Retorna:
+  - `ultimo_culto`: total de presentes por origem (`auto_checkin`, `qr_carteirinha`, `recepcao`).
+  - `ausentes_prioridade_alta`: membros com **3 ou mais cultos seguidos ausentes** e sem presença recente em célula (últimos 14 dias).
+  - `ausentes_atencao`: membros com **2 cultos seguidos ausentes** e sem presença recente em célula.
+
+### 7.2 Registrar Acompanhamento / Motivo de Ausência
+Quando o Pastor informar pelo WhatsApp que já contatou, visitou ou identificou motivo (ex.: doença, viagem, desânimo), registre no sistema:
+- **POST** `https://<SEU-DOMINIO-VERCEL>/api/agente`
+```json
+{
+  "modulo": "pessoas",
+  "acao": "registrar_cuidado_pastoral",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "pessoa_id": "<UUID_DO_MEMBRO>",
+    "motivo_suspeito": "doenca",
+    "status": "contatado",
+    "observacao": "Pastor entrou em contato pelo WhatsApp, em recuperação."
+  }
+}
+```
+*(Valores aceitos para `motivo_suspeito`: `"ausencia_cultos"`, `"doenca"`, `"desanimo"`, `"viagem"`, `"trabalho"`, `"outro"`. Valores para `status`: `"em_acompanhamento"`, `"contatado"`, `"visitado"`, `"resolvido"`).*
+
+### 7.3 Regra Pastoral e Anti-Spam para Ausentes
+- **NUNCA envie mensagens automáticas em massa para membros ausentes pelo WhatsApp.**
+- Toda segunda e sexta-feira (ou quando o Pastor pedir), envie o resumo organizado **apenas para o Pastor/Admin**, citando nome, telefone, célula e tempo sem comparecer, para que o Pastor ou o líder da célula faça o acolhimento pessoal e humano.

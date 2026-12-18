@@ -7,10 +7,11 @@ import FormularioCadastro from './FormularioCadastro';
 import { meses, agrupamentoPor, valorCampoRelatorio, faixasEtarias, ehAniversarianteHoje, gerarLinkWhatsappAniversario } from './churchUtils';
 import PainelAtuacoes from './PainelAtuacoes';
 import { verificarDuplicidadeLocal, interpretarErroDuplicidadeBanco } from './duplicateUtils';
+import PresencaCultosView from './PresencaCultosView';
 
 export default function PessoasModulo(props) {
   const {
-    submenu, pessoas, pessoasFiltradas, filtros, alterarFiltro, limparFiltros,
+    submenu, pessoas, celulas = [], pessoasFiltradas, filtros, alterarFiltro, limparFiltros,
     zonas, carregando, membroSelecionadoId, setMembroSelecionadoId, obterDados,
     cargosDisponiveis, atuacoesDisponiveis, escolaridadesDisponiveis, abrirPessoasFiltradas, membroLogado,
     onNavigate,
@@ -116,6 +117,19 @@ export default function PessoasModulo(props) {
 
   if (submenu === 'link_publico') {
     return <LinkPublicoCadastro onNavigate={onNavigate} />;
+  }
+
+  if (submenu === 'presenca-cultos') {
+    return (
+      <PresencaCultosView
+        pessoas={pessoas}
+        celulas={celulas}
+        membroLogado={membroLogado}
+        abaInicial="cuidado"
+        onVoltar={() => onNavigate('todos')}
+        onVerMembro={setMembroSelecionadoId}
+      />
+    );
   }
 
   return (

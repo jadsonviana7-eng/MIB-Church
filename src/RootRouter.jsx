@@ -5,6 +5,7 @@ import PublicRegistrationForm from './PublicRegistrationForm.jsx';
 import PublicEventRegistration from './PublicEventRegistration.jsx';
 import PublicSocialPage from './social/PublicSocialPage.jsx';
 import PublicListaAlimentos from './social/PublicListaAlimentos.jsx';
+import PublicCheckinCulto from './PublicCheckinCulto.jsx';
 
 /**
  * Identifica o tipo de rota pública com base na URL (pathname, search ou hash).
@@ -81,6 +82,15 @@ export function getRouteType(loc = (typeof window !== 'undefined' ? window.locat
     pathname === '/api/share-lista-alimentos'
   ) {
     return 'lista-alimentos';
+  }
+
+  // 8. Auto Check-in de Presença no Culto (QR Code do Telão)
+  if (
+    pathname === '/checkin-culto' ||
+    pathname.startsWith('/checkin-culto/') ||
+    search.includes('checkin-culto')
+  ) {
+    return 'checkin-culto';
   }
 
   return 'app';
@@ -202,6 +212,10 @@ export default function RootRouter() {
 
   if (routeInfo.type === 'lista-alimentos') {
     return <PublicListaAlimentos key={routeInfo.key} />;
+  }
+
+  if (routeInfo.type === 'checkin-culto') {
+    return <PublicCheckinCulto key={routeInfo.key} />;
   }
 
   return <App />;

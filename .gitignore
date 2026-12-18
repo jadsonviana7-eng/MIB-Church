@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 whatsapp_auth_session
+.holyrics-bridge-config.json
 
 # Environment variables
 .env

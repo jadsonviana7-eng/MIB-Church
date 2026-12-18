@@ -12,14 +12,32 @@ import TestePerfilComportamental from './TestePerfilComportamental';
 import PedidoOracao from './PedidoOracao';
 import MuralOracao from './MuralOracao';
 import FormularioVisitante from './FormularioVisitante';
+import PresencaCultosView from './PresencaCultosView';
+import HolyricsModulo from './HolyricsModulo';
 import RepertorioLouvor from './RepertorioLouvor';
 import GeradorDocumentos from './GeradorDocumentos';
 import GeradorCertificados from './GeradorCertificados';
 
 // Lista única de utilitários — usada tanto na grade da "Visão Geral"
 // quanto no painel lateral fixo (telas grandes).
-function getUtilitarios({ membroLogado, temVinculoEscala }) {
+function getUtilitarios({ membroLogado, temVinculoEscala, ehEquipeRecepcao, ehEquipeMidiaHolyrics }) {
   return [
+    {
+      id: 'holyrics',
+      label: 'Integração Holyrics',
+      desc: 'Envie o repertório para a playlist e projete Aniversariantes e Visitantes no telão.',
+      icon: MenuIcons['u-holyrics'],
+      gradient: 'from-blue-600 via-indigo-600 to-cyan-600',
+      show: Boolean(ehEquipeMidiaHolyrics),
+    },
+    {
+      id: 'checkin-culto',
+      label: 'Check-in de Cultos',
+      desc: 'Registre presença via QR Code da Carteirinha, busca rápida na Introdução e QR do telão.',
+      icon: MenuIcons['u-checkin-culto'],
+      gradient: 'from-emerald-600 via-teal-600 to-blue-600',
+      show: Boolean(ehEquipeRecepcao),
+    },
     {
       id: 'repertorio',
       label: 'Repertório de Louvor',
@@ -120,8 +138,8 @@ function getUtilitarios({ membroLogado, temVinculoEscala }) {
 }
 
 export default function ModuloUtilitarios(props) {
-  const { submenu, onNavigate, usuarioLogado, membroLogado, temVinculoEscala } = props;
-  const utilitarios = getUtilitarios({ membroLogado, temVinculoEscala });
+  const { submenu, onNavigate, usuarioLogado, membroLogado, temVinculoEscala, ehEquipeRecepcao, ehEquipeMidiaHolyrics } = props;
+  const utilitarios = getUtilitarios({ membroLogado, temVinculoEscala, ehEquipeRecepcao, ehEquipeMidiaHolyrics });
 
   // Pré-carrega em segundo plano os dados das ferramentas de Utilitários para abertura instantânea
   useEffect(() => {
@@ -282,6 +300,23 @@ export default function ModuloUtilitarios(props) {
     );
   } else if (submenu === 'visitante-recepcao') {
     conteudo = <FormularioVisitante onVoltar={() => onNavigate('resumo')} />;
+  } else if (submenu === 'checkin-culto') {
+    conteudo = (
+      <PresencaCultosView
+        pessoas={props.pessoas || []}
+        celulas={props.celulas || []}
+        membroLogado={membroLogado}
+        abaInicial="recepcao"
+        onVoltar={() => onNavigate('resumo')}
+      />
+    );
+  } else if (submenu === 'holyrics') {
+    conteudo = (
+      <HolyricsModulo
+        pessoas={props.pessoas || []}
+        onVoltar={() => onNavigate('resumo')}
+      />
+    );
   }
 
   if (!conteudo) return null;

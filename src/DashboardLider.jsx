@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient';
 import { Card, PageHeader, Avatar } from './ui';
 import ModalLancarReuniao from './ModalLancarReuniao';
 import CarteirinhaMembroModal from './CarteirinhaMembroModal';
+import AutoCheckinCultoCard from './AutoCheckinCultoCard';
 import {
   Calendar, Gift, Wallet, Music, Heart,
   ArrowRight, Sparkles, ChevronRight, CheckCircle2, 
@@ -26,6 +27,7 @@ export default function DashboardLider({
   reunioesVistas,
   onNavigate,
   isLiderMinisterio,
+  ehEquipeRecepcao = false,
   obterDados,
   onVerMembro,
   onVerPerfil
@@ -647,6 +649,13 @@ export default function DashboardLider({
           </div>
         </div>
       )}
+
+      {/* AUTO CHECK-IN DO CULTO */}
+      <AutoCheckinCultoCard
+        membroLogado={membroLogado}
+        ehEquipeRecepcao={ehEquipeRecepcao}
+        onAbrirRecepcao={() => onNavigate('utilitarios', 'checkin-culto')}
+      />
 
       {/* DASHBOARD CONTENT GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

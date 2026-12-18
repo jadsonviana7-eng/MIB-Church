@@ -6,6 +6,7 @@ import {
   ArrowRight, Sparkles, ChevronRight, CheckCircle2, ShieldAlert, CreditCard
 } from 'lucide-react';
 import CarteirinhaMembroModal from './CarteirinhaMembroModal';
+import AutoCheckinCultoCard from './AutoCheckinCultoCard';
 import { normalizarTexto } from './churchUtils';
 
 const CARGOS_ESCALA = {
@@ -16,7 +17,7 @@ const CARGOS_ESCALA = {
   "Manutenção": ["Líder", "Auxiliar 1", "Auxiliar 2", "Auxiliar 3"]
 };
 
-export default function DashboardMembro({ membroLogado, onNavigate, onVerPerfil }) {
+export default function DashboardMembro({ membroLogado, ehEquipeRecepcao = false, onNavigate, onVerPerfil }) {
   const [avisos, setAvisos] = useState([]);
   const [aniversariantes, setAniversariantes] = useState([]);
   const [proximasEscalas, setProximasEscalas] = useState([]);
@@ -271,6 +272,13 @@ export default function DashboardMembro({ membroLogado, onNavigate, onVerPerfil 
           )}
         </div>
       </div>
+
+      {/* AUTO CHECK-IN DO CULTO */}
+      <AutoCheckinCultoCard
+        membroLogado={membroLogado}
+        ehEquipeRecepcao={ehEquipeRecepcao}
+        onAbrirRecepcao={() => onNavigate('utilitarios', 'checkin-culto')}
+      />
 
       {/* QUICK ACCESS GRID */}
       <div>

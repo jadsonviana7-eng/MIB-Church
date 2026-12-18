@@ -38,7 +38,8 @@ import {
   Package,
   ShoppingBasket,
   MessageSquare,
-  Music
+  Music,
+  Monitor
 } from 'lucide-react';
 
 export const MenuIcons = {
@@ -59,6 +60,7 @@ export const MenuIcons = {
   'p-adicionar': <PlusCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'p-link_publico': <Link className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'p-inativos': <UserMinus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  'p-presenca-cultos': <UserCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'p-aniversariantes': <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'p-cargo': <Award className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'p-zona': <MapPin className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
@@ -108,6 +110,8 @@ export const MenuIcons = {
   'u-pedido-oracao': <Heart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'u-mural-oracao': <MessageSquare className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'u-visitante-recepcao': <UserPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  'u-checkin-culto': <QrCode className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
+  'u-holyrics': <Monitor className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
   'u-repertorio': <Music className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />,
 
   // Submenus Agenda
@@ -126,7 +130,7 @@ export const MenuIcons = {
 
 // Mapa de submenus → chave de ícone
 export const submenuIconKey = {
-  pessoas: { todos: 'p-todos', adicionar: 'p-adicionar', link_publico: 'p-link_publico', inativos: 'p-inativos', aniversariantes: 'p-aniversariantes', cargo: 'p-cargo', zona: 'p-zona', atuacao: 'p-atuacao', relatorios: 'p-relatorios' },
+  pessoas: { todos: 'p-todos', adicionar: 'p-adicionar', link_publico: 'p-link_publico', inativos: 'p-inativos', 'presenca-cultos': 'p-presenca-cultos', aniversariantes: 'p-aniversariantes', cargo: 'p-cargo', zona: 'p-zona', atuacao: 'p-atuacao', relatorios: 'p-relatorios' },
   celulas:  { painel: 'c-painel', lista: 'c-lista', adicionar: 'c-adicionar', reunioes: 'c-reunioes', estudos: 'c-estudos', relatorios: 'c-relatorios' },
   financeiro: { resumo: 'f-resumo', transacoes: 'f-transacoes', relatorios: 'f-relatorios', historico: 'f-historico', categorias: 'f-categorias', contas: 'f-contas', importar: 'f-importar' },
   escolas: { resumo: 'e-resumo', cursos: 'e-cursos', turmas: 'e-turmas', disciplinas: 'e-disciplinas', professores: 'e-professores', alunos: 'e-alunos', aulas: 'e-aulas', avaliacoes: 'e-avaliacoes', 'ficha-aluno': 'e-ficha-aluno', inscricoes: 'e-inscricoes' },
@@ -137,6 +141,8 @@ export const submenuIconKey = {
     resumo: 'u-resumo', escalas: 'u-escalas', 'relatorio-semanal': 'u-relatorio-semanal', calculadora: 'u-calculadora',
     quiz: 'u-quiz', 'perfil-comportamental': 'u-perfil-comportamental', 'gerador-documentos': 'u-gerador-documentos', certificados: 'u-certificados', 'pedido-oracao': 'u-pedido-oracao', 'mural-oracao': 'u-mural-oracao',
     'carne-generator': 'u-carne-generator', 'leitor-carne': 'u-leitor-carne', 'visitante-recepcao': 'u-visitante-recepcao',
+    'checkin-culto': 'u-checkin-culto',
+    holyrics: 'u-holyrics',
     repertorio: 'u-repertorio'
   },
 };

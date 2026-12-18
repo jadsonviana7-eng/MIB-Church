@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { supabase } from './supabaseClient';
+import { usuarioEhEquipeRecepcao } from './utils/presencaCultosUtils';
+import { usuarioPodeAcessarHolyrics } from './services/holyricsService';
 import TelaConfiguracoes from './TelaConfiguracoes';
 import TelaLogin from './TelaLogin';
 import TelaBloqueio from './TelaBloqueio';
@@ -278,6 +280,7 @@ export default function App() {
 
   const [reunioesVistas, setReunioesVistas] = useState([]);
   const [isLiderMinisterio, setIsLiderMinisterio] = useState(false);
+  const [ministeriosDoUsuario, setMinisteriosDoUsuario] = useState([]);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
   );
@@ -295,25 +298,28 @@ export default function App() {
     async function verificarLiderMinisterio() {
       if (!membroLogado?.id) {
         setIsLiderMinisterio(false);
+        setMinisteriosDoUsuario([]);
         return;
       }
       try {
         const { data, error } = await supabase
           .from('ministerio_membros')
-          .select('id')
-          .eq('pessoa_id', membroLogado.id)
-          .eq('lider', true)
-          .limit(1);
+          .select('id, lider, ministerios(nome)')
+          .eq('pessoa_id', membroLogado.id);
 
         if (error) {
           console.warn('Erro ao verificar liderança ministerial:', error);
           setIsLiderMinisterio(false);
+          setMinisteriosDoUsuario([]);
         } else {
-          setIsLiderMinisterio(data && data.length > 0);
+          const rows = data || [];
+          setIsLiderMinisterio(rows.some((r) => Boolean(r.lider)));
+          setMinisteriosDoUsuario(rows.map((r) => r.ministerios?.nome).filter(Boolean));
         }
       } catch (err) {
         console.error('Erro ao consultar liderança ministerial:', err);
         setIsLiderMinisterio(false);
+        setMinisteriosDoUsuario([]);
       }
     }
     verificarLiderMinisterio();
@@ -701,6 +707,16 @@ export default function App() {
     return Array.isArray(atuacoes) ? atuacoes.length > 0 : Boolean(atuacoes);
   }, [membroLogado]);
 
+  const ehEquipeRecepcao = useMemo(
+    () => usuarioEhEquipeRecepcao({ membroLogado, ministeriosDoUsuario }),
+    [membroLogado, ministeriosDoUsuario]
+  );
+
+  const ehEquipeMidiaHolyrics = useMemo(
+    () => usuarioPodeAcessarHolyrics({ membroLogado, isLiderMinisterio, ministeriosDoUsuario }),
+    [membroLogado, isLiderMinisterio, ministeriosDoUsuario]
+  );
+
   const celulasDoLider = useMemo(() => {
     if (!membroLogado?.id) return [];
     return celulas.filter(c =>
@@ -826,7 +842,14 @@ export default function App() {
 
       if (modulo === 'Utilitários') {
         if (!bloco) return true;
-        return ['Calculadora de Tributos', 'Teste de Temperamento', 'Perfil Comportamental', 'Pedido de Oração'].includes(bloco);
+        const permitidosMembro = ['Calculadora de Tributos', 'Teste de Temperamento', 'Perfil Comportamental', 'Pedido de Oração'];
+        if (ehEquipeRecepcao) {
+          permitidosMembro.push('Check-in de Cultos', 'Ficha de Visitante');
+        }
+        if (ehEquipeMidiaHolyrics) {
+          permitidosMembro.push('Integração Holyrics');
+        }
+        return permitidosMembro.includes(bloco);
       }
       if (modulo === 'Pessoas') {
         if (!bloco) return true;
@@ -865,7 +888,14 @@ export default function App() {
       }
       if (modulo === 'Utilitários') {
         if (!bloco) return true;
-        return ['Calculadora de Tributos', 'Teste de Temperamento', 'Perfil Comportamental', 'Pedido de Oração'].includes(bloco);
+        const permitidosMembro = ['Calculadora de Tributos', 'Teste de Temperamento', 'Perfil Comportamental', 'Pedido de Oração'];
+        if (ehEquipeRecepcao) {
+          permitidosMembro.push('Check-in de Cultos', 'Ficha de Visitante');
+        }
+        if (ehEquipeMidiaHolyrics) {
+          permitidosMembro.push('Integração Holyrics');
+        }
+        return permitidosMembro.includes(bloco);
       }
       return false;
     }
@@ -896,7 +926,7 @@ export default function App() {
       if (modulo === 'Pessoas') {
         if (acao === 'excluir') return false; // NUNCA excluir
         if (acao === 'editar' || acao === 'adicionar') return true; // VER E ATUALIZAR (INCLUIR PARTICIPANTE)
-        return !bloco || ['Ver todos', 'Aniversariantes', 'Ficha do membro', 'Adicionar pessoa'].includes(bloco);
+        return !bloco || ['Ver todos', 'Aniversariantes', 'Ficha do membro', 'Adicionar pessoa', 'Presença nos Cultos'].includes(bloco);
       }
       if (modulo === 'Células') {
         if (acao === 'excluir') return false; // NUNCA excluir célula
@@ -1044,6 +1074,7 @@ export default function App() {
   const submenusPessoas = useMemo(() => [
     ['todos', 'Ver todos'],
     ['adicionar', 'Adicionar pessoa'],
+    ['presenca-cultos', 'Presença nos Cultos'],
     ['link_publico', 'Link de Autocadastro'],
     ['inativos', 'Membros Inativos'],
     ['aniversariantes', 'Aniversariantes'],
@@ -1101,6 +1132,8 @@ export default function App() {
 
   const submenusUtilitarios = useMemo(() => [
     ['resumo', 'Visão Geral'],
+    ['checkin-culto', 'Check-in de Cultos'],
+    ['holyrics', 'Integração Holyrics'],
     ['calculadora', 'Calculadora de Tributos'],
     ['relatorio-semanal', 'Relatório Semanal'],
     ['visitante-recepcao', 'Ficha de Visitante'],
@@ -2474,6 +2507,7 @@ export default function App() {
                   reunioesVistas={reunioesVistas}
                   onNavigate={navegar}
                   isLiderMinisterio={isLiderMinisterio}
+                  ehEquipeRecepcao={ehEquipeRecepcao}
                   obterDados={obterDados}
                   onVerMembro={(id) => { setModuloAtual('pessoas'); setPessoasSubmenu('todos'); setMembroSelecionadoId(id); }}
                   onVerPerfil={() => setMembroSelecionadoId(membroLogado.id)}
@@ -2494,6 +2528,7 @@ export default function App() {
               ) : (
                 <DashboardMembro
                   membroLogado={membroLogado}
+                  ehEquipeRecepcao={ehEquipeRecepcao}
                   onNavigate={navegar}
                   onVerPerfil={() => setMembroSelecionadoId(membroLogado.id)}
                 />
@@ -2559,6 +2594,7 @@ export default function App() {
           <PessoasModulo
             submenu={pessoasSubmenu}
             pessoas={pessoasVisiveis}
+            celulas={celulasVisiveis}
             pessoasFiltradas={pessoasFiltradas}
             filtros={filtros}
             alterarFiltro={alterarFiltro}
@@ -2691,9 +2727,12 @@ export default function App() {
             usuarioLogado={usuarioLogado}
             membroLogado={membroLogado}
             pessoas={pessoas}
+            celulas={celulasVisiveis}
             onDadosAtualizados={obterDados}
             hasAccess={hasAccess}
             temVinculoEscala={temVinculoEscala}
+            ehEquipeRecepcao={ehEquipeRecepcao}
+            ehEquipeMidiaHolyrics={ehEquipeMidiaHolyrics}
           />
         )}
 

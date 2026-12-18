@@ -103,7 +103,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
               required: false,
               schema: { type: 'string' },
               description:
-                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos (whatsapp)'
+                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo, frequencia_cultos (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos (whatsapp)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
             { name: 'turma_id', in: 'query', schema: { type: 'string' }, description: 'Opcional: filtra alunos, aulas ou avaliações por turma.' },
@@ -201,6 +201,161 @@ async function fetchStatusHttpComTimeout(url, timeoutMs = 8500) {
   }
 }
 
+async function calcularResumoFrequenciaCultosAgente(supabase, limite = 25) {
+  const agora = new Date();
+  const hoje = agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const dt45 = new Date(agora.getTime() - 45 * 24 * 60 * 60 * 1000)
+    .toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const dt14 = new Date(agora.getTime() - 14 * 24 * 60 * 60 * 1000)
+    .toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+  try {
+    const { data: sessoesRaw, error: errSess } = await supabase
+      .from('cultos_sessoes')
+      .select('id, data_culto, titulo, horario, checkin_aberto')
+      .gte('data_culto', dt45)
+      .lte('data_culto', hoje)
+      .order('data_culto', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (errSess) {
+      return { disponivel: false, motivo: 'Tabelas de presença em cultos ainda não ativadas.' };
+    }
+
+    const sessoes = sessoesRaw || [];
+    if (sessoes.length === 0) {
+      return {
+        disponivel: true,
+        cultos_analisados: 0,
+        ultimo_culto: null,
+        ausentes_prioridade_alta: [],
+        ausentes_atencao: [],
+        ativos_na_celula_mesmo_faltando_culto: 0
+      };
+    }
+
+    const sessaoIds = sessoes.map((s) => s.id);
+    const [
+      { data: presencasRaw },
+      { data: pessoasAtivas },
+      { data: relCelRaw },
+      { data: cuidadosRaw },
+      { data: celulasRaw }
+    ] = await Promise.all([
+      supabase
+        .from('cultos_presencas')
+        .select('culto_sessao_id, pessoa_id, origem')
+        .in('culto_sessao_id', sessaoIds),
+      supabase
+        .from('pessoas')
+        .select('id, nome, telefone, celula_id, status')
+        .eq('status', 'ativo'),
+      supabase
+        .from('relatorios_celula')
+        .select('data_reuniao, presencas_relatorio(pessoa_id, presente)')
+        .gte('data_reuniao', dt14),
+      supabase
+        .from('cuidado_pastoral_registros')
+        .select('pessoa_id, motivo_suspeito, status, data_contato, observacao')
+        .order('created_at', { ascending: false })
+        .limit(120),
+      supabase
+        .from('celulas')
+        .select('id, nome')
+    ]);
+
+    const presentesPorSessao = new Map();
+    const ultimoCultoPorPessoa = new Map();
+    const sessaoDataPorId = new Map(sessoes.map((s) => [String(s.id), s.data_culto]));
+
+    for (const pr of (presencasRaw || [])) {
+      const sid = String(pr.culto_sessao_id);
+      const pid = String(pr.pessoa_id);
+      if (!presentesPorSessao.has(sid)) presentesPorSessao.set(sid, new Set());
+      presentesPorSessao.get(sid).add(pid);
+
+      const dt = sessaoDataPorId.get(sid) || '';
+      if (dt > (ultimoCultoPorPessoa.get(pid) || '')) ultimoCultoPorPessoa.set(pid, dt);
+    }
+
+    const presentesCelula14d = new Set();
+    for (const rel of (relCelRaw || [])) {
+      for (const p of (rel.presencas_relatorio || [])) {
+        if (p?.presente && p?.pessoa_id) presentesCelula14d.add(String(p.pessoa_id));
+      }
+    }
+
+    const ultimoCuidadoPorPessoa = new Map();
+    for (const c of (cuidadosRaw || [])) {
+      const pid = String(c.pessoa_id);
+      if (!ultimoCuidadoPorPessoa.has(pid)) ultimoCuidadoPorPessoa.set(pid, c);
+    }
+
+    const celulaNomePorId = new Map((celulasRaw || []).map((c) => [String(c.id), c.nome]));
+
+    const ultSessao = sessoes[0];
+    const presUltSessao = (presencasRaw || []).filter((p) => String(p.culto_sessao_id) === String(ultSessao.id));
+
+    const alta = [];
+    const atencao = [];
+    let ativosCelulaCount = 0;
+
+    if (sessoes.length >= 2) {
+      for (const m of (pessoasAtivas || [])) {
+        const pid = String(m.id);
+        let faltas = 0;
+        for (const s of sessoes) {
+          const set = presentesPorSessao.get(String(s.id));
+          if (set && set.has(pid)) break;
+          faltas += 1;
+        }
+        if (faltas < 2) continue;
+
+        const foiCelula = presentesCelula14d.has(pid);
+        if (foiCelula) {
+          ativosCelulaCount += 1;
+          continue;
+        }
+
+        const item = {
+          pessoa_id: m.id,
+          nome: m.nome,
+          telefone: m.telefone || null,
+          celula: m.celula_id ? (celulaNomePorId.get(String(m.celula_id)) || null) : null,
+          faltas_seguidas_culto: faltas,
+          ultimo_culto_presente: ultimoCultoPorPessoa.get(pid) || null,
+          ultimo_cuidado: ultimoCuidadoPorPessoa.get(pid) || null
+        };
+
+        if (faltas >= 3) alta.push(item);
+        else atencao.push(item);
+      }
+    }
+
+    return {
+      disponivel: true,
+      cultos_analisados: sessoes.length,
+      ultimo_culto: {
+        id: ultSessao.id,
+        titulo: ultSessao.titulo,
+        data_culto: ultSessao.data_culto,
+        presentes_total: presUltSessao.length,
+        por_origem: {
+          auto_checkin: presUltSessao.filter((p) => p.origem === 'auto_checkin').length,
+          qr_carteirinha: presUltSessao.filter((p) => p.origem === 'qr_carteirinha').length,
+          recepcao: presUltSessao.filter((p) => p.origem === 'recepcao' || p.origem === 'familia').length
+        }
+      },
+      ausentes_prioridade_alta: alta.slice(0, limite),
+      ausentes_atencao: atencao.slice(0, limite),
+      ativos_na_celula_mesmo_faltando_culto: ativosCelulaCount
+    };
+  } catch (err) {
+    return { disponivel: false, erro: err?.message || String(err) };
+  }
+}
+
 async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
   const limite = Math.min(100, Math.max(1, Number(query?.limite) || 25));
   const busca = String(query?.busca || '').trim();
@@ -234,6 +389,10 @@ async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
           return Number(partes[1]) === mesAlvo;
         });
         return { mes: mesAlvo, total: filtrados.length, aniversariantes: filtrados.slice(0, limite) };
+      }
+
+      if (acao === 'frequencia_cultos' || acao === 'ausentes_cultos' || acao === 'cuidado_pastoral') {
+        return await calcularResumoFrequenciaCultosAgente(supabase, limite);
       }
 
       // Padrão: listar / buscar (sem expor CPF/RG por segurança)
@@ -929,6 +1088,32 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
           .single();
         if (error) throw error;
         return { mensagem: 'Visitante cadastrado com sucesso.', pessoa: data };
+      }
+
+      if (acao === 'registrar_cuidado_pastoral') {
+        const pessoaId = dados?.pessoa_id ? String(dados.pessoa_id).trim() : '';
+        if (!pessoaId) {
+          throw Object.assign(new Error('Informe pessoa_id para registrar acompanhamento pastoral.'), { statusCode: 400 });
+        }
+        const motivosValidos = ['ausencia_cultos', 'doenca', 'desanimo', 'viagem', 'trabalho', 'outro'];
+        const statusValidos = ['em_acompanhamento', 'contatado', 'visitado', 'resolvido'];
+        const motivo = motivosValidos.includes(dados?.motivo_suspeito) ? dados.motivo_suspeito : 'ausencia_cultos';
+        const status = statusValidos.includes(dados?.status) ? dados.status : 'em_acompanhamento';
+
+        const { data, error } = await supabase
+          .from('cuidado_pastoral_registros')
+          .insert([{
+            pessoa_id: pessoaId,
+            motivo_suspeito: motivo,
+            status,
+            observacao: dados?.observacao ? String(dados.observacao).trim() : null,
+            responsavel_nome: String(dados?.responsavel_nome || 'Muse / Pastor').trim(),
+            data_contato: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+          }])
+          .select('id, pessoa_id, motivo_suspeito, status, observacao, data_contato, created_at')
+          .single();
+        if (error) throw error;
+        return { mensagem: 'Acompanhamento pastoral registrado com sucesso.', registro: data };
       }
       throw Object.assign(new Error(`Ação de escrita '${acao}' não suportada em pessoas.`), { statusCode: 400 });
     }
@@ -1670,6 +1855,16 @@ async function executarMonitoramentoHorario(supabase, permissoes = {}, query = {
         aniversariantes_hoje: aniversariantesHoje,
         cadastros_aguardando_aprovacao: pendentes || []
       };
+
+      const resumoCultos = await calcularResumoFrequenciaCultosAgente(supabase, 20);
+      if (resumoCultos?.disponivel) {
+        snapshot.pessoas.frequencia_cultos = resumoCultos;
+        if (ctx.ehSegundaOuSexta && (resumoCultos.ausentes_prioridade_alta?.length || 0) > 0) {
+          snapshot.alertas_prioritarios.push(
+            `Cuidado Pastoral (${ctx.diaSemana}): ${resumoCultos.ausentes_prioridade_alta.length} membro(s) frequente(s) com 3+ faltas seguidas em cultos e ausentes na célula.`
+          );
+        }
+      }
 
       if (aniversariantesHoje.length > 0) {
         snapshot.alertas_prioritarios.push(

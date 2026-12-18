@@ -599,10 +599,13 @@ export default function DashboardLider({
                     Estudo {formatarNumeroEstudo(estudosResumo.maisRecenteBloqueado.numero_sequencial)} · Postado em {formatarDataBR(estudosResumo.maisRecenteBloqueado.data_postagem)}
                   </span>
                   <h4 className="text-sm sm:text-base font-black leading-snug">
-                    Novo Estudo da Semana Bloqueado
+                    {(estudosResumo.bloqueadosPendentes?.length || 0) > 1
+                      ? `Próximo Estudo Bloqueado (${estudosResumo.bloqueadosPendentes.length} na fila)`
+                      : 'Novo Estudo da Semana Bloqueado'}
                   </h4>
                   <p className="text-xs text-blue-100/85 mt-0.5">
-                    Salve o relatório da reunião desta semana para desbloquear automaticamente o novo estudo!
+                    Salve o relatório de reunião para desbloquear automaticamente o estudo{' '}
+                    <strong>{formatarNumeroEstudo(estudosResumo.maisRecenteBloqueado.numero_sequencial)}</strong> em sequência!
                   </p>
                 </>
               ) : (

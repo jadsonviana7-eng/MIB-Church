@@ -26,6 +26,8 @@ export function obterCacheEstudos(celulaIds = null) {
       return {
         estudos: globalCache.estudos,
         liberacoes: (globalCache.liberacoes || []).filter((l) => idsSet.has(String(l.celula_id))),
+        pastas: globalCache.pastas || [],
+        pastasDisponivel: globalCache.pastasDisponivel ?? true,
         tabelaDisponivel: globalCache.tabelaDisponivel,
         erro: globalCache.erro,
         atualizadoEm: globalCache.atualizadoEm
@@ -59,7 +61,10 @@ export function formatarDataBR(dataStr) {
  * Carrega estudos cadastrados e registros de liberação por célula em paralelo,
  * atualizando o cache em memória e evitando requisições duplicadas em voo.
  */
-export async function carregarEstudosELiberacoes(celulaIds = null, { forcar = false } = {}) {
+export async function carregarEstudosELiberacoes(
+  celulaIds = null,
+  { forcar = false, incluirPastas = !Array.isArray(celulaIds) || celulaIds.length === 0 } = {}
+) {
   const chave = chaveCacheEstudos(celulaIds);
 
   if (!forcar && _estudosRequisicoesEmCurso.has(chave)) {
@@ -84,18 +89,36 @@ export async function carregarEstudosELiberacoes(celulaIds = null, { forcar = fa
         queryLib = queryLib.in('celula_id', celulaIds.map(String));
       }
 
+      const reqPastas = incluirPastas
+        ? supabase
+            .from('estudos_celula_pastas')
+            .select('*')
+            .order('ordem', { ascending: true })
+            .order('nome', { ascending: true })
+        : Promise.resolve({ data: [], error: null });
+
       const [
         { data: estudos, error: erroEstudos },
-        { data: liberacoes, error: erroLib }
-      ] = await Promise.all([reqEstudos, queryLib]);
+        { data: liberacoes, error: erroLib },
+        { data: pastas, error: erroPastas }
+      ] = await Promise.all([reqEstudos, queryLib, reqPastas]);
 
       if (erroEstudos) {
-        return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: erroEstudos };
+        return {
+          estudos: [],
+          liberacoes: [],
+          pastas: [],
+          pastasDisponivel: false,
+          tabelaDisponivel: false,
+          erro: erroEstudos
+        };
       }
 
       const resultado = {
         estudos: estudos || [],
         liberacoes: erroLib ? [] : (liberacoes || []),
+        pastas: erroPastas ? [] : (pastas || []),
+        pastasDisponivel: incluirPastas ? !erroPastas : true,
         tabelaDisponivel: !erroLib,
         erro: erroLib || null,
         atualizadoEm: Date.now()
@@ -107,7 +130,14 @@ export async function carregarEstudosELiberacoes(celulaIds = null, { forcar = fa
 
       return resultado;
     } catch (err) {
-      return { estudos: [], liberacoes: [], tabelaDisponivel: false, erro: err };
+      return {
+        estudos: [],
+        liberacoes: [],
+        pastas: [],
+        pastasDisponivel: false,
+        tabelaDisponivel: false,
+        erro: err
+      };
     } finally {
       _estudosRequisicoesEmCurso.delete(chave);
     }
@@ -117,6 +147,102 @@ export async function carregarEstudosELiberacoes(celulaIds = null, { forcar = fa
   return promessa;
 }
 
+export function construirMapaPastas(pastas = []) {
+  const mapa = new Map();
+  for (const p of (pastas || [])) {
+    if (p?.id) mapa.set(String(p.id), p);
+  }
+  return mapa;
+}
+
+export function obterCaminhoPasta(pastaId, pastasMap) {
+  if (!pastaId || !pastasMap) return [];
+  const caminho = [];
+  const visitados = new Set();
+  let atualId = String(pastaId);
+
+  while (atualId && !visitados.has(atualId)) {
+    visitados.add(atualId);
+    const pasta = pastasMap.get(atualId);
+    if (!pasta) break;
+    caminho.unshift(pasta);
+    atualId = pasta.pasta_pai_id ? String(pasta.pasta_pai_id) : '';
+  }
+
+  return caminho;
+}
+
+export function obterCaminhoPastaTexto(pastaId, pastasMap) {
+  const caminho = obterCaminhoPasta(pastaId, pastasMap);
+  return caminho.map((p) => p.nome).join(' / ');
+}
+
+export function obterIdsSubarvorePasta(pastaId, pastas = []) {
+  const resultado = new Set();
+  if (!pastaId) return resultado;
+
+  const porPai = new Map();
+  for (const p of (pastas || [])) {
+    const pai = p.pasta_pai_id ? String(p.pasta_pai_id) : '__root__';
+    if (!porPai.has(pai)) porPai.set(pai, []);
+    porPai.get(pai).push(String(p.id));
+  }
+
+  const fila = [String(pastaId)];
+  while (fila.length > 0) {
+    const atual = fila.shift();
+    if (resultado.has(atual)) continue;
+    resultado.add(atual);
+    const filhos = porPai.get(atual) || [];
+    for (const f of filhos) {
+      if (!resultado.has(f)) fila.push(f);
+    }
+  }
+
+  return resultado;
+}
+
+export function listarPastasComIndentacao(pastas = [], ignorarIds = null) {
+  const ignorarSet = ignorarIds instanceof Set ? ignorarIds : new Set((ignorarIds || []).map(String));
+  const pastasMap = construirMapaPastas(pastas);
+  const porPai = new Map();
+
+  for (const p of (pastas || [])) {
+    if (ignorarSet.has(String(p.id))) continue;
+    const pai = p.pasta_pai_id && pastasMap.has(String(p.pasta_pai_id)) && !ignorarSet.has(String(p.pasta_pai_id))
+      ? String(p.pasta_pai_id)
+      : '__root__';
+    if (!porPai.has(pai)) porPai.set(pai, []);
+    porPai.get(pai).push(p);
+  }
+
+  for (const lista of porPai.values()) {
+    lista.sort((a, b) => {
+      const diffOrd = (Number(a.ordem) || 0) - (Number(b.ordem) || 0);
+      if (diffOrd !== 0) return diffOrd;
+      return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+    });
+  }
+
+  const resultado = [];
+  const visitados = new Set();
+
+  function visitar(paiKey, nivel, prefixo) {
+    const filhos = porPai.get(paiKey) || [];
+    for (const pasta of filhos) {
+      const idStr = String(pasta.id);
+      if (visitados.has(idStr)) continue;
+      visitados.add(idStr);
+      const caminho = prefixo ? `${prefixo} / ${pasta.nome}` : pasta.nome;
+      resultado.push({ pasta, nivel, caminho });
+      visitar(idStr, nivel + 1, caminho);
+    }
+  }
+
+  visitar('__root__', 0, '');
+  return resultado;
+}
+
 /**
  * Pré-carrega estudos em segundo plano para abertura imediata da aba Estudos.
  */
@@ -124,41 +250,61 @@ export function prefetchEstudosELiberacoes(celulaIds = null) {
   return carregarEstudosELiberacoes(celulaIds).catch(() => null);
 }
 
+function compararEstudoMaisAntigoPrimeiro(a, b) {
+  const diffSeq = (Number(a?.numero_sequencial) || 0) - (Number(b?.numero_sequencial) || 0);
+  if (diffSeq !== 0) return diffSeq;
+  const diffPost = String(a?.data_postagem || '').localeCompare(String(b?.data_postagem || ''));
+  if (diffPost !== 0) return diffPost;
+  return String(a?.created_at || '').localeCompare(String(b?.created_at || ''));
+}
+
 /**
- * Calcula quais estudos estão liberados (limitado aos últimos 3) e qual estudo da semana está bloqueado.
+ * Calcula quais estudos estão liberados (limitado aos últimos 3) e qual o próximo estudo em ordem sequencial a liberar.
  */
 export function classificarEstudosParaLider(estudos = [], liberacoes = [], celulaIds = []) {
   const ativos = (estudos || [])
     .filter((e) => e.ativo !== false)
-    .sort((a, b) => {
-      const diffSeq = (Number(b.numero_sequencial) || 0) - (Number(a.numero_sequencial) || 0);
-      if (diffSeq !== 0) return diffSeq;
-      return String(b.data_postagem || '').localeCompare(String(a.data_postagem || ''));
-    });
+    .sort((a, b) => compararEstudoMaisAntigoPrimeiro(b, a));
+
+  const ativosOrdemCronologica = [...ativos].sort(compararEstudoMaisAntigoPrimeiro);
 
   const idsCelulaSet = new Set((celulaIds || []).map(String));
-  const idsLiberados = new Set(
-    (liberacoes || [])
-      .filter((l) => idsCelulaSet.size === 0 || idsCelulaSet.has(String(l.celula_id)))
-      .map((l) => String(l.estudo_id))
-  );
+  const idsLiberados = new Set();
+  const liberadoEmPorEstudo = new Map();
 
+  for (const l of (liberacoes || [])) {
+    if (idsCelulaSet.size > 0 && !idsCelulaSet.has(String(l.celula_id))) continue;
+    const estId = String(l.estudo_id);
+    idsLiberados.add(estId);
+    const ts = l.liberado_em ? String(l.liberado_em) : '';
+    const anterior = liberadoEmPorEstudo.get(estId) || '';
+    if (ts > anterior) {
+      liberadoEmPorEstudo.set(estId, ts);
+    }
+  }
+
+  // Ordem sequencial rigorosa: o próximo estudo bloqueado a liberar é sempre o mais antigo ainda não liberado
+  const bloqueadosPendentes = ativosOrdemCronologica.filter((e) => !idsLiberados.has(String(e.id)));
+  const proximoBloqueado = bloqueadosPendentes[0] || null;
   const estudoMaisRecente = ativos[0] || null;
-  const maisRecenteBloqueado = estudoMaisRecente && !idsLiberados.has(String(estudoMaisRecente.id))
-    ? estudoMaisRecente
-    : null;
 
-  // Apenas os últimos 3 estudos liberados ficam disponíveis para o líder
-  const todosLiberados = ativos.filter((e) => idsLiberados.has(String(e.id)));
+  // Apenas os últimos 3 estudos liberados ficam disponíveis para o líder (prioriza liberações mais recentes)
+  const todosLiberados = ativos
+    .filter((e) => idsLiberados.has(String(e.id)))
+    .sort((a, b) => {
+      const tsA = liberadoEmPorEstudo.get(String(a.id)) || '';
+      const tsB = liberadoEmPorEstudo.get(String(b.id)) || '';
+      const diffTs = tsB.localeCompare(tsA);
+      if (diffTs !== 0) return diffTs;
+      return compararEstudoMaisAntigoPrimeiro(b, a);
+    });
   const estudosDisponiveis = todosLiberados.slice(0, LIMITE_ESTUDOS_VISIVEIS);
   const estudosExpiradosCount = Math.max(0, todosLiberados.length - LIMITE_ESTUDOS_VISIVEIS);
 
-  // Estudos mais antigos ainda bloqueados além do estudo atual da semana
-  const bloqueadosPendentes = ativos.filter((e) => !idsLiberados.has(String(e.id)));
-
   return {
     estudoMaisRecente,
-    maisRecenteBloqueado,
+    proximoBloqueado,
+    maisRecenteBloqueado: proximoBloqueado,
     estudosDisponiveis,
     estudosExpiradosCount,
     bloqueadosPendentes,
@@ -167,7 +313,7 @@ export function classificarEstudosParaLider(estudos = [], liberacoes = [], celul
 }
 
 /**
- * Libera o novo estudo da semana para a célula ao salvar um novo relatório de reunião.
+ * Libera o estudo ativo mais antigo ainda não liberado para a célula ao salvar um novo relatório de reunião.
  * Retorna o estudo desbloqueado (ou null se não houver estudo novo bloqueado ou tabelas não criadas).
  */
 export async function liberarEstudoAoSalvarRelatorio({ celulaId, relatorioId, liderId = null }) {
@@ -182,9 +328,9 @@ export async function liberarEstudoAoSalvarRelatorio({ celulaId, relatorioId, li
         .from('estudos_celula')
         .select('*')
         .eq('ativo', true)
-        .order('numero_sequencial', { ascending: false })
-        .order('data_postagem', { ascending: false })
-        .order('created_at', { ascending: false }),
+        .order('numero_sequencial', { ascending: true })
+        .order('data_postagem', { ascending: true })
+        .order('created_at', { ascending: true }),
       supabase
         .from('estudos_celula_liberacoes')
         .select('estudo_id')
@@ -196,9 +342,10 @@ export async function liberarEstudoAoSalvarRelatorio({ celulaId, relatorioId, li
     }
 
     const jaLiberados = new Set((liberacoesExistentes || []).map((l) => String(l.estudo_id)));
+    const estudosOrdenados = [...estudosAtivos].sort(compararEstudoMaisAntigoPrimeiro);
 
-    // Encontra o estudo mais recente da semana ainda não liberado para esta célula
-    const estudoAlvo = estudosAtivos.find((e) => !jaLiberados.has(String(e.id)));
+    // Encontra o estudo ativo mais antigo ainda não liberado para esta célula (sem pular estudos)
+    const estudoAlvo = estudosOrdenados.find((e) => !jaLiberados.has(String(e.id)));
     if (!estudoAlvo) {
       return null;
     }

@@ -200,13 +200,18 @@ export function ModalQrCodeTelao({ sessao, onFechar }) {
             </p>
           </div>
 
-          <div className="inline-block p-5 rounded-3xl bg-white shadow-2xl">
+          <div
+            data-keep-light="true"
+            className="inline-block p-5 rounded-3xl bg-white keep-white qr-box shadow-2xl"
+            style={{ backgroundColor: '#ffffff' }}
+          >
             <QRCodeSVG
               value={urlCheckin}
               size={240}
               bgColor="#ffffff"
               fgColor="#0f172a"
               level="M"
+              marginSize={2}
             />
           </div>
 

@@ -59,11 +59,12 @@ RETURNS UUID
 AS $fn$
   SELECT p.id
   FROM public.pessoas p
-  WHERE p.acesso_ativo IS DISTINCT FROM false
+  WHERE lower(COALESCE(p.status, 'ativo')) <> 'excluido'
     AND (
       p.auth_user_id = auth.uid()
-      OR lower(COALESCE(p.email, '')) = lower(COALESCE((SELECT email FROM auth.users WHERE id = auth.uid()), ''))
+      OR lower(trim(COALESCE(p.email, ''))) = lower(trim(COALESCE((SELECT email FROM auth.users WHERE id = auth.uid()), '')))
     )
+  ORDER BY (p.auth_user_id = auth.uid()) DESC NULLS LAST
   LIMIT 1;
 $fn$
 LANGUAGE sql
@@ -76,9 +77,15 @@ RETURNS TEXT
 AS $fn$
   SELECT COALESCE(
     (
-      SELECT lower(COALESCE(p.permissao, 'membro'))
+      SELECT lower(trim(COALESCE(p.permissao, 'membro')))
       FROM public.pessoas p
-      WHERE p.id = public.rls_culto_pessoa_atual()
+      WHERE lower(COALESCE(p.status, 'ativo')) <> 'excluido'
+        AND (
+          p.auth_user_id = auth.uid()
+          OR lower(trim(COALESCE(p.email, ''))) = lower(trim(COALESCE((SELECT email FROM auth.users WHERE id = auth.uid()), '')))
+        )
+      ORDER BY (p.auth_user_id = auth.uid()) DESC NULLS LAST,
+               (lower(trim(COALESCE(p.permissao, ''))) IN ('admin', 'administrador', 'pastor', 'pastores', 'pastora', 'secretario', 'secretaria', 'lider', 'lider-celula', 'supervisor')) DESC
       LIMIT 1
     ),
     'anonimo'
@@ -94,9 +101,13 @@ RETURNS BOOLEAN
 AS $fn$
   SELECT (
     public.rls_culto_perfil_atual() IN (
-      'admin', 'administrador', 'pastor', 'pastores',
-      'secretario', 'secretaria', 'lider', 'lider-celula', 'supervisor'
+      'admin', 'administrador', 'pastor', 'pastores', 'pastora',
+      'secretario', 'secretaria', 'secretário', 'secretária',
+      'lider', 'líder', 'lider-celula', 'supervisor'
     )
+    OR public.rls_culto_perfil_atual() LIKE '%admin%'
+    OR public.rls_culto_perfil_atual() LIKE '%pastor%'
+    OR public.rls_culto_perfil_atual() LIKE '%lider%'
     OR EXISTS (
       SELECT 1
       FROM public.pessoas p
@@ -120,7 +131,9 @@ SET search_path = public, auth;
 CREATE OR REPLACE FUNCTION public.rls_eh_pastor_ou_admin_culto()
 RETURNS BOOLEAN
 AS $fn$
-  SELECT public.rls_culto_perfil_atual() IN ('admin', 'administrador', 'pastor', 'pastores');
+  SELECT public.rls_culto_perfil_atual() IN ('admin', 'administrador', 'pastor', 'pastores', 'pastora')
+      OR public.rls_culto_perfil_atual() LIKE '%admin%'
+      OR public.rls_culto_perfil_atual() LIKE '%pastor%';
 $fn$
 LANGUAGE sql
 STABLE
@@ -360,6 +373,10 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, auth;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cultos_sessoes TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cultos_presencas TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cuidado_pastoral_registros TO authenticated;
 
 GRANT EXECUTE ON FUNCTION public.rls_culto_pessoa_atual() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rls_culto_perfil_atual() TO authenticated;

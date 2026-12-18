@@ -1077,7 +1077,7 @@ export async function gerarArteQrCheckinCulto({
 
   const qrDataUrl = await QRCode.toDataURL(urlCheckin || 'https://mib-church.vercel.app', {
     width: 610,
-    margin: 1,
+    margin: 2,
     color: { dark: '#071127', light: '#ffffff' }
   });
   const qrImg = await carregarImagemSegura(qrDataUrl);

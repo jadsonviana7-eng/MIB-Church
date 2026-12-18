@@ -238,12 +238,18 @@ export default function ModalLinkCopiado({
 
             {mostrarQrCode && (
               <div className="p-4 bg-slate-50/50 rounded-2xl border border-slate-200/60 mt-2 flex flex-col items-center justify-center text-center animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="p-3 bg-white rounded-2xl shadow-sm border border-slate-200">
+                <div
+                  data-keep-light="true"
+                  className="p-3 bg-white keep-white qr-box rounded-2xl shadow-sm border border-slate-200"
+                  style={{ backgroundColor: '#ffffff' }}
+                >
                   <QRCodeSVG
                     value={urlFinal}
                     size={160}
+                    bgColor="#ffffff"
+                    fgColor="#0f172a"
                     level="M"
-                    includeMargin={false}
+                    marginSize={2}
                   />
                 </div>
                 <p className="text-[11px] text-slate-500 mt-2.5 font-medium">

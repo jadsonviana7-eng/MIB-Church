@@ -500,24 +500,49 @@ export default function PresencaCultosView({
         </PageHeader>
       </div>
 
-      {/* Barra Mobile */}
-      <div className="flex md:hidden flex-wrap items-center gap-2">
+      {/* Card de Título Mobile descendo do topo */}
+      <div className="md:hidden -mt-1 w-full bg-white dark:bg-[#17223b] px-4 py-3 rounded-b-2xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-[#2b3954] shadow-2xs flex items-center justify-center">
+        <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 text-center truncate">
+          Presença nos Cultos &amp; Cuidado
+        </h1>
+      </div>
+
+      {/* Botões Quadrados de Ação Rápida — Mobile (< md) */}
+      <div className={`md:hidden grid gap-2 ${sessaoAtual ? (podeVerCuidadoPastoral || sessaoAtual ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-1'}`}>
         <button
           type="button"
           onClick={() => setModalAbrirCulto(true)}
-          className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+          className="rounded-2xl border border-emerald-500 bg-gradient-to-tr from-emerald-600 to-teal-600 text-white py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 shadow-md active:scale-95 transition cursor-pointer"
         >
-          <Plus size={15} />
-          <span>Abrir Culto</span>
+          <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+            <Plus size={16} strokeWidth={2.5} />
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Abrir Culto</span>
         </button>
+
         {sessaoAtual && (
           <button
             type="button"
             onClick={() => setModalTelao(true)}
-            className="py-2.5 px-3.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="rounded-2xl border border-slate-700 bg-slate-900 text-white py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 shadow-sm active:scale-95 transition cursor-pointer"
           >
-            <QrCode size={14} className="text-emerald-400" />
-            <span>QR Telão</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+              <QrCode size={16} />
+            </div>
+            <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">QR Telão</span>
+          </button>
+        )}
+
+        {sessaoAtual && (
+          <button
+            type="button"
+            onClick={() => setModalVisitante(true)}
+            className="rounded-2xl border border-pink-200 dark:border-pink-800/60 bg-white dark:bg-[#17223b] text-pink-700 dark:text-pink-300 py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-600 dark:text-pink-400 flex items-center justify-center">
+              <UserPlus size={16} />
+            </div>
+            <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Visitante</span>
           </button>
         )}
       </div>
@@ -550,8 +575,66 @@ export default function PresencaCultosView({
         </div>
       )}
 
-      {/* Abas */}
-      <div className="flex flex-wrap gap-2">
+      {/* Abas — Mobile (Botões quadrados, ícone em cima + legenda embaixo) */}
+      <div
+        className="md:hidden grid gap-2 bg-white dark:bg-[#17223b] p-1.5 rounded-2xl border border-slate-200/90 dark:border-[#2b3954] shadow-2xs"
+        style={{ gridTemplateColumns: `repeat(${podeVerCuidadoPastoral ? 3 : 2}, minmax(0, 1fr))` }}
+      >
+        <button
+          type="button"
+          onClick={() => setAbaAtiva('recepcao')}
+          className={`rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer ${
+            abaAtiva === 'recepcao'
+              ? 'bg-gradient-to-tr from-blue-700 via-indigo-700 to-blue-800 text-white shadow-md shadow-blue-700/25'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${abaAtiva === 'recepcao' ? 'bg-white/20 text-white' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'}`}>
+            <UserCheck size={16} />
+          </div>
+          <span className="text-[10px] font-extrabold uppercase tracking-tight leading-tight truncate w-full text-center">Recepção</span>
+        </button>
+
+        {podeVerCuidadoPastoral && (
+          <button
+            type="button"
+            onClick={() => setAbaAtiva('cuidado')}
+            className={`relative rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer ${
+              abaAtiva === 'cuidado'
+                ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/25'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {(resumoTermometro.vermelhos + resumoTermometro.amarelos) > 0 && (
+              <span className={`absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ${abaAtiva === 'cuidado' ? 'bg-white/25 text-white' : 'bg-rose-100 dark:bg-rose-950 text-rose-600'}`}>
+                {resumoTermometro.vermelhos + resumoTermometro.amarelos}
+              </span>
+            )}
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${abaAtiva === 'cuidado' ? 'bg-white/20 text-white' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'}`}>
+              <HeartHandshake size={16} />
+            </div>
+            <span className="text-[10px] font-extrabold uppercase tracking-tight leading-tight truncate w-full text-center">Cuidado</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setAbaAtiva('historico')}
+          className={`relative rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer ${
+            abaAtiva === 'historico'
+              ? 'bg-gradient-to-tr from-blue-700 via-indigo-700 to-blue-800 text-white shadow-md shadow-blue-700/25'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${abaAtiva === 'historico' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300'}`}>
+            <History size={16} />
+          </div>
+          <span className="text-[10px] font-extrabold uppercase tracking-tight leading-tight truncate w-full text-center">Histórico ({sessoes.length})</span>
+        </button>
+      </div>
+
+      {/* Abas — Desktop */}
+      <div className="hidden md:flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setAbaAtiva('recepcao')}
@@ -632,26 +715,29 @@ export default function PresencaCultosView({
               </div>
 
               {sessaoAtual && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleAlternarCheckinAberto}
-                    className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border cursor-pointer transition ${
+                    className={`rounded-2xl sm:rounded-xl py-2.5 px-2 sm:px-3 sm:py-2 text-[10.5px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 border cursor-pointer transition active:scale-95 ${
                       sessaoAtual.checkin_aberto
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
                         : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {sessaoAtual.checkin_aberto ? <Unlock size={13} /> : <Lock size={13} />}
-                    <span>{sessaoAtual.checkin_aberto ? 'Auto Check-in Aberto' : 'Auto Check-in Fechado'}</span>
+                    {sessaoAtual.checkin_aberto ? <Unlock size={15} className="sm:w-3.5 sm:h-3.5" /> : <Lock size={15} className="sm:w-3.5 sm:h-3.5" />}
+                    <span className="text-center leading-tight">
+                      <span className="sm:hidden">{sessaoAtual.checkin_aberto ? 'Check-in Aberto' : 'Check-in Fechado'}</span>
+                      <span className="hidden sm:inline">{sessaoAtual.checkin_aberto ? 'Auto Check-in Aberto' : 'Auto Check-in Fechado'}</span>
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setModalVisitante(true)}
-                    className="px-3.5 py-2 rounded-xl bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 border border-pink-200 dark:border-pink-800/60 text-pink-700 dark:text-pink-300 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    className="rounded-2xl sm:rounded-xl py-2.5 px-2 sm:px-3.5 sm:py-2 bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 border border-pink-200 dark:border-pink-800/60 text-pink-700 dark:text-pink-300 text-[10.5px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer active:scale-95 transition"
                   >
-                    <UserPlus size={14} />
+                    <UserPlus size={15} className="sm:w-3.5 sm:h-3.5" />
                     <span>Visitante Novo</span>
                   </button>
                 </div>

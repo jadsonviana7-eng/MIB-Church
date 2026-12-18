@@ -123,7 +123,76 @@ function SeletorFundoArte({ valor, onChange, onErro }) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="sm:hidden grid grid-cols-3 gap-1.5">
+        {FUNDOS_HOLYRICS_PRESETS.map((preset) => {
+          const ativo = modo === preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onChange({ ...valor, modo: preset.id })}
+              className={`rounded-xl border py-2 px-1 flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95 transition ${
+                ativo
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${ativo ? 'bg-white/20 text-white' : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'}`}>
+                {preset.id === 'gala' ? <Sparkles size={14} /> : <ImageIcon size={14} />}
+              </div>
+              <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">
+                {preset.id === 'gala' ? 'Dourada' : 'Padrão'}
+              </span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={processando}
+          className={`rounded-xl border py-2 px-1 flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95 transition ${
+            modo === 'custom'
+              ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+              : 'border-dashed border-slate-300 dark:border-[#374a6d] bg-white dark:bg-[#17223b] text-slate-600 dark:text-slate-200'
+          }`}
+        >
+          <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${modo === 'custom' ? 'bg-white/20 text-white' : 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'}`}>
+            {processando ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">
+            {temCustom ? 'Trocar' : 'Do PC'}
+          </span>
+        </button>
+
+        {temCustom && modo !== 'custom' && (
+          <button
+            type="button"
+            onClick={() => onChange({ ...valor, modo: 'custom' })}
+            className="rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] py-2 px-1 flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95 text-slate-600 dark:text-slate-300"
+          >
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center">
+              <ImageIcon size={14} />
+            </div>
+            <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Minha Foto</span>
+          </button>
+        )}
+
+        {temCustom && (
+          <button
+            type="button"
+            onClick={() => onChange({ ...valor, modo: 'padrao', customDataUrl: '' })}
+            className="rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#17223b] py-2 px-1 flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95 text-rose-500"
+          >
+            <div className="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-500 flex items-center justify-center">
+              <Trash2 size={14} />
+            </div>
+            <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Remover</span>
+          </button>
+        )}
+      </div>
+
+      <div className="hidden sm:flex flex-wrap items-center gap-1.5">
         {FUNDOS_HOLYRICS_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -173,15 +242,15 @@ function SeletorFundoArte({ valor, onChange, onErro }) {
             <Trash2 size={12} />
           </button>
         )}
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleUpload}
-          className="hidden"
-        />
       </div>
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleUpload}
+        className="hidden"
+      />
 
       {modo !== 'padrao' && (
         <div className="flex items-center gap-2.5 pt-1">
@@ -825,28 +894,94 @@ export default function HolyricsModulo({
         </PageHeader>
       </div>
 
-      {/* Barra Mobile */}
-      <div className="flex md:hidden items-center justify-between gap-2">
+      {/* Card de Título Mobile descendo do topo (padrão dos outros módulos) */}
+      <div className="md:hidden -mt-1 w-full bg-white dark:bg-[#17223b] px-4 py-3 rounded-b-2xl rounded-t-none border border-t-0 border-slate-200/90 dark:border-[#2b3954] shadow-2xs flex items-center justify-between gap-2">
+        <h1 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 truncate">
+          Integração Holyrics
+        </h1>
+        {config.modoConexao === 'nuvem' ? (
+          <button
+            type="button"
+            onClick={atualizarStatusNuvem}
+            className={`px-2 py-1 rounded-full text-[10px] font-black flex items-center gap-1 shrink-0 cursor-pointer ${
+              nuvemStatus.dados?.status === 'online'
+                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            <Cloud size={11} />
+            <span>{nuvemStatus.carregando ? '...' : nuvemStatus.dados?.status === 'online' ? 'PC Online' : 'Offline'}</span>
+            <RefreshCw size={10} className={nuvemStatus.carregando ? 'animate-spin' : ''} />
+          </button>
+        ) : (
+          <span className="px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-black flex items-center gap-1 shrink-0">
+            <Monitor size={11} />
+            <span>Local</span>
+          </span>
+        )}
+      </div>
+
+      {/* 4 Botões Quadrados de Modo e Controle — Somente Mobile (< md) */}
+      <div className="md:hidden grid grid-cols-4 gap-2">
+        <button
+          type="button"
+          onClick={() => alternarModoConexao('local')}
+          className={`rounded-2xl border py-2.5 px-1 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+            config.modoConexao !== 'nuvem'
+              ? 'bg-[#1e3a8a] border-blue-500 text-white shadow-md shadow-blue-900/25'
+              : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${config.modoConexao !== 'nuvem' ? 'bg-white/20 text-white' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'}`}>
+            <Monitor size={16} />
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">PC Local</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => alternarModoConexao('nuvem')}
+          className={`rounded-2xl border py-2.5 px-1 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+            config.modoConexao === 'nuvem'
+              ? 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/25'
+              : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${config.modoConexao === 'nuvem' ? 'bg-white/20 text-white' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'}`}>
+            <Smartphone size={16} />
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Celular</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setConfigAberta((v) => !v)}
-          className="flex-1 py-2.5 px-3 rounded-xl bg-[#1e3a8a] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+          className={`rounded-2xl border py-2.5 px-1 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+            configAberta
+              ? 'bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/25'
+              : 'bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200'
+          }`}
         >
-          <Settings size={14} />
-          <span>Configurar Holyrics</span>
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${configAberta ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'}`}>
+            <Settings size={16} />
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Ajustes</span>
         </button>
+
         <button
           type="button"
           onClick={handleFecharProjecao}
-          className="py-2.5 px-3 rounded-xl bg-white dark:bg-[#17223b] border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          className="rounded-2xl border py-2.5 px-1 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer bg-white dark:bg-[#17223b] border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200"
         >
-          <Square size={13} className="text-rose-500" />
-          <span>Fechar Tela</span>
+          <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-500 flex items-center justify-center shrink-0">
+            <Square size={15} />
+          </div>
+          <span className="text-[10px] font-extrabold leading-tight text-center truncate w-full">Fechar Tela</span>
         </button>
       </div>
 
-      {/* Seletor rápido de modo: PC Local vs Celular / Nuvem */}
-      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-100 dark:border-[#2b3954]">
+      {/* Seletor rápido de modo no Desktop: PC Local vs Celular / Nuvem */}
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#17223b] border border-slate-100 dark:border-[#2b3954]">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -1062,8 +1197,45 @@ export default function HolyricsModulo({
         </div>
       )}
 
-      {/* Abas Principais */}
-      <div className="flex flex-wrap gap-2">
+      {/* Abas Principais — Mobile (4 botões quadrados, ícone em cima + legenda embaixo) */}
+      <div className="md:hidden grid grid-cols-4 gap-2 bg-white dark:bg-[#17223b] p-1.5 rounded-2xl border border-slate-200/90 dark:border-[#2b3954] shadow-2xs">
+        {[
+          { id: 'repertorio', shortLabel: 'Repertório', Icon: ListMusic, corAtivo: 'bg-gradient-to-tr from-blue-700 via-indigo-700 to-blue-800 text-white shadow-md shadow-blue-700/25', corIcone: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400', badge: null },
+          { id: 'aniversariantes', shortLabel: 'Niver', Icon: Cake, corAtivo: 'bg-gradient-to-tr from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/25', corIcone: 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400', badge: aniversariantesFiltrados.length },
+          { id: 'visitantes', shortLabel: 'Visitantes', Icon: UserPlus, corAtivo: 'bg-gradient-to-tr from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/25', corIcone: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400', badge: visitantesFiltrados.length },
+          { id: 'qrcode', shortLabel: 'QR Culto', Icon: QrCode, corAtivo: 'bg-gradient-to-tr from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25', corIcone: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400', badge: null }
+        ].map((tab) => {
+          const ativo = abaAtiva === tab.id;
+          const IconComp = tab.Icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAbaAtiva(tab.id)}
+              className={`relative rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                ativo
+                  ? tab.corAtivo
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-[#1c2b4a]'
+              }`}
+            >
+              {tab.badge > 0 && (
+                <span className={`absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ${ativo ? 'bg-white/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                  {tab.badge}
+                </span>
+              )}
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${ativo ? 'bg-white/20 text-white' : tab.corIcone}`}>
+                <IconComp size={16} strokeWidth={ativo ? 2.4 : 2} />
+              </div>
+              <span className={`text-[9.5px] uppercase tracking-tight leading-tight truncate w-full text-center ${ativo ? 'font-black text-white' : 'font-bold text-slate-700 dark:text-slate-300'}`}>
+                {tab.shortLabel}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Abas Principais — Desktop */}
+      <div className="hidden md:flex flex-wrap gap-2">
         {[
           ['repertorio', 'Repertório → Playlist', ListMusic],
           ['aniversariantes', `Aniversariantes (${aniversariantesFiltrados.length})`, Cake],
@@ -1113,20 +1285,29 @@ export default function HolyricsModulo({
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {config.modoConexao !== 'nuvem' && (
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2">
+                {config.modoConexao !== 'nuvem' ? (
                   <button
                     type="button"
                     disabled={carregandoHolyricsMusicas}
                     onClick={handleCarregarMusicasHolyrics}
-                    className="px-3.5 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="rounded-2xl sm:rounded-xl py-2.5 px-2 sm:px-3.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-[10.5px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
                   >
-                    {carregandoHolyricsMusicas ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                    <span>
+                    {carregandoHolyricsMusicas ? <Loader2 size={16} className="animate-spin sm:w-3.5 sm:h-3.5" /> : <RefreshCw size={16} className="sm:w-3.5 sm:h-3.5" />}
+                    <span className="text-center leading-tight">
                       {musicasHolyrics.length > 0
-                        ? `Atualizar Catálogo Holyrics (${musicasHolyrics.length})`
-                        : 'Carregar Músicas do Holyrics'}
+                        ? `Atualizar (${musicasHolyrics.length})`
+                        : 'Catálogo Holyrics'}
                     </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={atualizarStatusNuvem}
+                    className="sm:hidden rounded-2xl py-2.5 px-2 bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-slate-700 dark:text-slate-200 text-[10.5px] font-extrabold flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
+                  >
+                    <RefreshCw size={16} className={nuvemStatus.carregando ? 'animate-spin text-emerald-500' : 'text-emerald-600'} />
+                    <span>Checar PC</span>
                   </button>
                 )}
 
@@ -1134,13 +1315,16 @@ export default function HolyricsModulo({
                   type="button"
                   disabled={enviandoPlaylist || musicasRepertorioAtual.length === 0}
                   onClick={handleEnviarRepertorioHolyrics}
-                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="rounded-2xl sm:rounded-xl py-2.5 px-2 sm:px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-[10.5px] sm:text-xs font-black uppercase tracking-wider shadow-md flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
                 >
-                  {enviandoPlaylist ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                  <span>
-                    {config.modoConexao === 'nuvem'
-                      ? 'Enviar p/ Holyrics (via Celular)'
-                      : 'Enviar p/ Playlist do Holyrics'}
+                  {enviandoPlaylist ? <Loader2 size={16} className="animate-spin sm:w-3.5 sm:h-3.5" /> : <Play size={16} className="sm:w-3.5 sm:h-3.5" />}
+                  <span className="text-center leading-tight">
+                    <span className="sm:hidden">Enviar Playlist</span>
+                    <span className="hidden sm:inline">
+                      {config.modoConexao === 'nuvem'
+                        ? 'Enviar p/ Holyrics (via Celular)'
+                        : 'Enviar p/ Playlist do Holyrics'}
+                    </span>
                   </span>
                 </button>
               </div>
@@ -1226,28 +1410,29 @@ export default function HolyricsModulo({
       {abaAtiva === 'aniversariantes' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-4 sm:p-5 bg-white dark:bg-[#17223b] border border-slate-100 dark:border-[#2b3954] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <strong className="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                 <Cake size={16} className="text-rose-500" />
                 <span>Aniversariantes</span>
               </strong>
-              <div className="flex gap-1.5">
+              <div className="grid grid-cols-3 sm:flex gap-1.5">
                 {[
                   ['hoje', 'Hoje'],
-                  ['semana', 'Próx. 7 dias'],
+                  ['semana', '7 Dias'],
                   ['mes', 'Mês atual']
                 ].map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setFiltroNiver(id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                    className={`rounded-xl sm:rounded-lg py-2 px-1.5 sm:py-1 sm:px-2.5 text-[10.5px] sm:text-[11px] font-extrabold cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 active:scale-95 transition ${
                       filtroNiver === id
-                        ? 'bg-rose-600 text-white'
+                        ? 'bg-rose-600 text-white shadow-sm'
                         : 'bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {label}
+                    <Calendar size={13} className="sm:hidden" />
+                    <span>{label}</span>
                   </button>
                 ))}
               </div>
@@ -1309,27 +1494,31 @@ export default function HolyricsModulo({
                 placeholder="Mensagem bíblica ou bênção"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#131d31] text-xs"
               />
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-extrabold text-slate-500 uppercase">Cartão:</span>
-                {[
-                  ['dourado', 'Dourado Real', 'bg-amber-500'],
-                  ['rose', 'Festa Rosé', 'bg-rose-500'],
-                  ['celestial', 'Azul Celestial', 'bg-sky-500']
-                ].map(([id, label, dotClass]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setTemaCartaoNiver(id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1.5 border cursor-pointer transition ${
-                      temaCartaoNiver === id
-                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-200'
-                        : 'border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <span className={`w-2.5 h-2.5 rounded-full ${dotClass}`} />
-                    <span>{label}</span>
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <span className="block sm:hidden text-[10px] font-black uppercase tracking-wider text-slate-400">Tema do Cartão</span>
+                <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="hidden sm:inline text-[11px] font-extrabold text-slate-500 uppercase">Cartão:</span>
+                  {[
+                    ['dourado', 'Dourado', 'Dourado Real', 'bg-amber-500'],
+                    ['rose', 'Rosé', 'Festa Rosé', 'bg-rose-500'],
+                    ['celestial', 'Celestial', 'Azul Celestial', 'bg-sky-500']
+                  ].map(([id, shortLabel, label, dotClass]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTemaCartaoNiver(id)}
+                      className={`py-2 px-1.5 sm:px-2.5 sm:py-1 rounded-xl sm:rounded-lg text-[10.5px] sm:text-[11px] font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 border cursor-pointer transition active:scale-95 ${
+                        temaCartaoNiver === id
+                          ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-200'
+                          : 'border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className={`w-3.5 h-3.5 sm:w-2.5 sm:h-2.5 rounded-full ${dotClass}`} />
+                      <span className="sm:hidden">{shortLabel}</span>
+                      <span className="hidden sm:inline">{label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
               <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input
@@ -1389,7 +1578,7 @@ export default function HolyricsModulo({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
               <button
                 type="button"
                 disabled={projetando || !arteNiverUrl}
@@ -1402,10 +1591,11 @@ export default function HolyricsModulo({
                     umPorSlideNiver && niverAtivoIndividual ? niverAtivoIndividual.nome : 'Aniversariantes'
                   )
                 }
-                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-rose-600 to-pink-600 hover:brightness-110 text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="sm:flex-1 py-2.5 px-1 sm:px-4 rounded-2xl sm:rounded-xl bg-gradient-to-r from-amber-500 via-rose-600 to-pink-600 hover:brightness-110 text-white text-[10px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider shadow-md flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
               >
-                <ImageIcon size={14} />
-                <span>
+                <ImageIcon size={16} className="sm:w-3.5 sm:h-3.5" />
+                <span className="sm:hidden truncate w-full text-center">Projetar</span>
+                <span className="hidden sm:inline">
                   {umPorSlideNiver && niverAtivoIndividual
                     ? `Projetar ${niverAtivoIndividual.nome.split(' ')[0]} no Holyrics`
                     : 'Projetar Arte HD no Holyrics'}
@@ -1415,28 +1605,29 @@ export default function HolyricsModulo({
                 type="button"
                 disabled={projetando || slidesNiverPreview.length === 0}
                 onClick={() => handleProjetarSlides(slidesNiverPreview, 'Aniversariantes (Texto)')}
-                className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
                 title="Enviar como texto rápido (ShowQuickPresentation)"
               >
-                <Type size={13} />
+                <Type size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>Texto</span>
               </button>
               <button
                 type="button"
                 disabled={!arteNiverUrl}
                 onClick={() => baixarDataUrlPng(arteNiverUrl, 'cartao-aniversario-mib-1920x1200.png')}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-40 active:scale-95 transition"
                 title="Baixar arte PNG Full HD"
               >
-                <Download size={14} />
+                <Download size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>PNG</span>
               </button>
               <button
                 type="button"
                 onClick={() => copiarTextoSlides(slidesNiverPreview)}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer active:scale-95 transition"
               >
-                {copiadoTexto ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                {copiadoTexto ? <Check size={16} className="text-emerald-500 sm:w-3.5 sm:h-3.5" /> : <Copy size={16} className="sm:w-3.5 sm:h-3.5" />}
+                <span className="sm:hidden">{copiadoTexto ? 'Copiado' : 'Copiar'}</span>
               </button>
             </div>
           </Card>
@@ -1447,37 +1638,40 @@ export default function HolyricsModulo({
       {abaAtiva === 'visitantes' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-4 sm:p-5 bg-white dark:bg-[#17223b] border border-slate-100 dark:border-[#2b3954] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <strong className="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                 <UserPlus size={16} className="text-emerald-500" />
                 <span>Visitantes Registrados</span>
               </strong>
-              <div className="flex items-center gap-1.5">
+              <div className="grid grid-cols-4 sm:flex items-center gap-1.5">
                 {[
-                  ['hoje', 'Hoje'],
-                  ['recentes', 'Últimos 4d'],
-                  ['todos', 'Últimos 30']
-                ].map(([id, label]) => (
+                  ['hoje', 'Hoje', 'Hoje'],
+                  ['recentes', '4 Dias', 'Últimos 4d'],
+                  ['todos', '30 Dias', 'Últimos 30']
+                ].map(([id, shortLabel, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setFiltroVisitante(id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                    className={`rounded-xl sm:rounded-lg py-2 px-1 sm:py-1 sm:px-2.5 text-[10px] sm:text-[11px] font-extrabold cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 active:scale-95 transition ${
                       filtroVisitante === id
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-600 text-white shadow-sm'
                         : 'bg-slate-100 dark:bg-[#131d31] text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {label}
+                    <Calendar size={13} className="sm:hidden" />
+                    <span className="sm:hidden">{shortLabel}</span>
+                    <span className="hidden sm:inline">{label}</span>
                   </button>
                 ))}
                 <button
                   type="button"
                   onClick={carregarVisitantes}
-                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#131d31] text-slate-500 cursor-pointer"
+                  className="rounded-xl sm:rounded-lg py-2 px-1 sm:p-1.5 bg-slate-100 dark:bg-[#131d31] text-slate-500 cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 text-[10px] font-extrabold active:scale-95 transition"
                   title="Atualizar lista de visitantes"
                 >
                   <RefreshCw size={13} className={carregandoVisitantes ? 'animate-spin' : ''} />
+                  <span className="sm:hidden">Atualizar</span>
                 </button>
               </div>
             </div>
@@ -1603,7 +1797,7 @@ export default function HolyricsModulo({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
               <button
                 type="button"
                 disabled={projetando || !arteVisUrl}
@@ -1616,10 +1810,11 @@ export default function HolyricsModulo({
                     umPorSlideVis && visAtivoIndividual ? visAtivoIndividual.nome : 'Visitantes no Culto'
                   )
                 }
-                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-600 via-rose-600 to-purple-700 hover:brightness-110 text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="sm:flex-1 py-2.5 px-1 sm:px-4 rounded-2xl sm:rounded-xl bg-gradient-to-r from-pink-600 via-rose-600 to-purple-700 hover:brightness-110 text-white text-[10px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider shadow-md flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
               >
-                <ImageIcon size={14} />
-                <span>
+                <ImageIcon size={16} className="sm:w-3.5 sm:h-3.5" />
+                <span className="sm:hidden truncate w-full text-center">Projetar</span>
+                <span className="hidden sm:inline">
                   {umPorSlideVis && visAtivoIndividual
                     ? `Projetar ${visAtivoIndividual.nome.split(' ')[0]} no Holyrics`
                     : 'Projetar Arte HD no Holyrics'}
@@ -1629,28 +1824,29 @@ export default function HolyricsModulo({
                 type="button"
                 disabled={projetando || slidesVisPreview.length === 0}
                 onClick={() => handleProjetarSlides(slidesVisPreview, 'Visitantes (Texto)')}
-                className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
                 title="Enviar como texto rápido (ShowQuickPresentation)"
               >
-                <Type size={13} />
+                <Type size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>Texto</span>
               </button>
               <button
                 type="button"
                 disabled={!arteVisUrl}
                 onClick={() => baixarDataUrlPng(arteVisUrl, 'visitantes-mib-1920x1200.png')}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-40 active:scale-95 transition"
                 title="Baixar arte PNG Full HD"
               >
-                <Download size={14} />
+                <Download size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>PNG</span>
               </button>
               <button
                 type="button"
                 onClick={() => copiarTextoSlides(slidesVisPreview)}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer active:scale-95 transition"
               >
-                {copiadoTexto ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                {copiadoTexto ? <Check size={16} className="text-emerald-500 sm:w-3.5 sm:h-3.5" /> : <Copy size={16} className="sm:w-3.5 sm:h-3.5" />}
+                <span className="sm:hidden">{copiadoTexto ? 'Copiado' : 'Copiar'}</span>
               </button>
             </div>
           </Card>
@@ -1762,15 +1958,16 @@ export default function HolyricsModulo({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2">
               <button
                 type="button"
                 disabled={projetando || !arteQrUrl}
                 onClick={() => handleProjetarArteImagem(arteQrUrl, 'checkin-culto-mib.png', 'QR Code do Culto')}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#1e3a8a] via-blue-600 to-emerald-600 hover:brightness-110 text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="sm:flex-1 py-2.5 px-1 sm:px-4 rounded-2xl sm:rounded-xl bg-gradient-to-r from-[#1e3a8a] via-blue-600 to-emerald-600 hover:brightness-110 text-white text-[10px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider shadow-md flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
               >
-                <ImageIcon size={14} />
-                <span>Projetar QR Code HD no Holyrics</span>
+                <ImageIcon size={16} className="sm:w-3.5 sm:h-3.5" />
+                <span className="sm:hidden">Projetar QR</span>
+                <span className="hidden sm:inline">Projetar QR Code HD no Holyrics</span>
               </button>
               <button
                 type="button"
@@ -1783,18 +1980,18 @@ export default function HolyricsModulo({
                     'Código de Check-in'
                   )
                 }
-                className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl bg-slate-100 dark:bg-[#131d31] border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95 transition"
               >
-                <Type size={13} />
+                <Type size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>Código</span>
               </button>
               <button
                 type="button"
                 disabled={!arteQrUrl}
                 onClick={() => baixarDataUrlPng(arteQrUrl, `checkin-${sessaoQrAtual?.codigo_checkin || 'culto'}-1920x1200.png`)}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#2b3954] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="py-2.5 px-1 sm:px-3 rounded-2xl sm:rounded-xl border border-slate-200 dark:border-[#2b3954] text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer disabled:opacity-40 active:scale-95 transition"
               >
-                <Download size={14} />
+                <Download size={16} className="sm:w-3.5 sm:h-3.5" />
                 <span>PNG</span>
               </button>
             </div>

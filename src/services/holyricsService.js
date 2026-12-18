@@ -355,7 +355,9 @@ export async function testarConexaoHolyrics(cfgInput = null) {
   if (cfg.modoConexao === 'nuvem') {
     const statusRow = await obterStatusNuvemHolyrics();
     if (!statusRow) {
-      throw new Error('Registro da Ponte Nuvem não encontrado no Supabase.');
+      throw new Error(
+        'Sem acesso ou registro da Ponte Nuvem não encontrado. Execute o SQL atualizado supabase/add-holyrics-bridge.sql no Supabase.'
+      );
     }
     const resPing = await enviarComandoNuvemHolyrics('ping', {}, 9000);
     if (!resPing?.holyricsConectado) {

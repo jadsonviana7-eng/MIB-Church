@@ -25,26 +25,29 @@ ON CONFLICT (id) DO NOTHING;
 CREATE OR REPLACE FUNCTION public.rls_pode_operar_holyrics()
 RETURNS BOOLEAN
 AS $fn$
-  WITH usuario_atual AS (
+  WITH usuarios_atuais AS (
     SELECT
       p.id,
       lower(COALESCE(p.permissao, 'membro')) AS perfil,
       COALESCE(p.atuacao, '') AS atuacao
     FROM public.pessoas p
-    WHERE p.acesso_ativo IS DISTINCT FROM false
+    WHERE lower(COALESCE(p.status, 'ativo')) <> 'excluido'
       AND (
         p.auth_user_id = auth.uid()
-        OR lower(COALESCE(p.email, '')) = lower(COALESCE((SELECT email FROM auth.users WHERE id = auth.uid()), ''))
+        OR lower(trim(COALESCE(p.email, ''))) = lower(trim(COALESCE((SELECT email FROM auth.users WHERE id = auth.uid()), '')))
       )
-    LIMIT 1
   )
   SELECT EXISTS (
     SELECT 1
-    FROM usuario_atual u
+    FROM usuarios_atuais u
     WHERE u.perfil IN (
-      'admin', 'administrador', 'pastor', 'pastores',
-      'secretario', 'secretaria', 'lider', 'lider-celula', 'supervisor'
+      'admin', 'administrador', 'pastor', 'pastores', 'pastora',
+      'secretario', 'secretaria', 'secretário', 'secretária',
+      'lider', 'líder', 'lider-celula', 'supervisor'
     )
+    OR u.perfil LIKE '%lider%'
+    OR u.perfil LIKE '%pastor%'
+    OR u.perfil LIKE '%admin%'
     OR u.atuacao ~* '(projec|midia|louvor|som|audio|multimid|transmiss)'
     OR EXISTS (
       SELECT 1
@@ -59,6 +62,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public, auth;
+
+GRANT EXECUTE ON FUNCTION public.rls_pode_operar_holyrics() TO authenticated;
+GRANT SELECT, UPDATE ON TABLE public.holyrics_bridge_mib TO authenticated;
 
 ALTER TABLE public.holyrics_bridge_mib ENABLE ROW LEVEL SECURITY;
 

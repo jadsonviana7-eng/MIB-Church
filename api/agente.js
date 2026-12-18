@@ -106,6 +106,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
                 'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos (whatsapp)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
+            { name: 'turma_id', in: 'query', schema: { type: 'string' }, description: 'Opcional: filtra alunos, aulas ou avaliações por turma.' },
             { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento.' },
             { name: 'horas', in: 'query', schema: { type: 'integer', default: 2 }, description: 'Janela de horas retroativa para monitoramento (padrão 2h).' },
             { name: 'limite', in: 'query', schema: { type: 'integer', default: 25 } },
@@ -329,35 +330,145 @@ async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
     }
 
     case 'escolas': {
+      const limiteEscolas = Math.min(200, Math.max(1, Number(query?.limite) || (query?.turma_id ? 100 : 25)));
+      const turmaIdFiltro = query?.turma_id ? String(query.turma_id).trim() : '';
+
       if (acao === 'alunos') {
         let req = supabase
           .from('alunos_turmas')
           .select('id, turma_id, status, alunos(id, pessoa_id, pessoas(nome, telefone)), turmas(nome, escolas(nome))')
-          .limit(limite);
-        if (query?.turma_id) req = req.eq('turma_id', String(query.turma_id));
+          .limit(limiteEscolas);
+        if (turmaIdFiltro) req = req.eq('turma_id', turmaIdFiltro);
         const { data, error } = await req;
         if (error) throw error;
-        return { total: (data || []).length, alunos: data || [] };
+        let listaAlunos = data || [];
+        if (busca) {
+          const b = busca.toLowerCase();
+          listaAlunos = listaAlunos.filter((a) => String(a?.alunos?.pessoas?.nome || '').toLowerCase().includes(b));
+        }
+        return { total: listaAlunos.length, alunos: listaAlunos };
       }
 
       if (acao === 'aulas') {
-        const { data, error } = await supabase
+        let discIdsFiltro = null;
+        if (turmaIdFiltro) {
+          const { data: tdRows } = await supabase
+            .from('turmas_disciplinas')
+            .select('id')
+            .eq('turma_id', turmaIdFiltro);
+          discIdsFiltro = (tdRows || []).map((r) => r.id);
+          if (discIdsFiltro.length === 0) return { total: 0, aulas: [] };
+        }
+
+        let req = supabase
           .from('aulas')
-          .select('id, data_aula, tema, turmas_disciplinas(turma_id, disciplinas(nome))')
+          .select('id, data_aula, conteudo_proposto, observacoes, turma_disciplina_id, turmas_disciplinas(turma_id, disciplinas(nome))')
           .order('data_aula', { ascending: false })
-          .limit(limite);
+          .limit(limiteEscolas);
+        if (discIdsFiltro) req = req.in('turma_disciplina_id', discIdsFiltro);
+        const { data, error } = await req;
         if (error) throw error;
         return { total: (data || []).length, aulas: data || [] };
       }
 
-      if (acao === 'avaliacoes') {
-        const { data, error } = await supabase
+      if (acao === 'avaliacoes' || acao === 'notas') {
+        let discIdsFiltro = null;
+        if (turmaIdFiltro) {
+          const { data: tdRows } = await supabase
+            .from('turmas_disciplinas')
+            .select('id')
+            .eq('turma_id', turmaIdFiltro);
+          discIdsFiltro = (tdRows || []).map((r) => r.id);
+          if (discIdsFiltro.length === 0) {
+            return { total: 0, avaliacoes_itens: [], notas_detalhadas: [], notas_consolidadas: [] };
+          }
+        }
+
+        let reqItens = supabase
+          .from('avaliacoes_itens')
+          .select('id, turma_disciplina_id, nome, peso, ordem, data_avaliacao, turmas_disciplinas(turma_id, disciplinas(nome))')
+          .order('ordem', { ascending: true })
+          .limit(100);
+        if (discIdsFiltro) reqItens = reqItens.in('turma_disciplina_id', discIdsFiltro);
+
+        let reqConsolidadas = supabase
           .from('avaliacoes')
-          .select('id, titulo, data_avaliacao, peso, turmas_disciplinas(turma_id, disciplinas(nome))')
-          .order('data_avaliacao', { ascending: false })
-          .limit(limite);
-        if (error) throw error;
-        return { total: (data || []).length, avaliacoes: data || [] };
+          .select('id, turma_disciplina_id, aluno_id, nota, observacao, created_at, alunos(id, pessoa_id, pessoas(nome)), turmas_disciplinas(turma_id, disciplinas(nome))')
+          .order('created_at', { ascending: false })
+          .limit(limiteEscolas);
+        if (discIdsFiltro) reqConsolidadas = reqConsolidadas.in('turma_disciplina_id', discIdsFiltro);
+
+        const [{ data: itensData, error: errItens }, { data: consolidadasData, error: errCons }] = await Promise.all([
+          reqItens,
+          reqConsolidadas
+        ]);
+        if (errCons) throw errCons;
+
+        let itens = errItens ? [] : (itensData || []);
+        const buscaLower = busca.toLowerCase();
+        if (buscaLower && itens.length > 0) {
+          const itensFiltrados = itens.filter((it) =>
+            String(it.nome || '').toLowerCase().includes(buscaLower) ||
+            String(it.turmas_disciplinas?.disciplinas?.nome || '').toLowerCase().includes(buscaLower)
+          );
+          if (itensFiltrados.length > 0) {
+            itens = itensFiltrados;
+          }
+        }
+
+        let notasDetalhadas = [];
+        const itemIds = itens.map((it) => it.id).filter(Boolean);
+        if (itemIds.length > 0 || !turmaIdFiltro) {
+          let reqNotas = supabase
+            .from('alunos_avaliacoes_notas')
+            .select('id, avaliacao_item_id, aluno_id, nota, observacao, updated_at, alunos(id, pessoa_id, pessoas(nome)), avaliacoes_itens(id, nome, peso, ordem, turma_disciplina_id, turmas_disciplinas(turma_id, disciplinas(nome)))')
+            .order('updated_at', { ascending: false })
+            .limit(limiteEscolas);
+          if (itemIds.length > 0) reqNotas = reqNotas.in('avaliacao_item_id', itemIds);
+
+          const { data: notasData, error: errNotas } = await reqNotas;
+          if (!errNotas && Array.isArray(notasData)) {
+            notasDetalhadas = notasData.map((n) => ({
+              id: n.id,
+              aluno_id: n.aluno_id,
+              aluno: n.alunos?.pessoas?.nome || 'Aluno',
+              disciplina: n.avaliacoes_itens?.turmas_disciplinas?.disciplinas?.nome || 'Módulo',
+              avaliacao: n.avaliacoes_itens?.nome || 'Avaliação',
+              avaliacao_item_id: n.avaliacao_item_id,
+              peso: n.avaliacoes_itens?.peso ?? 1,
+              nota: n.nota,
+              observacao: n.observacao || null,
+              atualizado_em: n.updated_at || null
+            }));
+
+            if (buscaLower) {
+              notasDetalhadas = notasDetalhadas.filter((n) =>
+                n.avaliacao.toLowerCase().includes(buscaLower) ||
+                n.disciplina.toLowerCase().includes(buscaLower) ||
+                n.aluno.toLowerCase().includes(buscaLower)
+              );
+            }
+          }
+        }
+
+        const notasConsolidadas = (consolidadasData || []).map((c) => ({
+          id: c.id,
+          aluno_id: c.aluno_id,
+          aluno: c.alunos?.pessoas?.nome || 'Aluno',
+          disciplina: c.turmas_disciplinas?.disciplinas?.nome || 'Módulo',
+          nota_media: c.nota,
+          observacao: c.observacao || null,
+          created_at: c.created_at
+        }));
+
+        return {
+          total_itens: itens.length,
+          total_notas_detalhadas: notasDetalhadas.length,
+          total_notas_consolidadas: notasConsolidadas.length,
+          avaliacoes_itens: itens,
+          notas_detalhadas: notasDetalhadas,
+          notas_consolidadas: notasConsolidadas
+        };
       }
 
       const [{ data: escolas, error: e1 }, { data: turmas, error: e2 }] = await Promise.all([

@@ -3174,15 +3174,27 @@ function DropdownItem({ ativo, onClick, icon, children }) {
 function SideNavBtn({ ativo, onClick, icon, label, submenu, submenuAtivo, onSubmenuClick, moduloAtual, moduloKey }) {
   const temSubmenu = submenu && submenu.length > 0;
   const [hovered, setHovered] = React.useState(false);
-  const [abreParaCima, setAbreParaCima] = React.useState(false);
+  const [flyoutPos, setFlyoutPos] = React.useState({ top: 64, left: 64, maxHeight: 500 });
   const containerRef = React.useRef(null);
 
   function handleMouseEnter() {
-    if (temSubmenu && containerRef.current) {
+    if (temSubmenu && containerRef.current && typeof window !== 'undefined') {
       const rect = containerRef.current.getBoundingClientRect();
-      const alturaEstimada = (submenu.length * 36) + 48; // ~36px/item + header
-      const espacoAbaixo = window.innerHeight - rect.bottom;
-      setAbreParaCima(espacoAbaixo < alturaEstimada);
+      const topMin = 64; // 56px do header fixo + 8px de respiro
+      const bottomMax = window.innerHeight - 12;
+      const maxDisponivel = Math.max(220, bottomMax - topMin);
+      const alturaEstimada = Math.min((submenu.length * 36) + 40, maxDisponivel);
+
+      // Centraliza no botão e limita aos limites da viewport (nunca corta no topo nem no rodapé)
+      const centroBotao = rect.top + rect.height / 2;
+      const idealTop = centroBotao - alturaEstimada / 2;
+      const topClamped = Math.max(topMin, Math.min(idealTop, bottomMax - alturaEstimada));
+
+      setFlyoutPos({
+        top: Math.round(topClamped),
+        left: Math.round(rect.right),
+        maxHeight: Math.round(maxDisponivel)
+      });
     }
     setHovered(true);
   }
@@ -3207,16 +3219,25 @@ function SideNavBtn({ ativo, onClick, icon, label, submenu, submenuAtivo, onSubm
         <span className="text-[7px] font-normal uppercase tracking-tight leading-tight text-center w-full truncate px-0.5">{label}</span>
       </button>
 
-      {/* Flyout de submenu — abre para cima ou para baixo conforme espaço disponível */}
+      {/* Flyout de submenu — centralizado ao item e sempre dentro da área visível abaixo do header */}
       {temSubmenu && hovered && (
-        <div className={`absolute left-full z-50 pl-1 ${abreParaCima ? 'bottom-0' : 'top-0'}`}>
-          <div className="w-48 bg-slate-200 border border-slate-300 dark:bg-slate-900 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden py-1">
+        <div
+          className="fixed z-50 pl-1.5"
+          style={{ top: `${flyoutPos.top}px`, left: `${flyoutPos.left}px` }}
+        >
+          <div
+            className="w-52 bg-slate-200 border border-slate-300 dark:bg-slate-900 dark:border-slate-800 rounded-xl shadow-2xl overflow-y-auto py-1"
+            style={{ maxHeight: `${flyoutPos.maxHeight}px` }}
+          >
             <p className="px-3 pt-2 pb-1.5 text-[9px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
             {submenu.map(([id, lbl]) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => onSubmenuClick(id)}
+                onClick={() => {
+                  setHovered(false);
+                  onSubmenuClick(id);
+                }}
                 className={`w-full text-left px-3 py-2 text-xs font-semibold transition cursor-pointer flex items-center gap-2
                   ${moduloAtual === moduloKey && submenuAtivo === id
                     ? 'bg-[#2563eb] text-white'

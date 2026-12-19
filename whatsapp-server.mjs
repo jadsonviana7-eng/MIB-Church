@@ -34,7 +34,7 @@ function loadEnvFile(filePath) {
         process.env[key] = val;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 loadEnvFile(path.join(__dirname, ".env.local"));
@@ -80,6 +80,49 @@ function getHojeBrasiliaISO(offsetDays = 0) {
   }).format(d);
 }
 
+function formatarDataHoraEventoBrasilia(raw) {
+  const str = String(raw || "").trim();
+  if (!str) return { label: "Data a definir", ts: 0 };
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const [ano, mes, dia] = str.split("-").map(Number);
+    const dOnly = new Date(Date.UTC(ano, mes - 1, dia, 12, 0, 0));
+    const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+    const dStr = `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}`;
+    return { label: `${dias[dOnly.getUTCDay()]}, ${dStr}`, ts: dOnly.getTime() };
+  }
+
+  const clean = !str.includes("Z") && !/[+-]\d{2}(:?\d{2})?$/.test(str)
+    ? `${str.replace(" ", "T")}Z`
+    : str;
+  const date = new Date(clean);
+  if (Number.isNaN(date.getTime())) return { label: str, ts: 0 };
+
+  const bDate = new Date(date.getTime() - 3 * 3600 * 1000);
+  const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const diaSemana = dias[bDate.getUTCDay()];
+  const dia = String(bDate.getUTCDate()).padStart(2, "0");
+  const mes = String(bDate.getUTCMonth() + 1).padStart(2, "0");
+  const ano = bDate.getUTCFullYear();
+  const hh = String(bDate.getUTCHours()).padStart(2, "0");
+  const mm = String(bDate.getUTCMinutes()).padStart(2, "0");
+  const anoAtual = new Date(Date.now() - 3 * 3600 * 1000).getUTCFullYear();
+  const dataFmt = ano !== anoAtual ? `${dia}/${mes}/${ano}` : `${dia}/${mes}`;
+
+  return {
+    label: `${diaSemana}, ${dataFmt} às ${hh}:${mm}`,
+    ts: date.getTime()
+  };
+}
+
+function formatarStatusEscalaBot(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "confirmado") return "Confirmado";
+  if (s === "recusado") return "Recusado";
+  if (s === "pendente") return "Pendente";
+  return status || "Pendente";
+}
+
 async function obterConfigRemotaCached(force = false) {
   if (!supabase) return cachedBridgeConfig.data || {};
   if (!force && Date.now() - cachedBridgeConfig.fetchedAt < 60000) {
@@ -94,7 +137,7 @@ async function obterConfigRemotaCached(force = false) {
     if (!error && data?.config && typeof data.config === "object") {
       cachedBridgeConfig = { data: data.config, fetchedAt: Date.now() };
     }
-  } catch (_) {}
+  } catch (_) { }
   return cachedBridgeConfig.data || {};
 }
 
@@ -212,7 +255,7 @@ function scheduleAuthSessionBackupToSupabase() {
       await supabase
         .from(BRIDGE_TABLE)
         .upsert({ id: 1, auth_backup: backup, updated_at: new Date().toISOString() }, { onConflict: "id" });
-    } catch (_) {}
+    } catch (_) { }
   }, 3000);
 }
 
@@ -222,7 +265,7 @@ async function clearAuthSessionInSupabase() {
     await supabase
       .from(BRIDGE_TABLE)
       .upsert({ id: 1, auth_backup: null, updated_at: new Date().toISOString() }, { onConflict: "id" });
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function syncBridgeStatusToSupabase() {
@@ -239,7 +282,7 @@ async function syncBridgeStatusToSupabase() {
     await supabase
       .from(BRIDGE_TABLE)
       .upsert({ id: 1, bridge_status: bridgeStatus, updated_at: new Date().toISOString() }, { onConflict: "id" });
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function generatePairingCodeForPhone(rawPhone) {
@@ -256,13 +299,13 @@ async function generatePairingCodeForPhone(rawPhone) {
     try {
       sock.ev.removeAllListeners();
       sock.ws?.close();
-    } catch (_) {}
+    } catch (_) { }
     sock = null;
   }
 
   try {
     fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-  } catch (_) {}
+  } catch (_) { }
   await clearAuthSessionInSupabase();
 
   isReconnecting = false;
@@ -689,7 +732,7 @@ async function resolverTelefoneRemetenteIncoming(msg) {
     try {
       const pn = await sock.signalRepository.lidMapping.getPNForLID(remoteJid);
       if (pn) return String(pn).split("@")[0].split(":")[0];
-    } catch (_) {}
+    } catch (_) { }
   }
   return "";
 }
@@ -772,11 +815,11 @@ function extrairTextoMensagemRecebida(msg) {
   const m = msg?.message || {};
   return String(
     m.conversation ||
-      m.extendedTextMessage?.text ||
-      m.imageMessage?.caption ||
-      m.videoMessage?.caption ||
-      m.buttonsResponseMessage?.selectedDisplayText ||
-      ""
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    m.buttonsResponseMessage?.selectedDisplayText ||
+    ""
   ).trim();
 }
 
@@ -830,13 +873,13 @@ async function processarMensagemRecebidaBot(msg) {
     incomingMenuState.set(remoteJid, agora + 5 * 60 * 1000);
     await responder(
       "*MIB Church — Autoatendimento*\n\n" +
-        "Responda com uma das opções abaixo:\n" +
-        "*1* ou *HORÁRIOS* — Dias e horários dos cultos\n" +
-        "*2* ou *ENDEREÇO* — Endereço e localização no mapa\n" +
-        "*3* ou *CÉLULAS* — Células ativas e horários\n" +
-        "*4* ou *ORAR <seu pedido>* — Enviar pedido de oração\n" +
-        "*5* ou *PRESENÇA <código>* — Confirmar presença no culto\n\n" +
-        "_Voluntários escalados também podem digitar *MINHAS ESCALAS*, *CONFIRMO* ou *RECUSO <motivo>*._"
+      "Digite uma das opções abaixo:\n" +
+      "*1.* - *HORÁRIOS* — Dias e horários dos cultos\n" +
+      "*2.* - *ENDEREÇO* — Endereço e localização no mapa\n" +
+      "*3.* - *CÉLULAS* — Células ativas e horários\n" +
+      "*4.* - *ORAR <seu pedido>* — Enviar pedido de oração\n" +
+      "*5.* - *PRESENÇA <código>* — Confirmar presença no culto\n\n" +
+      "_Membros escalados também podem digitar *MINHAS ESCALAS*, *CONFIRMO* ou *RECUSO <motivo>*._"
     );
     return;
   }
@@ -978,8 +1021,8 @@ async function processarMensagemRecebidaBot(msg) {
     if (!codigoInformado) {
       await responder(
         "Para confirmar sua presença no culto, envie *PRESENÇA* seguido do código exibido no telão ou na recepção.\n\n" +
-          "Exemplo: *PRESENÇA MIB123ABC*\n" +
-          "_Se sua família também estiver no culto, adicione *FAMÍLIA*:_ *PRESENÇA MIB123ABC FAMÍLIA*"
+        "Exemplo: *PRESENÇA MIB123ABC*\n" +
+        "_Se sua família também estiver no culto, adicione *FAMÍLIA*:_ *PRESENÇA MIB123ABC FAMÍLIA*"
       );
       return;
     }
@@ -1107,20 +1150,33 @@ async function processarMensagemRecebidaBot(msg) {
       return;
     }
 
-    const pendentes = (escalas || []).filter((e) => e.status === "pendente");
+    const escalasOrdenadas = [...(escalas || [])].sort((a, b) => {
+      const tsA = formatarDataHoraEventoBrasilia(a?.eventos_ministeriais?.data_evento).ts;
+      const tsB = formatarDataHoraEventoBrasilia(b?.eventos_ministeriais?.data_evento).ts;
+      return tsA - tsB;
+    });
+
+    const pendentes = escalasOrdenadas.filter((e) => e.status === "pendente");
 
     if (/^(minhas escalas|escalas)$/.test(norm)) {
-      if (!escalas || escalas.length === 0) {
+      if (escalasOrdenadas.length === 0) {
         await responder(`${pessoa.nome.split(" ")[0]}, você não possui escalas futuras cadastradas no momento.`);
         return;
       }
-      const listaTxt = escalas.map((e, idx) => {
-        const dt = e.eventos_ministeriais?.data_evento || "";
-        return `${idx + 1}. *${e.eventos_ministeriais?.titulo || "Culto"}* (${dt}) — ${e.ministerios?.nome || ""} (${e.ministerio_funcoes?.nome || "Voluntário"}) [${e.status}]`;
+      const listaTxt = escalasOrdenadas.map((e, idx) => {
+        const dtFmt = formatarDataHoraEventoBrasilia(e.eventos_ministeriais?.data_evento).label;
+        const stFmt = formatarStatusEscalaBot(e.status);
+        const minNome = e.ministerios?.nome || "";
+        const funcNome = e.ministerio_funcoes?.nome || "Voluntário";
+        return (
+          `*${idx + 1}. ${dtFmt}* (${stFmt})\n` +
+          ` • Culto: ${e.eventos_ministeriais?.titulo || "Culto"}\n` +
+          ` • Ministério: ${minNome ? `${minNome} — ${funcNome}` : funcNome}`
+        );
       });
       await responder(
-        `*Próximas escalas de ${pessoa.nome.split(" ")[0]}:*\n\n${listaTxt.join("\n")}` +
-          (pendentes.length > 0 ? "\n\nPara confirmar todas as pendentes, responda *CONFIRMO*." : "")
+        `*Próximas escalas de ${pessoa.nome.split(" ")[0]}:*\n\n${listaTxt.join("\n\n")}` +
+        (pendentes.length > 0 ? "\n\nPara confirmar todas as pendentes, responda *CONFIRMO*." : "")
       );
       return;
     }
@@ -1143,7 +1199,10 @@ async function processarMensagemRecebidaBot(msg) {
         return;
       }
       const resumo = pendentes
-        .map((e) => `• ${e.eventos_ministeriais?.titulo || "Culto"} (${e.eventos_ministeriais?.data_evento || ""}) — ${e.ministerios?.nome || ""}`)
+        .map((e) => {
+          const dtFmt = formatarDataHoraEventoBrasilia(e.eventos_ministeriais?.data_evento).label;
+          return `• *${dtFmt}* — ${e.eventos_ministeriais?.titulo || "Culto"} (${e.ministerios?.nome || ""})`;
+        })
         .join("\n");
       await responder(`Presença confirmada com sucesso, *${pessoa.nome.split(" ")[0]}*!\n\n${resumo}\n\nQue Deus abençoe seu ministério!`);
       return;
@@ -1338,7 +1397,7 @@ async function pollSupabaseBridgeCommands() {
           delayMs: cmd.delayMs
         });
       } else if (cmd.action === "logout") {
-        if (sock) await sock.logout().catch(() => {});
+        if (sock) await sock.logout().catch(() => { });
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
         await clearAuthSessionInSupabase();
         connectionStatus = "disconnected";
@@ -1406,7 +1465,7 @@ async function startWhatsApp(forceFresh = false) {
     try {
       const latest = await fetchLatestBaileysVersion();
       if (latest?.version) version = latest.version;
-    } catch (_) {}
+    } catch (_) { }
 
     sock = makeWASocket({
       version,
@@ -1531,7 +1590,7 @@ async function startWhatsApp(forceFresh = false) {
         if (!shouldReconnect) {
           try {
             fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-          } catch (_) {}
+          } catch (_) { }
           await clearAuthSessionInSupabase();
         }
 
@@ -1621,7 +1680,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/logout") {
     try {
       if (sock) {
-        await sock.logout().catch(() => {});
+        await sock.logout().catch(() => { });
       }
       fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       await clearAuthSessionInSupabase();
@@ -1779,13 +1838,12 @@ const server = http.createServer(async (req, res) => {
         <div class="box">
           <h2>Provedor WhatsApp</h2>
           <small style="color:#94a3b8;">MIB Church • Envios Automáticos</small><br>
-          ${
-            connectionStatus === "connected"
-              ? `<div class="status ok">✅ Conectado (${connectedUser?.id || ""})</div><p style="font-size:0.9rem;color:#cbd5e1;">Pronto para enviar recibos em PDF e mensagens automaticamente!</p>`
-              : currentQrDataUrl
-                ? `<div class="status wait">📱 Escaneie o QR Code no WhatsApp</div><br><img src="${currentQrDataUrl}" width="240" height="240" alt="QR Code">`
-                : `<div class="status wait">⏳ Gerando conexão... aguarde alguns segundos</div>`
-          }
+          ${connectionStatus === "connected"
+        ? `<div class="status ok">✅ Conectado (${connectedUser?.id || ""})</div><p style="font-size:0.9rem;color:#cbd5e1;">Pronto para enviar recibos em PDF e mensagens automaticamente!</p>`
+        : currentQrDataUrl
+          ? `<div class="status wait">📱 Escaneie o QR Code no WhatsApp</div><br><img src="${currentQrDataUrl}" width="240" height="240" alt="QR Code">`
+          : `<div class="status wait">⏳ Gerando conexão... aguarde alguns segundos</div>`
+      }
         </div>
       </body>
       </html>
@@ -1818,7 +1876,7 @@ server.listen(PORT, "0.0.0.0", () => {
           }
         )
         .subscribe();
-    } catch (_) {}
+    } catch (_) { }
 
     // Fallback leve a cada 20s (consulta apenas id quando há comando pendente)
     setInterval(pollSupabaseBridgeCommands, 20000);
@@ -1827,7 +1885,7 @@ server.listen(PORT, "0.0.0.0", () => {
   }
   if (RENDER_URL) {
     setInterval(() => {
-      fetch(`${RENDER_URL}/status`).catch(() => {});
+      fetch(`${RENDER_URL}/status`).catch(() => { });
     }, 10 * 60 * 1000);
   }
 });

@@ -123,6 +123,13 @@ function formatarStatusEscalaBot(status) {
   return status || "Pendente";
 }
 
+function formatarHorarioCelula(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  return m ? `${m[1].padStart(2, "0")}:${m[2]}` : s;
+}
+
 async function obterConfigRemotaCached(force = false) {
   if (!supabase) return cachedBridgeConfig.data || {};
   if (!force && Date.now() - cachedBridgeConfig.fetchedAt < 60000) {
@@ -874,11 +881,11 @@ async function processarMensagemRecebidaBot(msg) {
     await responder(
       "*MIB Church — Autoatendimento*\n\n" +
       "Digite uma das opções abaixo:\n" +
-      "*1.* - *HORÁRIOS* — Dias e horários dos cultos\n" +
-      "*2.* - *ENDEREÇO* — Endereço e localização no mapa\n" +
-      "*3.* - *CÉLULAS* — Células ativas e horários\n" +
-      "*4.* - *ORAR <seu pedido>* — Enviar pedido de oração\n" +
-      "*5.* - *PRESENÇA <código>* — Confirmar presença no culto\n\n" +
+      "*1.*  *HORÁRIOS* — Dias e horários dos cultos\n" +
+      "*2.*  *ENDEREÇO* — Endereço e localização no mapa\n" +
+      "*3.*  *CÉLULAS* — Células ativas e horários\n" +
+      "*4.*  *ORAR <seu pedido>* — Enviar pedido de oração\n" +
+      "*5.*  *PRESENÇA <código>* — Confirmar presença no culto\n\n" +
       "_Membros escalados também podem digitar *MINHAS ESCALAS*, *CONFIRMO* ou *RECUSO <motivo>*._"
     );
     return;
@@ -934,10 +941,15 @@ async function processarMensagemRecebidaBot(msg) {
       await responder("No momento não há células listadas. Fale com nossa equipe para mais informações.");
       return;
     }
-    const linhas = celulas.map(
-      (c) => `• *${c.nome}* — ${[c.dia_semana, c.horario, c.bairro].filter(Boolean).join(" · ") || "Horário a confirmar"}`
-    );
-    await responder(`*Células MIB Church*\n\n${linhas.join("\n")}\n\n_Venha participar de uma célula perto de você!_`);
+    const linhas = celulas.map((c) => {
+      const dia = String(c.dia_semana || "").trim();
+      const hora = formatarHorarioCelula(c.horario);
+      const bairro = String(c.bairro || "").trim();
+      const quando = dia && hora ? `${dia} às ${hora}` : (dia || (hora ? `às ${hora}` : ""));
+      const detalhes = [quando, bairro].filter(Boolean).join(" · ") || "Horário a confirmar";
+      return `• *${c.nome}* — ${detalhes}`;
+    });
+    await responder(`*Células MIB Church*\n\n${linhas.join("\n\n")}\n\n_Venha participar de uma célula perto de você!_`);
     return;
   }
 

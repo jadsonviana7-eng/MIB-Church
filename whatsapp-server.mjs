@@ -930,24 +930,44 @@ async function processarMensagemRecebidaBot(msg) {
     return;
   }
 
-  // 4. Células (somente nome, dia, horário e bairro — sem telefones privados)
+  // 4. Células (somente nome, perfil, dia, horário e bairro — sem telefones privados)
   if (norm === "celulas" || norm === "celula" || (menuRecente && norm === "3")) {
     const { data: celulas } = await supabase
       .from("celulas")
-      .select("nome, dia_semana, horario, bairro")
+      .select("nome, dia_semana, horario, bairro, genero, faixa_etaria, status, excluida")
       .order("nome", { ascending: true })
-      .limit(20);
-    if (!celulas || celulas.length === 0) {
+      .limit(30);
+
+    const celulasAtivas = (celulas || []).filter(
+      (c) => !c?.excluida && !["inativa", "excluida", "encerrada"].includes(String(c?.status || "ativa").toLowerCase())
+    );
+
+    if (celulasAtivas.length === 0) {
       await responder("No momento não há células listadas. Fale com nossa equipe para mais informações.");
       return;
     }
-    const linhas = celulas.map((c) => {
+
+    const normalizarFaixa = (f) => {
+      const s = String(f || "").trim();
+      if (!s) return "";
+      if (/^criancas$/i.test(s)) return "Crianças";
+      return s;
+    };
+
+    const linhas = celulasAtivas.map((c) => {
       const dia = String(c.dia_semana || "").trim();
       const hora = formatarHorarioCelula(c.horario);
       const bairro = String(c.bairro || "").trim();
-      const quando = dia && hora ? `${dia} às ${hora}` : (dia || (hora ? `às ${hora}` : ""));
-      const detalhes = [quando, bairro].filter(Boolean).join(" · ") || "Horário a confirmar";
-      return `• *${c.nome}* — ${detalhes}`;
+      const genero = String(c.genero || "").trim();
+      const faixa = normalizarFaixa(c.faixa_etaria);
+
+      const quando = dia && hora ? `${dia} às ${hora}` : (dia || (hora ? `às ${hora}` : "Horário a confirmar"));
+      const subLinhas = [];
+      if (faixa) subLinhas.push(` • Faixa etária: ${faixa}`);
+      if (quando) subLinhas.push(` • Dia e hora: ${quando}`);
+      if (bairro) subLinhas.push(` • Local: ${bairro}`);
+
+      return `*${c.nome}*${genero ? ` (${genero})` : ""}\n${subLinhas.join("\n")}`;
     });
     await responder(`*Células MIB Church*\n\n${linhas.join("\n\n")}\n\n_Venha participar de uma célula perto de você!_`);
     return;

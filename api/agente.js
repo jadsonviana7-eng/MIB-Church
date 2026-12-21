@@ -103,11 +103,15 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
               required: false,
               schema: { type: 'string' },
               description:
-                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo, frequencia_cultos (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos (whatsapp)'
+                'Ex.: status, monitoramento (sistema); listar, aniversariantes, resumo, frequencia_cultos (pessoas); listar, reunioes, estudos (celulas); ministerios, escalas, repertorio (ministerial); resumo, cursos, alunos, aulas, avaliacoes (escolas); eventos, avisos (agenda); oracoes, visitantes (utilitarios); vaquinhas, beneficiarios (social); status, grupos, mensagens_recebidas (whatsapp)'
             },
             { name: 'busca', in: 'query', schema: { type: 'string' } },
             { name: 'turma_id', in: 'query', schema: { type: 'string' }, description: 'Opcional: filtra alunos, aulas ou avaliações por turma.' },
-            { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento.' },
+            { name: 'desde', in: 'query', schema: { type: 'string' }, description: 'Data/hora ISO para filtrar novidades no monitoramento ou mensagens_recebidas.' },
+            { name: 'apenas_nao_lidas', in: 'query', schema: { type: 'string' }, description: 'Em whatsapp/mensagens_recebidas: "1" para retornar apenas mensagens com lida_pela_ester=false.' },
+            { name: 'apenas_nao_respondidas', in: 'query', schema: { type: 'string' }, description: 'Em whatsapp/mensagens_recebidas: "1" para filtrar apenas respondida=false.' },
+            { name: 'telefone', in: 'query', schema: { type: 'string' }, description: 'Opcional: filtra mensagens_recebidas por número remetente.' },
+            { name: 'incluir_grupos', in: 'query', schema: { type: 'string' }, description: 'Em whatsapp/mensagens_recebidas: "1" para incluir grupos (por padrão só individuais).' },
             { name: 'horas', in: 'query', schema: { type: 'integer', default: 2 }, description: 'Janela de horas retroativa para monitoramento (padrão 2h).' },
             { name: 'limite', in: 'query', schema: { type: 'integer', default: 25 } },
             {
@@ -153,7 +157,7 @@ function gerarEspecificacaoOpenAPI(baseUrl = '') {
                     dados: {
                       type: 'object',
                       description:
-                        'Para modulo=whatsapp: acao=enviar ou enviar_midia (envie "telefone"/"pessoa_id"/"grupo_jid" + "mensagem" ou "tipo": "imagem"|"audio"|"voz"|"pdf"|"video" + "url"/"base64"); acao=enviar_localizacao ("telefone"/"grupo_jid", opcional latitude/longitude); acao=enviar_enquete ("telefone"/"grupo_jid", "pergunta", "opcoes"); acao=enviar_aniversariantes_hoje. Para lote (até 20): array "mensagens".'
+                        'Para modulo=whatsapp: acao=enviar ou enviar_midia (envie "telefone"/"pessoa_id"/"grupo_jid" + "mensagem" ou "tipo": "imagem"|"audio"|"voz"|"pdf"|"video" + "url"/"base64", opcional "responder_a" com message_id original); acao=marcar_mensagem ("id" ou "ids", "lida_pela_ester", "respondida", "resposta_texto"); acao=enviar_localizacao; acao=enviar_enquete; acao=enviar_aniversariantes_hoje. Para lote (até 20): array "mensagens".'
                     }
                   }
                 }
@@ -708,6 +712,57 @@ async function executarLeituraModulo(supabase, modulo, acao, query, env = {}) {
     }
 
     case 'whatsapp': {
+      if (acao === 'mensagens_recebidas') {
+        const limiteMsg = Math.max(1, Math.min(100, Number(query?.limite) || 25));
+        const apenasNaoLidas = ['1', 'true', 'sim'].includes(String(query?.apenas_nao_lidas || '').toLowerCase());
+        const apenasNaoRespondidas = ['1', 'true', 'sim'].includes(String(query?.apenas_nao_respondidas || '').toLowerCase());
+        const incluirGrupos = ['1', 'true', 'sim'].includes(String(query?.incluir_grupos || '').toLowerCase());
+        const telFiltroDigits = String(query?.telefone || '').replace(/\D/g, '');
+
+        let reqInbox = supabase
+          .from('whatsapp_mensagens_recebidas')
+          .select(
+            'id, message_id, telefone, nome_contato, pessoa_id, grupo_jid, grupo_nome, tipo, texto, midia_url, recebida_em, lida_pela_ester, respondida, respondida_por, ia_categoria, ia_sugestao_resposta, resposta_texto, respondida_em'
+          )
+          .order('recebida_em', { ascending: false })
+          .limit(limiteMsg);
+
+        if (query?.desde) {
+          const dtDesde = new Date(String(query.desde));
+          if (!Number.isNaN(dtDesde.getTime())) {
+            reqInbox = reqInbox.gt('recebida_em', dtDesde.toISOString());
+          }
+        }
+        if (apenasNaoLidas) {
+          reqInbox = reqInbox.eq('lida_pela_ester', false);
+        }
+        if (apenasNaoRespondidas) {
+          reqInbox = reqInbox.eq('respondida', false);
+        }
+        if (!incluirGrupos) {
+          reqInbox = reqInbox.is('grupo_jid', null);
+        }
+        if (telFiltroDigits.length >= 4) {
+          reqInbox = reqInbox.ilike('telefone', `%${telFiltroDigits.slice(-8)}%`);
+        }
+
+        const { data: msgs, error: errInbox } = await reqInbox;
+        if (errInbox) {
+          if (/whatsapp_mensagens_recebidas|42P01|does not exist|Could not find the table/i.test(String(errInbox.message || ''))) {
+            throw Object.assign(
+              new Error('Tabela whatsapp_mensagens_recebidas ainda não criada. Execute supabase/add-whatsapp-mensagens-recebidas.sql no Supabase.'),
+              { statusCode: 503 }
+            );
+          }
+          throw errInbox;
+        }
+
+        return {
+          total: (msgs || []).length,
+          mensagens: msgs || []
+        };
+      }
+
       const { data: row, error } = await supabase
         .from('whatsapp_bridge_mib')
         .select('bridge_status, pending_cmd, config, updated_at')
@@ -968,7 +1023,8 @@ async function prepararItensEnvioWhatsApp(supabase, dados = {}) {
       base64,
       fileName,
       mimetype,
-      ptt: isPtt
+      ptt: isPtt,
+      responderA: item?.responder_a || item?.responderA || dados?.responder_a || dados?.responderA || null
     });
   }
 
@@ -1130,10 +1186,68 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
         'enviar_pdf',
         'enviar_localizacao',
         'enviar_enquete',
-        'enviar_aniversariantes_hoje'
+        'enviar_aniversariantes_hoje',
+        'marcar_mensagem'
       ];
       if (acao && !acoesValidas.includes(acao)) {
         throw Object.assign(new Error(`Ação '${acao}' não suportada no módulo whatsapp.`), { statusCode: 400 });
+      }
+
+      if (acao === 'marcar_mensagem') {
+        const idsLista = Array.isArray(dados?.ids)
+          ? dados.ids.filter(Boolean).map(String)
+          : (dados?.id ? [String(dados.id)] : []);
+        const msgIdAlvo = dados?.message_id ? String(dados.message_id) : '';
+
+        if (idsLista.length === 0 && !msgIdAlvo) {
+          throw Object.assign(
+            new Error('Informe dados.id (ou dados.ids / dados.message_id) para marcar a mensagem.'),
+            { statusCode: 400 }
+          );
+        }
+
+        const patch = {};
+        if (dados?.lida_pela_ester !== undefined) {
+          patch.lida_pela_ester = Boolean(dados.lida_pela_ester);
+        } else {
+          patch.lida_pela_ester = true;
+        }
+        if (dados?.respondida !== undefined) {
+          patch.respondida = Boolean(dados.respondida);
+          if (patch.respondida) {
+            patch.respondida_em = dados?.respondida_em || new Date().toISOString();
+            patch.respondida_por = dados?.respondida_por || 'ester';
+          }
+        }
+        if (dados?.resposta_texto !== undefined) {
+          patch.resposta_texto = dados.resposta_texto ? String(dados.resposta_texto).slice(0, 2000) : null;
+        }
+
+        let queryUp = supabase.from('whatsapp_mensagens_recebidas').update(patch);
+        if (idsLista.length > 0) {
+          queryUp = queryUp.in('id', idsLista);
+        } else {
+          queryUp = queryUp.eq('message_id', msgIdAlvo);
+        }
+
+        const { data: atualizadas, error: errUp } = await queryUp.select('id, lida_pela_ester, respondida');
+        if (errUp) {
+          if (/whatsapp_mensagens_recebidas|42P01|does not exist|Could not find the table/i.test(String(errUp.message || ''))) {
+            throw Object.assign(
+              new Error('Tabela whatsapp_mensagens_recebidas ainda não criada. Execute supabase/add-whatsapp-mensagens-recebidas.sql no Supabase.'),
+              { statusCode: 503 }
+            );
+          }
+          throw errUp;
+        }
+        if (!atualizadas || atualizadas.length === 0) {
+          throw Object.assign(new Error('Mensagem não encontrada na caixa de entrada.'), { statusCode: 404 });
+        }
+
+        return {
+          id: atualizadas[0]?.id || null,
+          total_atualizadas: atualizadas.length
+        };
       }
 
       // 1. Verifica ponte Supabase (whatsapp_bridge_mib) e URL pública salva na config/env
@@ -1296,9 +1410,10 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
                   caption: item.caption || undefined,
                   fileName: item.fileName || undefined,
                   mimetype: item.mimetype || undefined,
-                  ptt: item.ptt
+                  ptt: item.ptt,
+                  responderA: item.responderA || undefined
                 }
-              : { phone: item.phone, text: item.text };
+              : { phone: item.phone, text: item.text, responderA: item.responderA || undefined };
 
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 8500);
@@ -1396,6 +1511,7 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
               fileName: item.fileName || undefined,
               mimetype: item.mimetype || undefined,
               ptt: item.ptt,
+              responderA: item.responderA || undefined,
               status: 'pending',
               createdAt: Date.now()
             }
@@ -1404,6 +1520,7 @@ async function executarEscritaModulo(supabase, modulo, acao, dados = {}, env = p
               action: 'send-message',
               phone: item.phone,
               text: item.text,
+              responderA: item.responderA || undefined,
               status: 'pending',
               createdAt: Date.now()
             };

@@ -251,6 +251,40 @@ Quando o Pastor/Admin pedir para enviar mensagens aos membros (ou aprovar um env
 }
 ```
 
+### 6.6 Caixa de Entrada do WhatsApp Oficial (Ler e Responder com Aprovação Pastoral)
+- **Listar mensagens recebidas no número oficial da igreja:**
+  - **GET** `https://<SEU-DOMINIO-VERCEL>/api/agente?modulo=whatsapp&acao=mensagens_recebidas&apenas_nao_lidas=1`
+  - Parâmetros opcionais: `desde=<ISO 8601>`, `apenas_nao_lidas=1`, `apenas_nao_respondidas=1`, `limite=<1..100>`, `telefone=<numero>`, `incluir_grupos=1`.
+  - Campos importantes de cada item em `mensagens`: `id`, `message_id`, `telefone`, `nome_contato`, `pessoa_id`, `tipo` (`texto`, `audio`, `imagem`, etc.), `texto` (já inclui transcrição automática de áudios quando o Gemini estiver ativo), `recebida_em`, `lida_pela_ester`, `respondida`, `respondida_por` (`bot_comando` | `gemini_auto` | `ester` | `null`), `ia_categoria`, `ia_sugestao_resposta` e `resposta_texto`.
+  - **Regra híbrida:** se `respondida === true`, o servidor/Gemini já respondeu em tempo real — **não responda novamente**; use apenas para acompanhar/resumir se o Pastor pedir. Se `respondida === false`, prepare uma sugestão e peça aprovação do Pastor no WhatsApp pessoal antes de responder.
+- **Responder citando a mensagem original (opcional `responder_a`):**
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "enviar",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "telefone": "55829xxxxxxxx",
+    "mensagem": "Shalom! Aqui é a assistente do Pr. Jadson...",
+    "responder_a": "3EB0..."
+  }
+}
+```
+- **Marcar mensagem como lida / respondida após tratar (`acao: "marcar_mensagem"`):**
+```json
+{
+  "modulo": "whatsapp",
+  "acao": "marcar_mensagem",
+  "telefone_remetente": "<TELEFONE_DO_PASTOR>",
+  "dados": {
+    "id": "<UUID_DA_LINHA>",
+    "lida_pela_ester": true,
+    "respondida": true,
+    "resposta_texto": "texto que foi enviado"
+  }
+}
+```
+
 ### Regras de Uso Responsável
 - Nunca dispare mensagens em massa sem solicitação ou regra autorizada pelo Pastor/Admin.
 - Prefira envios em **grupos oficiais** ou contatos com histórico prévio para evitar bloqueio temporário (`erro 463`).

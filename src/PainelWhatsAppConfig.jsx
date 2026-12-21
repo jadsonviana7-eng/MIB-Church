@@ -590,20 +590,109 @@ export default function PainelWhatsAppConfig() {
                   />
                 </div>
 
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                      Longitude do Templo (Opcional p/ Mapa)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.botLongitude || ''}
+                      onChange={(e) => setConfig((prev) => ({ ...prev, botLongitude: e.target.value }))}
+                      placeholder="Ex: -36.2219"
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+                    />
+                  </div>
+                </div>
+              )}
+
+            {/* Caixa de Entrada (Ester) + Modo Híbrido Gemini (Tempo Real) */}
+            <div className="pt-3 border-t border-slate-100 dark:border-[#24334f] space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Sparkles size={15} className="text-indigo-500" />
+                <h5 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                  Caixa de Entrada para Ester &amp; Gemini Híbrido (Tempo Real)
+                </h5>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.salvarCaixaEntradaWhatsapp !== false}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, salvarCaixaEntradaWhatsapp: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-blue-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Salvar Mensagens Recebidas para a Ester</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Libera leitura via <code>mensagens_recebidas</code> e marcação na API do agente (retém por 90 dias).
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.botTranscreverAudioGemini !== false}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botTranscreverAudioGemini: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-indigo-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Transcrever Áudios Recebidos (Gemini)</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Converte áudios em texto na RAM e salva só o texto (requer <code>GEMINI_API_KEY</code> no Render; 0 MB no Storage).
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-indigo-200/80 dark:border-indigo-800/40 bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.botIaGeminiHibrido)}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botIaGeminiHibrido: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-indigo-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Modo Híbrido: Gemini responde dúvidas simples em tempo real
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Horários, endereço, células e eventos saem na hora; assuntos pastorais ou pessoais ficam aguardando a Ester pedir sua aprovação. Pausa por 4h se você responder no aparelho.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-[#24334f] bg-slate-50/50 dark:bg-[#0f172a]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.salvarMensagensGrupos)}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, salvarMensagensGrupos: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded text-slate-600 cursor-pointer"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">Incluir Grupos na Caixa de Entrada</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Desmarcado por padrão para economizar o plano gratuito do Supabase.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              {Boolean(config.botIaGeminiHibrido) && (
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                    Longitude do Templo (Opcional p/ Mapa)
+                    Orientações Extras para a IA (Opcional)
                   </label>
-                  <input
-                    type="text"
-                    value={config.botLongitude || ''}
-                    onChange={(e) => setConfig((prev) => ({ ...prev, botLongitude: e.target.value }))}
-                    placeholder="Ex: -36.2219"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  <textarea
+                    rows={2}
+                    value={config.botIaInstrucoesExtras || ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, botIaInstrucoesExtras: e.target.value }))}
+                    placeholder="Ex: Culto das Luzes neste domingo às 18h, entrada gratuita. Estacionamento ao lado do templo."
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500/40"
                   />
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="flex justify-end">

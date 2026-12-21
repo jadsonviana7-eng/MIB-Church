@@ -18,6 +18,12 @@ export const DEFAULT_WHATSAPP_CONFIG = {
   botRecepcaoAtivo: false,
   botConfirmarEscala: true,
   botPedidosOracao: true,
+  botPresencaCulto: true,
+  salvarCaixaEntradaWhatsapp: true,
+  salvarMensagensGrupos: false,
+  botTranscreverAudioGemini: true,
+  botIaGeminiHibrido: false,
+  botIaInstrucoesExtras: '',
   botHorarioCultos: 'Domingos às 18h e Quintas às 19h30',
   botLatitude: '',
   botLongitude: ''

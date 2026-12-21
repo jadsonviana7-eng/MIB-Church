@@ -7,7 +7,8 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
-  Browsers
+  Browsers,
+  downloadMediaMessage
 } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import pino from "pino";
@@ -43,6 +44,7 @@ loadEnvFile(path.join(__dirname, ".env"));
 const PORT = Number(process.env.WA_PORT || process.env.PORT || 3001);
 const AUTH_DIR = path.join(__dirname, "whatsapp_auth_session");
 const BRIDGE_TABLE = "whatsapp_bridge_mib";
+const INBOX_TABLE = "whatsapp_mensagens_recebidas";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
 const SUPABASE_KEY =
@@ -60,6 +62,8 @@ let isReconnecting = false;
 let isProcessingBridge = false;
 let authBackupTimer = null;
 const recentSentMessages = new Map();
+const recentIncomingEnvelopes = new Map(); // { messageId -> WAMessage } para reply citado (responder_a)
+const pausaHumanoPorJid = new Map(); // { remoteJid -> expiresAt } pausa IA quando pastor responde no aparelho
 const recentDeliveryEvents = [];
 const pendingAckWaiters = new Map();
 const processedIncomingMsgIds = new Set();
@@ -68,6 +72,8 @@ const incomingPresencaState = new Map(); // { jid -> { sessaoId, codigo, titulo,
 const incomingRateLimit = new Map(); // { jid -> lastReplyTs }
 let cachedBridgeConfig = { data: {}, fetchedAt: 0 };
 let groupsCache = { items: [], fetchedAt: 0 };
+let cacheContextoPublicoGemini = { texto: "", fetchedAt: 0 };
+let ultimaLimpezaInboxTs = 0;
 
 function getHojeBrasiliaISO(offsetDays = 0) {
   const d = new Date();
@@ -430,7 +436,7 @@ async function sendPdfDocumentToPhone({ phone, fileName, caption, pdfBase64, mim
   return { jid, verified, messageId };
 }
 
-async function sendTextMessageToPhone({ phone, text }) {
+async function sendTextMessageToPhone({ phone, text, responderA = null, responder_a = null }) {
   if (connectionStatus !== "connected" || !sock) {
     throw new Error("O WhatsApp não está conectado. Vá em Configurações → WhatsApp Automático e conecte.");
   }
@@ -439,7 +445,13 @@ async function sendTextMessageToPhone({ phone, text }) {
   }
 
   const { jid, verified } = await resolveWhatsAppJid(phone);
-  const sentMsg = await sock.sendMessage(jid, { text: String(text) });
+  const refMsgId = responderA || responder_a;
+  const quotedMsg = refMsgId ? recentIncomingEnvelopes.get(String(refMsgId)) : null;
+  const sentMsg = await sock.sendMessage(
+    jid,
+    { text: String(text) },
+    quotedMsg ? { quoted: quotedMsg } : undefined
+  );
   registrarMensagemEnviadaCache(sentMsg);
 
   const messageId = sentMsg?.key?.id || null;
@@ -586,6 +598,8 @@ async function sendMediaMessageToPhone({
   fileName = "",
   mimetype = "",
   ptt = false,
+  responderA = null,
+  responder_a = null,
   resolvedMediaCache = null
 }) {
   if (connectionStatus !== "connected" || !sock) {
@@ -615,7 +629,13 @@ async function sendMediaMessageToPhone({
     };
   }
 
-  const sentMsg = await sock.sendMessage(jid, msgPayload);
+  const refMsgId = responderA || responder_a;
+  const quotedMsg = refMsgId ? recentIncomingEnvelopes.get(String(refMsgId)) : null;
+  const sentMsg = await sock.sendMessage(
+    jid,
+    msgPayload,
+    quotedMsg ? { quoted: quotedMsg } : undefined
+  );
   registrarMensagemEnviadaCache(sentMsg);
 
   const messageId = sentMsg?.key?.id || null;
@@ -728,16 +748,21 @@ async function sendPollToPhone({ phone, question, options = [], multiple = false
 
 async function resolverTelefoneRemetenteIncoming(msg) {
   const remoteJid = String(msg?.key?.remoteJid || "");
-  const alt = String(msg?.key?.remoteJidAlt || "");
-  if (alt.endsWith("@s.whatsapp.net")) {
-    return alt.split("@")[0].split(":")[0];
+  const ehGrupo = remoteJid.endsWith("@g.us");
+  const jidAlvo = ehGrupo
+    ? String(msg?.key?.participantAlt || msg?.key?.participant || "")
+    : String(msg?.key?.remoteJidAlt || remoteJid);
+
+  if (jidAlvo.endsWith("@s.whatsapp.net")) {
+    return jidAlvo.split("@")[0].split(":")[0];
   }
-  if (remoteJid.endsWith("@s.whatsapp.net")) {
+  if (remoteJid.endsWith("@s.whatsapp.net") && !ehGrupo) {
     return remoteJid.split("@")[0].split(":")[0];
   }
-  if (remoteJid.endsWith("@lid") && sock?.signalRepository?.lidMapping?.getPNForLID) {
+  const lidAlvo = ehGrupo ? String(msg?.key?.participant || "") : remoteJid;
+  if (lidAlvo.endsWith("@lid") && sock?.signalRepository?.lidMapping?.getPNForLID) {
     try {
-      const pn = await sock.signalRepository.lidMapping.getPNForLID(remoteJid);
+      const pn = await sock.signalRepository.lidMapping.getPNForLID(lidAlvo);
       if (pn) return String(pn).split("@")[0].split(":")[0];
     } catch (_) { }
   }
@@ -818,25 +843,334 @@ async function buscarFamiliaresParaBotWhatsApp(pessoa) {
   return (membros || []).filter((m) => String(m.status || "ativo").toLowerCase() !== "excluido");
 }
 
-function extrairTextoMensagemRecebida(msg) {
-  const m = msg?.message || {};
-  return String(
-    m.conversation ||
-    m.extendedTextMessage?.text ||
-    m.imageMessage?.caption ||
-    m.videoMessage?.caption ||
-    m.buttonsResponseMessage?.selectedDisplayText ||
+function extrairConteudoMensagemRecebida(msg) {
+  let raw = msg?.message || {};
+  if (raw.ephemeralMessage?.message) raw = raw.ephemeralMessage.message;
+  if (raw.viewOnceMessage?.message) raw = raw.viewOnceMessage.message;
+  if (raw.viewOnceMessageV2?.message) raw = raw.viewOnceMessageV2.message;
+  if (raw.documentWithCaptionMessage?.message) raw = raw.documentWithCaptionMessage.message;
+
+  const texto = String(
+    raw.conversation ||
+    raw.extendedTextMessage?.text ||
+    raw.imageMessage?.caption ||
+    raw.videoMessage?.caption ||
+    raw.documentMessage?.caption ||
+    raw.buttonsResponseMessage?.selectedDisplayText ||
+    raw.listResponseMessage?.title ||
     ""
   ).trim();
+
+  if (raw.conversation || raw.extendedTextMessage || raw.buttonsResponseMessage || raw.listResponseMessage) {
+    return { tipo: "texto", texto };
+  }
+  if (raw.audioMessage) {
+    return {
+      tipo: "audio",
+      texto: texto || "",
+      audioMime: String(raw.audioMessage.mimetype || "audio/ogg; codecs=opus").split(";")[0].trim(),
+      audioSeconds: Number(raw.audioMessage.seconds || 0)
+    };
+  }
+  if (raw.imageMessage) return { tipo: "imagem", texto };
+  if (raw.documentMessage) {
+    return {
+      tipo: "documento",
+      texto: texto || (raw.documentMessage.fileName ? `[Documento: ${raw.documentMessage.fileName}]` : "")
+    };
+  }
+  if (raw.videoMessage) return { tipo: "video", texto };
+  if (raw.locationMessage || raw.liveLocationMessage) {
+    const loc = raw.locationMessage || raw.liveLocationMessage;
+    return {
+      tipo: "localizacao",
+      texto: texto || `[Localização: ${loc?.degreesLatitude ?? ""}, ${loc?.degreesLongitude ?? ""}]`
+    };
+  }
+  if (raw.contactMessage || raw.contactsArrayMessage) {
+    return {
+      tipo: "contato",
+      texto: texto || String(raw.contactMessage?.displayName || "[Contato compartilhado]")
+    };
+  }
+  return { tipo: texto ? "texto" : "outro", texto };
+}
+
+function registrarEnvelopeRecebidoCache(msg) {
+  const id = msg?.key?.id;
+  if (!id) return;
+  recentIncomingEnvelopes.set(String(id), msg);
+  if (recentIncomingEnvelopes.size > 300) {
+    const oldest = recentIncomingEnvelopes.keys().next().value;
+    if (oldest) recentIncomingEnvelopes.delete(oldest);
+  }
+}
+
+function obterChaveGeminiEnv() {
+  return String(process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+}
+
+async function chamarGeminiTextoJson({ parts, responseMimeType = "text/plain", temperature = 0.25 }) {
+  const apiKey = obterChaveGeminiEnv();
+  if (!apiKey) return null;
+
+  const modelos = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash", "gemini-2.5-flash"];
+  for (const modelo of modelos) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+        {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: { temperature, responseMimeType }
+          })
+        }
+      );
+      if (!resp.ok) {
+        if ([404, 429, 503].includes(resp.status)) continue;
+        return null;
+      }
+      const data = await resp.json().catch(() => null);
+      const out = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+      if (out) return out;
+    } catch {
+      // tenta próximo modelo fallback
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+async function transcreverAudioRecebidoGemini(msg, audioMime = "audio/ogg") {
+  if (!obterChaveGeminiEnv() || !sock) return null;
+  try {
+    const buf = await downloadMediaMessage(
+      msg,
+      "buffer",
+      {},
+      { logger: pino({ level: "silent" }), reuploadRequest: sock.updateMediaMessage }
+    );
+    if (!buf || buf.byteLength === 0 || buf.byteLength > 4 * 1024 * 1024) return null;
+    const transcricao = await chamarGeminiTextoJson({
+      parts: [
+        { inlineData: { mimeType: audioMime || "audio/ogg", data: buf.toString("base64") } },
+        {
+          text: "Transcreva fielmente em português brasileiro este áudio de WhatsApp enviado para a igreja. Retorne apenas a transcrição em texto limpo, sem comentários adicionais."
+        }
+      ],
+      responseMimeType: "text/plain",
+      temperature: 0.1
+    });
+    return transcricao ? transcricao.slice(0, 2000) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function obterContextoPublicoIgrejaGemini(cfg = {}) {
+  if (!supabase) return "";
+  if (cacheContextoPublicoGemini.texto && Date.now() - cacheContextoPublicoGemini.fetchedAt < 180000) {
+    return cacheContextoPublicoGemini.texto;
+  }
+
+  try {
+    const hoje = getHojeBrasiliaISO();
+    const [{ data: igr }, { data: celulas }, { data: eventos }] = await Promise.all([
+      supabase.from("dados_igreja").select("nome_igreja, endereco, numero, bairro, cidade, estado").eq("id", 1).maybeSingle(),
+      supabase.from("celulas").select("nome, dia_semana, horario, bairro, genero, faixa_etaria, status, excluida").order("nome").limit(25),
+      supabase.from("eventos_ministeriais").select("titulo, data_evento, local, descricao").eq("publicado", true).gte("data_evento", hoje).order("data_evento", { ascending: true }).limit(8)
+    ]);
+
+    const nomeIgreja = igr?.nome_igreja || "MIB Church (Igreja Batista Betesda Mundaú)";
+    const endTexto = [igr?.endereco, igr?.numero, igr?.bairro, igr?.cidade, igr?.estado].filter(Boolean).join(", ");
+    const horariosCultos = String(cfg?.botHorarioCultos || "").trim() || "Consulte nossa programação semanal.";
+
+    const celulasTxt = (celulas || [])
+      .filter((c) => !c?.excluida && !["inativa", "excluida", "encerrada"].includes(String(c?.status || "ativa").toLowerCase()))
+      .map((c) => {
+        const hora = formatarHorarioCelula(c.horario);
+        return `- ${c.nome}: ${c.genero || ""} ${c.faixa_etaria || ""} | ${c.dia_semana || ""} ${hora ? `às ${hora}` : ""} | Bairro: ${c.bairro || "a confirmar"}`;
+      })
+      .join("\n");
+
+    const eventosTxt = (eventos || [])
+      .map((e) => `- ${e.titulo} (${formatarDataHoraEventoBrasilia(e.data_evento).label})${e.local ? ` | Local: ${e.local}` : ""}`)
+      .join("\n");
+
+    const bloco = [
+      `Igreja: ${nomeIgreja}`,
+      endTexto ? `Endereço: ${endTexto}` : "",
+      `Horários dos cultos: ${horariosCultos}`,
+      celulasTxt ? `Células ativas:\n${celulasTxt}` : "",
+      eventosTxt ? `Próximos eventos publicados:\n${eventosTxt}` : "",
+      cfg?.botIaInstrucoesExtras ? `Orientações extras da igreja:\n${String(cfg.botIaInstrucoesExtras).slice(0, 1000)}` : ""
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    cacheContextoPublicoGemini = { texto: bloco, fetchedAt: Date.now() };
+    return bloco;
+  } catch {
+    return "";
+  }
+}
+
+async function classificarEResponderComGemini({ texto, nomeContato, pessoa, cfg }) {
+  if (!obterChaveGeminiEnv() || !texto) return null;
+  const contextoPublico = await obterContextoPublicoIgrejaGemini(cfg);
+  const nomeRef = pessoa?.nome?.split(" ")[0] || (nomeContato ? nomeContato.split(" ")[0] : "");
+
+  const prompt = `Você é o atendimento digital oficial da igreja no WhatsApp. Responda com cordialidade cristã (sem exagerar em emojis) seguindo RIGOROSAMENTE estas regras:
+
+DADOS PÚBLICOS DA IGREJA (única fonte permitida):
+${contextoPublico || "MIB Church — consulte nossos cultos e células."}
+
+REMETENTE: ${nomeRef || "Visitante/Membro"}
+
+MENSAGEM RECEBIDA:
+"${String(texto).slice(0, 1500)}"
+
+REGRAS ESTRITAS:
+1. Defina "pode_responder_sozinho": true SOMENTE para saudações simples ou perguntas informativas simples cuja resposta esteja claramente nos DADOS PÚBLICOS acima (horário de cultos, endereço/como chegar, informações de células, próximos eventos publicados, agradecimentos).
+2. Defina "pode_responder_sozinho": false para QUALQUER pedido de oração, aconselhamento, assunto pastoral, questão pessoal/familiar, reclamação, solicitação ao pastor, pedido de dados privados de alguém, ou dúvida que NÃO esteja claramente respondida nos dados públicos acima. Nesse caso deixe "resposta": "".
+3. NUNCA finja ser o pastor pessoalmente; apresente-se como atendimento digital da igreja (ou equipe da igreja).
+4. NUNCA divulgue telefones ou dados pessoais de terceiros.
+
+Responda APENAS JSON válido neste formato exato:
+{"pode_responder_sozinho":false,"categoria":"pastoral_ou_pessoal","resposta":"","resumo_para_ester":"Resumo curto em 1 frase do que a pessoa precisa"}`;
+
+  const raw = await chamarGeminiTextoJson({
+    parts: [{ text: prompt }],
+    responseMimeType: "application/json",
+    temperature: 0.2
+  });
+  if (!raw) return null;
+
+  try {
+    const startIdx = raw.indexOf("{");
+    const endIdx = raw.lastIndexOf("}");
+    const jsonTxt = startIdx >= 0 && endIdx > startIdx ? raw.slice(startIdx, endIdx + 1) : raw;
+    const parsed = JSON.parse(jsonTxt);
+    return {
+      podeResponder: Boolean(parsed?.pode_responder_sozinho && String(parsed?.resposta || "").trim()),
+      categoria: parsed?.categoria === "informativa_simples" ? "informativa_simples" : "pastoral_ou_pessoal",
+      resposta: String(parsed?.resposta || "").trim().slice(0, 1200),
+      resumoEster: String(parsed?.resumo_para_ester || "").trim().slice(0, 300)
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function limparMensagensAntigasInboxSeNecessario() {
+  if (!supabase) return;
+  const agora = Date.now();
+  if (agora - ultimaLimpezaInboxTs < 6 * 60 * 60 * 1000) return;
+  ultimaLimpezaInboxTs = agora;
+  try {
+    const limite90Dias = new Date(agora - 90 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from(INBOX_TABLE).delete().lt("recebida_em", limite90Dias);
+  } catch {
+    // falha silenciosa (ex.: tabela ainda não criada no SQL Editor)
+  }
+}
+
+async function salvarMensagemRecebidaInbox({
+  msg,
+  remoteJid,
+  ehGrupo,
+  phone,
+  pessoa,
+  tipo,
+  texto
+}) {
+  if (!supabase || !msg?.key?.id) return false;
+  try {
+    let grupoNome = null;
+    if (ehGrupo && sock) {
+      const cachedGrp = (groupsCache.items || []).find((g) => g.id === remoteJid);
+      if (cachedGrp?.name) {
+        grupoNome = cachedGrp.name;
+      } else {
+        try {
+          const meta = await sock.groupMetadata(remoteJid);
+          grupoNome = meta?.subject || null;
+        } catch {
+          grupoNome = null;
+        }
+      }
+    }
+
+    const tsSec = Number(msg?.messageTimestamp || 0);
+    const recebidaEm = tsSec > 1000000000 ? new Date(tsSec * 1000).toISOString() : new Date().toISOString();
+    const nomeContato = String(msg?.pushName || pessoa?.nome || "").trim() || null;
+
+    const { error } = await supabase
+      .from(INBOX_TABLE)
+      .upsert(
+        [
+          {
+            message_id: String(msg.key.id),
+            telefone: String(phone || remoteJid.split("@")[0] || "").replace(/\D/g, "") || remoteJid,
+            nome_contato: nomeContato,
+            pessoa_id: pessoa?.id || null,
+            grupo_jid: ehGrupo ? remoteJid : null,
+            grupo_nome: grupoNome,
+            tipo: tipo || "texto",
+            texto: texto || null,
+            midia_url: null,
+            recebida_em: recebidaEm,
+            lida_pela_ester: false,
+            respondida: false
+          }
+        ],
+        { onConflict: "message_id", ignoreDuplicates: true }
+      );
+
+    if (!error) {
+      limparMensagensAntigasInboxSeNecessario();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function atualizarMensagemInboxPorMessageId(messageId, patch = {}) {
+  if (!supabase || !messageId) return;
+  try {
+    await supabase.from(INBOX_TABLE).update(patch).eq("message_id", String(messageId));
+  } catch {
+    // falha silenciosa caso a tabela ainda não exista
+  }
 }
 
 async function processarMensagemRecebidaBot(msg) {
   if (!supabase || !sock || connectionStatus !== "connected") return;
   const key = msg?.key;
-  if (!key || key.fromMe) return;
+  if (!key) return;
 
   const remoteJid = String(key.remoteJid || "");
-  if (!remoteJid || remoteJid.endsWith("@g.us") || remoteJid === "status@broadcast" || remoteJid.endsWith("@newsletter")) {
+  if (!remoteJid || remoteJid === "status@broadcast" || remoteJid.endsWith("@newsletter")) {
+    return;
+  }
+
+  // Se foi enviada manualmente do celular oficial (fromMe=true e NÃO disparada pelo nosso bot/API),
+  // pausa a IA livre nesta conversa por 4h para não atropelar atendimento humano.
+  if (key.fromMe) {
+    if (key.id && !recentSentMessages.has(key.id)) {
+      pausaHumanoPorJid.set(remoteJid, Date.now() + 4 * 60 * 60 * 1000);
+    }
     return;
   }
 
@@ -849,16 +1183,74 @@ async function processarMensagemRecebidaBot(msg) {
     }
   }
 
-  const textoOriginal = extrairTextoMensagemRecebida(msg);
-  if (!textoOriginal) return;
+  registrarEnvelopeRecebidoCache(msg);
 
+  const ehGrupo = remoteJid.endsWith("@g.us");
   const cfg = await obterConfigRemotaCached();
-  if (!cfg?.botRecepcaoAtivo) return;
+  const conteudo = extrairConteudoMensagemRecebida(msg);
+  let textoOriginal = conteudo.texto || "";
+
+  const phone = await resolverTelefoneRemetenteIncoming(msg);
+  const pessoa = !ehGrupo ? await buscarPessoaPorTelefoneSupabase(phone) : null;
+
+  // Transcrição opcional de áudio em RAM via Gemini (0 bytes no Storage)
+  if (
+    conteudo.tipo === "audio" &&
+    !textoOriginal &&
+    !ehGrupo &&
+    cfg?.botTranscreverAudioGemini !== false &&
+    Number(conteudo.audioSeconds || 0) <= 180
+  ) {
+    const transcrito = await transcreverAudioRecebidoGemini(msg, conteudo.audioMime);
+    if (transcrito) textoOriginal = transcrito;
+  }
+
+  // Salva na caixa de entrada do Supabase para a Ester ler via API (privado sempre ativo; grupos apenas se habilitado)
+  const deveSalvarInbox =
+    cfg?.salvarCaixaEntradaWhatsapp !== false &&
+    (!ehGrupo || Boolean(cfg?.salvarMensagensGrupos));
+
+  let salvoNoInbox = false;
+  if (deveSalvarInbox) {
+    salvoNoInbox = await salvarMensagemRecebidaInbox({
+      msg,
+      remoteJid,
+      ehGrupo,
+      phone,
+      pessoa,
+      tipo: conteudo.tipo,
+      texto: textoOriginal
+    });
+  }
+
+  if (ehGrupo) return;
 
   const agora = Date.now();
-  const ultimoEnvio = incomingRateLimit.get(remoteJid) || 0;
-  if (agora - ultimoEnvio < 2500) return;
+  const responder = async (texto, opcoes = {}) => {
+    incomingRateLimit.set(remoteJid, Date.now());
+    const sent = await sock.sendMessage(
+      remoteJid,
+      { text: texto },
+      opcoes.quoted ? { quoted: opcoes.quoted } : undefined
+    );
+    registrarMensagemEnviadaCache(sent);
+    registrarEventoEntrega({ tipo: "bot_reply", jid: remoteJid, messageId: sent?.key?.id || null });
 
+    if (salvoNoInbox && key.id) {
+      await atualizarMensagemInboxPorMessageId(key.id, {
+        lida_pela_ester: opcoes.marcarLidaEster !== undefined ? Boolean(opcoes.marcarLidaEster) : true,
+        respondida: true,
+        respondida_por: opcoes.respondidaPor || "bot_comando",
+        ia_categoria: opcoes.categoria || "comando_bot",
+        ...(opcoes.resumoEster ? { ia_sugestao_resposta: opcoes.resumoEster } : {}),
+        resposta_texto: String(texto).slice(0, 2000),
+        respondida_em: new Date().toISOString()
+      });
+    }
+  };
+
+  const ultimoEnvio = incomingRateLimit.get(remoteJid) || 0;
+  const emCooldown = agora - ultimoEnvio < 2500;
   const norm = textoOriginal
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -868,12 +1260,8 @@ async function processarMensagemRecebidaBot(msg) {
   const menuExpira = incomingMenuState.get(remoteJid) || 0;
   const menuRecente = agora < menuExpira;
 
-  const responder = async (texto) => {
-    incomingRateLimit.set(remoteJid, Date.now());
-    const sent = await sock.sendMessage(remoteJid, { text: texto });
-    registrarMensagemEnviadaCache(sent);
-    registrarEventoEntrega({ tipo: "bot_reply", jid: remoteJid, messageId: sent?.key?.id || null });
-  };
+  // Camada 1: Comandos estruturados do Bot (se ativo)
+  if (cfg?.botRecepcaoAtivo && !emCooldown && norm) {
 
   // 1. Menu principal
   if (/^(menu|#menu|ajuda|oi mib|comandos|opcoes)$/.test(norm)) {
@@ -1254,6 +1642,41 @@ async function processarMensagemRecebidaBot(msg) {
     await responder(
       `Aviso registrado, *${pessoa.nome.split(" ")[0]}*. Suas ${pendentes.length} escala(s) pendente(s) foram marcadas como recusadas e a liderança será notificada para substituição.`
     );
+    return;
+  }
+  } // fim da Camada 1 (cfg?.botRecepcaoAtivo)
+
+  // Camada 2: Gemini Híbrido (tempo real apenas para dúvidas simples informativas; assuntos pastorais ficam para a Ester!)
+  const pausaAte = pausaHumanoPorJid.get(remoteJid) || 0;
+  if (
+    cfg?.botIaGeminiHibrido === true &&
+    !emCooldown &&
+    agora >= pausaAte &&
+    textoOriginal.length >= 2
+  ) {
+    const analise = await classificarEResponderComGemini({
+      texto: textoOriginal,
+      nomeContato: msg?.pushName || "",
+      pessoa,
+      cfg
+    });
+
+    if (analise) {
+      if (analise.podeResponder && analise.resposta) {
+        await responder(analise.resposta, {
+          quoted: msg,
+          marcarLidaEster: false,
+          respondidaPor: "gemini_auto",
+          categoria: analise.categoria,
+          resumoEster: analise.resumoEster
+        });
+      } else if (salvoNoInbox && key.id) {
+        await atualizarMensagemInboxPorMessageId(key.id, {
+          ia_categoria: analise.categoria || "pastoral_ou_pessoal",
+          ia_sugestao_resposta: analise.resumoEster || null
+        });
+      }
+    }
   }
 }
 
@@ -1392,7 +1815,8 @@ async function pollSupabaseBridgeCommands() {
       } else if (cmd.action === "send-message") {
         resultData = await sendTextMessageToPhone({
           phone: cmd.phone,
-          text: cmd.text
+          text: cmd.text,
+          responderA: cmd.responderA || null
         });
       } else if (cmd.action === "send-media") {
         resultData = await sendMediaMessageToPhone({
@@ -1403,7 +1827,8 @@ async function pollSupabaseBridgeCommands() {
           caption: cmd.caption,
           fileName: cmd.fileName,
           mimetype: cmd.mimetype,
-          ptt: cmd.ptt
+          ptt: cmd.ptt,
+          responderA: cmd.responderA || null
         });
       } else if (cmd.action === "send-location") {
         resultData = await sendLocationToPhone({

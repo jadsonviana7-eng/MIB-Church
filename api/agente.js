@@ -2062,6 +2062,35 @@ async function executarMonitoramentoHorario(supabase, permissoes = {}, query = {
     })());
   }
 
+  // 8. WHATSAPP OFICIAL: mensagens recebidas aguardando atenção da Ester
+  if (ativo('whatsapp')) {
+    tarefas.push((async () => {
+      const { data, error } = await supabase
+        .from('whatsapp_mensagens_recebidas')
+        .select('id, message_id, telefone, nome_contato, pessoa_id, tipo, texto, recebida_em, lida_pela_ester, respondida, respondida_por, ia_categoria, ia_sugestao_resposta')
+        .eq('lida_pela_ester', false)
+        .is('grupo_jid', null)
+        .order('recebida_em', { ascending: false })
+        .limit(20);
+
+      if (error) return;
+      const lista = data || [];
+      const aguardandoResposta = lista.filter((m) => !m.respondida);
+
+      snapshot.whatsapp = {
+        nao_lidas_total: lista.length,
+        aguardando_resposta_total: aguardandoResposta.length,
+        mensagens_nao_lidas: lista
+      };
+
+      if (aguardandoResposta.length > 0) {
+        snapshot.alertas_prioritarios.push(
+          `WhatsApp Oficial: ${aguardandoResposta.length} mensagem(ns) recebida(s) aguardando resposta/aprovação pastoral.`
+        );
+      }
+    })());
+  }
+
   await Promise.all(tarefas);
   return snapshot;
 }

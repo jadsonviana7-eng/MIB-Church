@@ -8,7 +8,8 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   Browsers,
-  downloadMediaMessage
+  downloadMediaMessage,
+  extractMessageContent
 } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import pino from "pino";
@@ -843,25 +844,106 @@ async function buscarFamiliaresParaBotWhatsApp(pessoa) {
   return (membros || []).filter((m) => String(m.status || "ativo").toLowerCase() !== "excluido");
 }
 
-function extrairConteudoMensagemRecebida(msg) {
-  let raw = msg?.message || {};
-  if (raw.ephemeralMessage?.message) raw = raw.ephemeralMessage.message;
-  if (raw.viewOnceMessage?.message) raw = raw.viewOnceMessage.message;
-  if (raw.viewOnceMessageV2?.message) raw = raw.viewOnceMessageV2.message;
-  if (raw.documentWithCaptionMessage?.message) raw = raw.documentWithCaptionMessage.message;
+function desencapsularMensagemBaileys(messageObj) {
+  let raw = messageObj && typeof messageObj === "object" ? messageObj : null;
+  if (!raw) return null;
 
-  const texto = String(
+  for (let i = 0; i < 6; i++) {
+    const inner =
+      raw?.ephemeralMessage?.message ||
+      raw?.viewOnceMessage?.message ||
+      raw?.viewOnceMessageV2?.message ||
+      raw?.viewOnceMessageV2Extension?.message ||
+      raw?.documentWithCaptionMessage?.message ||
+      raw?.deviceSentMessage?.message ||
+      raw?.editedMessage?.message ||
+      raw?.botInvokeMessage?.message ||
+      raw?.associatedChildMessage?.message ||
+      raw?.protocolMessage?.editedMessage ||
+      null;
+
+    if (!inner || typeof inner !== "object") break;
+    raw = inner;
+  }
+
+  try {
+    const extracted = extractMessageContent(raw);
+    if (extracted && typeof extracted === "object") {
+      raw = extracted;
+    }
+  } catch {
+    // mantém raw já desencapsulado
+  }
+  return raw;
+}
+
+function extrairTextoRecursivoFallback(obj, depth = 0) {
+  if (!obj || typeof obj !== "object" || depth > 5) return "";
+  if (typeof obj.conversation === "string" && obj.conversation.trim()) {
+    return obj.conversation.trim();
+  }
+  if (typeof obj.extendedTextMessage?.text === "string" && obj.extendedTextMessage.text.trim()) {
+    return obj.extendedTextMessage.text.trim();
+  }
+  if (typeof obj.text === "string" && obj.text.trim() && !obj.url && !obj.mimetype) {
+    return obj.text.trim();
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === "contextInfo" || k === "messageContextInfo" || k === "quotedMessage") continue;
+    if (v && typeof v === "object") {
+      const achado = extrairTextoRecursivoFallback(v, depth + 1);
+      if (achado) return achado;
+    }
+  }
+  return "";
+}
+
+function extrairConteudoMensagemRecebida(msg) {
+  const raw = desencapsularMensagemBaileys(msg?.message);
+  if (!raw || typeof raw !== "object") {
+    return { tipo: "ignorar", texto: "", ignorar: true };
+  }
+
+  const chavesRelevantes = Object.keys(raw).filter(
+    (k) =>
+      k !== "messageContextInfo" &&
+      k !== "senderKeyDistributionMessage" &&
+      k !== "reactionMessage" &&
+      k !== "encReactionMessage"
+  );
+
+  // Stubs sem conteúdo (ex.: pré-chave Signal antes de decriptar ou reação/protocolo não-edição)
+  if (chavesRelevantes.length === 0) {
+    return { tipo: "ignorar", texto: "", ignorar: true };
+  }
+  if (chavesRelevantes.length === 1 && raw.protocolMessage && !raw.protocolMessage.editedMessage) {
+    return { tipo: "ignorar", texto: "", ignorar: true };
+  }
+
+  const textoDireto = String(
     raw.conversation ||
     raw.extendedTextMessage?.text ||
     raw.imageMessage?.caption ||
     raw.videoMessage?.caption ||
     raw.documentMessage?.caption ||
     raw.buttonsResponseMessage?.selectedDisplayText ||
+    raw.templateButtonReplyMessage?.selectedDisplayText ||
     raw.listResponseMessage?.title ||
+    raw.listResponseMessage?.description ||
+    raw.interactiveResponseMessage?.body?.text ||
     ""
   ).trim();
 
-  if (raw.conversation || raw.extendedTextMessage || raw.buttonsResponseMessage || raw.listResponseMessage) {
+  const texto = textoDireto || extrairTextoRecursivoFallback(raw);
+
+  if (
+    typeof raw.conversation === "string" ||
+    raw.extendedTextMessage ||
+    raw.buttonsResponseMessage ||
+    raw.templateButtonReplyMessage ||
+    raw.listResponseMessage ||
+    raw.interactiveResponseMessage
+  ) {
     return { tipo: "texto", texto };
   }
   if (raw.audioMessage) {
@@ -893,7 +975,13 @@ function extrairConteudoMensagemRecebida(msg) {
       texto: texto || String(raw.contactMessage?.displayName || "[Contato compartilhado]")
     };
   }
-  return { tipo: texto ? "texto" : "outro", texto };
+
+  if (texto) {
+    return { tipo: "texto", texto };
+  }
+
+  console.warn(`[WhatsApp Inbox] Estrutura de mensagem não mapeada (chaves: ${chavesRelevantes.join(", ")})`);
+  return { tipo: "outro", texto: "" };
 }
 
 function registrarEnvelopeRecebidoCache(msg) {
@@ -1114,27 +1202,46 @@ async function salvarMensagemRecebidaInbox({
     const recebidaEm = tsSec > 1000000000 ? new Date(tsSec * 1000).toISOString() : new Date().toISOString();
     const nomeContato = String(msg?.pushName || pessoa?.nome || "").trim() || null;
 
-    const { error } = await supabase
+    // Se já existir por conta de um evento anterior sem texto (ex: retry de criptografia), preenche texto/tipo
+    const { data: existente } = await supabase
       .from(INBOX_TABLE)
-      .upsert(
-        [
-          {
-            message_id: String(msg.key.id),
-            telefone: String(phone || remoteJid.split("@")[0] || "").replace(/\D/g, "") || remoteJid,
-            nome_contato: nomeContato,
-            pessoa_id: pessoa?.id || null,
-            grupo_jid: ehGrupo ? remoteJid : null,
-            grupo_nome: grupoNome,
+      .select("id, tipo, texto")
+      .eq("message_id", String(msg.key.id))
+      .maybeSingle();
+
+    if (existente) {
+      if ((!existente.texto || existente.tipo === "outro") && (texto || (tipo && tipo !== "outro"))) {
+        await supabase
+          .from(INBOX_TABLE)
+          .update({
             tipo: tipo || "texto",
             texto: texto || null,
-            midia_url: null,
-            recebida_em: recebidaEm,
-            lida_pela_ester: false,
-            respondida: false
-          }
-        ],
-        { onConflict: "message_id", ignoreDuplicates: true }
-      );
+            ...(nomeContato ? { nome_contato: nomeContato } : {}),
+            ...(pessoa?.id ? { pessoa_id: pessoa.id } : {})
+          })
+          .eq("id", existente.id);
+      }
+      return true;
+    }
+
+    const { error } = await supabase
+      .from(INBOX_TABLE)
+      .insert([
+        {
+          message_id: String(msg.key.id),
+          telefone: String(phone || remoteJid.split("@")[0] || "").replace(/\D/g, "") || remoteJid,
+          nome_contato: nomeContato,
+          pessoa_id: pessoa?.id || null,
+          grupo_jid: ehGrupo ? remoteJid : null,
+          grupo_nome: grupoNome,
+          tipo: tipo || "texto",
+          texto: texto || null,
+          midia_url: null,
+          recebida_em: recebidaEm,
+          lida_pela_ester: false,
+          respondida: false
+        }
+      ]);
 
     if (!error) {
       limparMensagensAntigasInboxSeNecessario();
@@ -1174,6 +1281,12 @@ async function processarMensagemRecebidaBot(msg) {
     return;
   }
 
+  // Extrai conteúdo antes de marcar como processado: se for stub vazio/pré-chave sem mensagem real, aguarda o próximo evento decriptado
+  const conteudo = extrairConteudoMensagemRecebida(msg);
+  if (conteudo.ignorar) {
+    return;
+  }
+
   if (key.id && processedIncomingMsgIds.has(key.id)) return;
   if (key.id) {
     processedIncomingMsgIds.add(key.id);
@@ -1187,7 +1300,6 @@ async function processarMensagemRecebidaBot(msg) {
 
   const ehGrupo = remoteJid.endsWith("@g.us");
   const cfg = await obterConfigRemotaCached();
-  const conteudo = extrairConteudoMensagemRecebida(msg);
   let textoOriginal = conteudo.texto || "";
 
   const phone = await resolverTelefoneRemetenteIncoming(msg);
@@ -1938,7 +2050,7 @@ async function startWhatsApp(forceFresh = false) {
       }
     });
 
-    sock.ev.on("messages.update", (updates) => {
+    sock.ev.on("messages.update", async (updates) => {
       for (const u of updates || []) {
         if (u?.key?.fromMe && u?.update?.status !== undefined) {
           registrarEventoEntrega({
@@ -1949,6 +2061,16 @@ async function startWhatsApp(forceFresh = false) {
             detalhes: u.update.messageStubParameters || null
           });
           console.log(`[WhatsApp MIB] ACK msg ${u.key.id} -> status ${u.update.status} (${u.key.remoteJid})`, u.update.messageStubParameters || "");
+        } else if (u?.key && !u.key.fromMe && u?.update?.message) {
+          try {
+            await processarMensagemRecebidaBot({
+              key: u.key,
+              message: u.update.message,
+              pushName: u.pushName || u.update?.pushName
+            });
+          } catch (errUp) {
+            console.warn("[WhatsApp MIB Bot] Erro ao processar atualização de mensagem:", errUp?.message || errUp);
+          }
         }
       }
     });

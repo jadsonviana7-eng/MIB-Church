@@ -679,17 +679,45 @@ export default function PainelWhatsAppConfig() {
               </div>
 
               {Boolean(config.botIaGeminiHibrido) && (
-                <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                    Orientações Extras para a IA (Opcional)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={config.botIaInstrucoesExtras || ''}
-                    onChange={(e) => setConfig((prev) => ({ ...prev, botIaInstrucoesExtras: e.target.value }))}
-                    placeholder="Ex: Culto das Luzes neste domingo às 18h, entrada gratuita. Estacionamento ao lado do templo."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500/40"
-                  />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                        Nome da Assistente Digital
+                      </label>
+                      <input
+                        type="text"
+                        value={config.botIaNomeAssistente ?? 'Ester'}
+                        onChange={(e) => setConfig((prev) => ({ ...prev, botIaNomeAssistente: e.target.value }))}
+                        placeholder="Ex: Ester"
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                        Identidade / Como se apresentar
+                      </label>
+                      <input
+                        type="text"
+                        value={config.botIaIdentidade ?? ''}
+                        onChange={(e) => setConfig((prev) => ({ ...prev, botIaIdentidade: e.target.value }))}
+                        placeholder="Ex: assistente digital da Betesda Mundaú / MIB Church (auxiliando o Pr. Jadson)"
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                      Orientações Extras para a IA (Opcional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={config.botIaInstrucoesExtras || ''}
+                      onChange={(e) => setConfig((prev) => ({ ...prev, botIaInstrucoesExtras: e.target.value }))}
+                      placeholder="Ex: Culto das Luzes neste domingo às 18h, entrada gratuita. Estacionamento ao lado do templo."
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-slate-50 dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    />
+                  </div>
                 </div>
               )}
             </div>

@@ -23,6 +23,8 @@ export const DEFAULT_WHATSAPP_CONFIG = {
   salvarMensagensGrupos: false,
   botTranscreverAudioGemini: true,
   botIaGeminiHibrido: false,
+  botIaNomeAssistente: 'Ester',
+  botIaIdentidade: 'assistente digital da Betesda Mundaú / MIB Church (auxiliando o Pr. Jadson e a equipe pastoral)',
   botIaInstrucoesExtras: '',
   botHorarioCultos: 'Domingos às 18h e Quintas às 19h30',
   botLatitude: '',

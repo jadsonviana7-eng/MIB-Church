@@ -1224,8 +1224,18 @@ async function classificarEResponderComGemini({ texto, nomeContato, pessoa, phon
     obterHistoricoConversaInbox(phone, messageId)
   ]);
   const nomeRef = pessoa?.nome?.split(" ")[0] || (nomeContato ? nomeContato.split(" ")[0] : "");
+  const jaRespondeuAntes = /(?:^|\n)Atendimento:\s*\S/i.test(historico || "");
+  const nomeAssistente = String(cfg?.botIaNomeAssistente || "Ester").trim() || "Ester";
+  const identidadeAssistente =
+    String(cfg?.botIaIdentidade || "").trim() ||
+    "assistente digital da Betesda Mundaú / MIB Church (auxiliando o Pr. Jadson e a equipe pastoral)";
 
-  const prompt = `Você é a assistente digital em tempo real da igreja no WhatsApp oficial. Converse de forma natural, acolhedora, objetiva e cristã (sem exagerar em emojis).
+  const prompt = `Você é ${nomeAssistente}, ${identidadeAssistente}, atendendo em tempo real no WhatsApp oficial da igreja. Converse de forma natural, acolhedora, objetiva e cristã (sem exagerar em emojis).
+
+SUA IDENTIDADE:
+- Nome: ${nomeAssistente}
+- Papel: ${identidadeAssistente}
+- Se perguntarem quem está falando ("Com quem estou falando?", "Quem é você?", "É o pastor?"), apresente-se de forma natural e cordial usando esse nome e papel (deixando claro que você é a assistente digital da igreja e pode ajudar com dúvidas ou encaminhar ao Pr. Jadson quando necessário).
 
 DADOS PÚBLICOS E GUIA DO SISTEMA:
 ${contextoPublico || "MIB Church — consulte nossos cultos e células."}
@@ -1237,12 +1247,17 @@ NOVA MENSAGEM DE ${nomeRef || "Visitante/Membro"}:
 
 REGRAS ESTRITAS:
 1. Defina "pode_responder_sozinho": true e escreva uma "resposta" natural e útil sempre que a mensagem for:
-   - saudação, agradecimento, despedida ou continuação simples de conversa (ex.: "estou aguardando", "ok", "entendi");
+   - saudação, agradecimento, despedida, pergunta sobre quem está atendendo ("com quem estou falando?", "quem é você?") ou continuação simples de conversa (ex.: "estou aguardando", "ok", "entendi");
    - dúvida sobre horários, endereço, localização, células, eventos publicados ou funcionamento do App MIB Church (ex.: desbloquear estudo de célula, confirmar escala, check-in);
    - pergunta DO PRÓPRIO MEMBRO IDENTIFICADO acima sobre SUAS próprias escalas ou SUA célula (use exatamente os dados exclusivos dele acima!).
 2. Defina "pode_responder_sozinho": false SOMENTE quando exigir decisão/atenção pastoral humana: pedido de oração sem comando ORAR, aconselhamento espiritual/pessoal, conflito/reclamação, pedido financeiro, agendamento direto com o pastor, ou pergunta sobre dados privados de TERCEIROS. Nesses casos preencha "mensagem_acolhida_espera" com uma resposta breve e gentil avisando que encaminhou ao pastor/equipe pastoral para retorno em breve (nunca deixe a pessoa falando sozinha).
-3. NUNCA finja ser o pastor pessoalmente; você é o atendimento digital da igreja.
+3. NUNCA finja ser o pastor pessoalmente; deixe claro, quando pertinente ou ao se apresentar, que você é ${nomeAssistente} (${identidadeAssistente}).
 4. NUNCA invente datas/horários nem divulgue dados/telefones de terceiros.
+5. ${
+    jaRespondeuAntes
+      ? 'CONVERSA JÁ INICIADA: NÃO comece sua resposta nem "mensagem_acolhida_espera" com "Shalom", "Olá", "Oi", "Bom dia", "Boa tarde", "Boa noite" nem "Seja bem-vindo". Vá direto ao assunto de forma natural e gentil.'
+      : 'PRIMEIRA RESPOSTA: cumprimente brevemente uma única vez no início (ex.: "Shalom" ou saudação do horário).'
+  }
 
 Responda APENAS JSON válido neste formato exato:
 {"pode_responder_sozinho":true,"categoria":"informativa_simples","resposta":"","mensagem_acolhida_espera":"","resumo_para_ester":"Resumo curto em 1 frase"}`;
@@ -1254,6 +1269,18 @@ Responda APENAS JSON válido neste formato exato:
   });
   if (!raw) return null;
 
+  const limparSaudacaoRepetida = (txt) => {
+    let s = String(txt || "").trim();
+    if (!jaRespondeuAntes || !s) return s;
+    s = s
+      .replace(/^(?:shalom|ol[áa]|oi|bom dia|boa tarde|boa noite)(?:\s*,\s*[A-Za-zÀ-ÿ]+)?[!.,:\s]+/i, "")
+      .trim();
+    if (s.length > 0) {
+      s = s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    return s || String(txt || "").trim();
+  };
+
   try {
     const startIdx = raw.indexOf("{");
     const endIdx = raw.lastIndexOf("}");
@@ -1262,8 +1289,8 @@ Responda APENAS JSON válido neste formato exato:
     return {
       podeResponder: Boolean(parsed?.pode_responder_sozinho && String(parsed?.resposta || "").trim()),
       categoria: parsed?.categoria === "informativa_simples" ? "informativa_simples" : "pastoral_ou_pessoal",
-      resposta: String(parsed?.resposta || "").trim().slice(0, 1200),
-      mensagemEspera: String(parsed?.mensagem_acolhida_espera || "").trim().slice(0, 500),
+      resposta: limparSaudacaoRepetida(parsed?.resposta).slice(0, 1200),
+      mensagemEspera: limparSaudacaoRepetida(parsed?.mensagem_acolhida_espera).slice(0, 500),
       resumoEster: String(parsed?.resumo_para_ester || "").trim().slice(0, 300)
     };
   } catch {

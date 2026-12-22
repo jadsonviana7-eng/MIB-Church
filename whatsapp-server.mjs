@@ -64,7 +64,8 @@ let isProcessingBridge = false;
 let authBackupTimer = null;
 const recentSentMessages = new Map();
 const recentIncomingEnvelopes = new Map(); // { messageId -> WAMessage } para reply citado (responder_a)
-const pausaHumanoPorJid = new Map(); // { remoteJid -> expiresAt } pausa IA quando pastor responde no aparelho
+const pausaHumanoPorJid = new Map(); // { remoteJid -> expiresAt } pausa IA quando pastor responde manualmente no aparelho
+const avisoEncaminhamentoPorJid = new Map(); // { remoteJid -> expiresAt } evita repetir aviso de encaminhamento pastoral
 const recentDeliveryEvents = [];
 const pendingAckWaiters = new Map();
 const processedIncomingMsgIds = new Set();
@@ -1072,10 +1073,11 @@ async function obterContextoPublicoIgrejaGemini(cfg = {}) {
 
   try {
     const hoje = getHojeBrasiliaISO();
-    const [{ data: igr }, { data: celulas }, { data: eventos }] = await Promise.all([
+    const [{ data: igr }, { data: celulas }, { data: agendaEventos }, { data: cultosProximos }] = await Promise.all([
       supabase.from("dados_igreja").select("nome_igreja, endereco, numero, bairro, cidade, estado").eq("id", 1).maybeSingle(),
       supabase.from("celulas").select("nome, dia_semana, horario, bairro, genero, faixa_etaria, status, excluida").order("nome").limit(25),
-      supabase.from("eventos_ministeriais").select("titulo, data_evento, local, descricao").eq("publicado", true).gte("data_evento", hoje).order("data_evento", { ascending: true }).limit(8)
+      supabase.from("agenda_eventos").select("titulo, subtitulo, data_inicio, local_nome, descricao").eq("publicado", true).gte("data_inicio", hoje).order("data_inicio", { ascending: true }).limit(8),
+      supabase.from("eventos_ministeriais").select("titulo, data_evento, local, pregador").gte("data_evento", hoje).order("data_evento", { ascending: true }).limit(8)
     ]);
 
     const nomeIgreja = igr?.nome_igreja || "MIB Church (Igreja Batista Betesda Mundaú)";
@@ -1090,16 +1092,30 @@ async function obterContextoPublicoIgrejaGemini(cfg = {}) {
       })
       .join("\n");
 
-    const eventosTxt = (eventos || [])
-      .map((e) => `- ${e.titulo} (${formatarDataHoraEventoBrasilia(e.data_evento).label})${e.local ? ` | Local: ${e.local}` : ""}`)
+    const agendaTxt = (agendaEventos || [])
+      .map((e) => `- ${e.titulo}${e.subtitulo ? ` (${e.subtitulo})` : ""} · ${formatarDataHoraEventoBrasilia(e.data_inicio).label}${e.local_nome ? ` | Local: ${e.local_nome}` : ""}`)
       .join("\n");
+
+    const cultosTxt = (cultosProximos || [])
+      .map((e) => `- ${e.titulo}: ${formatarDataHoraEventoBrasilia(e.data_evento).label}${e.local ? ` | Local: ${e.local}` : ""}${e.pregador ? ` | Pregador: ${e.pregador}` : ""}`)
+      .join("\n");
+
+    const guiaSistemaMib = [
+      "Guia do App MIB Church:",
+      "- Desbloquear estudo semanal da célula: o líder acessa Células → Reuniões e salva o relatório da reunião da semana; assim que salva, o próximo estudo é liberado automaticamente (na ordem do mais antigo ainda não ministrado).",
+      "- Confirmar ou recusar escalas pelo WhatsApp: o voluntário pode digitar MINHAS ESCALAS, CONFIRMO ou RECUSO <motivo>.",
+      "- Confirmar presença no culto: apontar a câmera para o QR Code do telão ou enviar PRESENÇA <código> (e opcionalmente FAMÍLIA) neste WhatsApp.",
+      "- Enviar pedido de oração: iniciar a mensagem com ORAR seguido do pedido."
+    ].join("\n");
 
     const bloco = [
       `Igreja: ${nomeIgreja}`,
       endTexto ? `Endereço: ${endTexto}` : "",
       `Horários dos cultos: ${horariosCultos}`,
+      cultosTxt ? `Próximos cultos na agenda:\n${cultosTxt}` : "",
+      agendaTxt ? `Eventos públicos publicados:\n${agendaTxt}` : "",
       celulasTxt ? `Células ativas:\n${celulasTxt}` : "",
-      eventosTxt ? `Próximos eventos publicados:\n${eventosTxt}` : "",
+      guiaSistemaMib,
       cfg?.botIaInstrucoesExtras ? `Orientações extras da igreja:\n${String(cfg.botIaInstrucoesExtras).slice(0, 1000)}` : ""
     ]
       .filter(Boolean)
@@ -1112,34 +1128,129 @@ async function obterContextoPublicoIgrejaGemini(cfg = {}) {
   }
 }
 
-async function classificarEResponderComGemini({ texto, nomeContato, pessoa, cfg }) {
+async function obterContextoPessoalSeguroGemini(pessoa) {
+  if (!supabase || !pessoa?.id) return "";
+  try {
+    const hoje = getHojeBrasiliaISO();
+    const [{ data: escalas }, { data: celulaPessoa }, { data: celulasLider }] = await Promise.all([
+      supabase
+        .from("escalas")
+        .select("status, ministerios(nome), ministerio_funcoes(nome), eventos_ministeriais!inner(titulo, data_evento, local)")
+        .eq("pessoa_id", pessoa.id)
+        .gte("eventos_ministeriais.data_evento", hoje)
+        .limit(10),
+      pessoa.celula_id
+        ? supabase.from("celulas").select("nome, dia_semana, horario, bairro").eq("id", pessoa.celula_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase
+        .from("celulas")
+        .select("nome, dia_semana, horario, bairro")
+        .or(`lider_id.eq.${pessoa.id},co_lider_id.eq.${pessoa.id}`)
+        .limit(3)
+    ]);
+
+    const partes = [`Membro identificado pelo WhatsApp: ${pessoa.nome}`];
+
+    if (Array.isArray(celulasLider) && celulasLider.length > 0) {
+      partes.push(
+        `Célula(s) que lidera: ${celulasLider.map((c) => `${c.nome} (${c.dia_semana || ""} ${formatarHorarioCelula(c.horario) || ""})`.trim()).join(", ")}`
+      );
+    } else if (celulaPessoa?.nome) {
+      partes.push(
+        `Sua célula: ${celulaPessoa.nome} (${celulaPessoa.dia_semana || ""} ${formatarHorarioCelula(celulaPessoa.horario) || ""} · ${celulaPessoa.bairro || ""})`
+      );
+    }
+
+    const escalasOrd = [...(escalas || [])].sort((a, b) => {
+      const tsA = formatarDataHoraEventoBrasilia(a?.eventos_ministeriais?.data_evento).ts;
+      const tsB = formatarDataHoraEventoBrasilia(b?.eventos_ministeriais?.data_evento).ts;
+      return tsA - tsB;
+    });
+
+    if (escalasOrd.length > 0) {
+      const linhasEsc = escalasOrd.slice(0, 6).map((e) => {
+        const dt = formatarDataHoraEventoBrasilia(e.eventos_ministeriais?.data_evento).label;
+        const min = e.ministerios?.nome || "";
+        const func = e.ministerio_funcoes?.nome || "Voluntário";
+        return `- ${dt}: ${e.eventos_ministeriais?.titulo || "Culto"} | Ministério: ${min} | Função: ${func} | Status: ${formatarStatusEscalaBot(e.status)}`;
+      });
+      partes.push(`Próximas escalas EXCLUSIVAS deste membro:\n${linhasEsc.join("\n")}`);
+    } else {
+      partes.push("Próximas escalas EXCLUSIVAS deste membro: nenhuma escala futura encontrada.");
+    }
+
+    return partes.join("\n\n");
+  } catch {
+    return "";
+  }
+}
+
+async function obterHistoricoConversaInbox(telefoneDigits, messageIdAtual = "") {
+  if (!supabase || !telefoneDigits) return "";
+  const ultimos8 = String(telefoneDigits).replace(/\D/g, "").slice(-8);
+  if (ultimos8.length < 8) return "";
+  try {
+    const desde12h = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+    const { data } = await supabase
+      .from(INBOX_TABLE)
+      .select("message_id, texto, resposta_texto, recebida_em")
+      .ilike("telefone", `%${ultimos8}`)
+      .is("grupo_jid", null)
+      .gte("recebida_em", desde12h)
+      .order("recebida_em", { ascending: false })
+      .limit(8);
+
+    const turnos = (data || [])
+      .filter((r) => String(r.message_id || "") !== String(messageIdAtual || "") && (r.texto || r.resposta_texto))
+      .reverse()
+      .map((r) => {
+        const u = r.texto ? `Usuário: ${String(r.texto).slice(0, 350)}` : "";
+        const a = r.resposta_texto ? `Atendimento: ${String(r.resposta_texto).slice(0, 350)}` : "";
+        return [u, a].filter(Boolean).join("\n");
+      })
+      .filter(Boolean);
+
+    return turnos.join("\n");
+  } catch {
+    return "";
+  }
+}
+
+async function classificarEResponderComGemini({ texto, nomeContato, pessoa, phone, messageId, cfg }) {
   if (!obterChaveGeminiEnv() || !texto) return null;
-  const contextoPublico = await obterContextoPublicoIgrejaGemini(cfg);
+  const [contextoPublico, contextoPessoal, historico] = await Promise.all([
+    obterContextoPublicoIgrejaGemini(cfg),
+    obterContextoPessoalSeguroGemini(pessoa),
+    obterHistoricoConversaInbox(phone, messageId)
+  ]);
   const nomeRef = pessoa?.nome?.split(" ")[0] || (nomeContato ? nomeContato.split(" ")[0] : "");
 
-  const prompt = `Você é o atendimento digital oficial da igreja no WhatsApp. Responda com cordialidade cristã (sem exagerar em emojis) seguindo RIGOROSAMENTE estas regras:
+  const prompt = `Você é a assistente digital em tempo real da igreja no WhatsApp oficial. Converse de forma natural, acolhedora, objetiva e cristã (sem exagerar em emojis).
 
-DADOS PÚBLICOS DA IGREJA (única fonte permitida):
+DADOS PÚBLICOS E GUIA DO SISTEMA:
 ${contextoPublico || "MIB Church — consulte nossos cultos e células."}
 
-REMETENTE: ${nomeRef || "Visitante/Membro"}
-
-MENSAGEM RECEBIDA:
+${contextoPessoal ? `${contextoPessoal}\n` : "REMETENTE: Visitante ou número não vinculado a cadastro.\n"}
+${historico ? `HISTÓRICO RECENTE DESTA CONVERSA (para continuidade natural):\n${historico}\n` : ""}
+NOVA MENSAGEM DE ${nomeRef || "Visitante/Membro"}:
 "${String(texto).slice(0, 1500)}"
 
 REGRAS ESTRITAS:
-1. Defina "pode_responder_sozinho": true SOMENTE para saudações simples ou perguntas informativas simples cuja resposta esteja claramente nos DADOS PÚBLICOS acima (horário de cultos, endereço/como chegar, informações de células, próximos eventos publicados, agradecimentos).
-2. Defina "pode_responder_sozinho": false para QUALQUER pedido de oração, aconselhamento, assunto pastoral, questão pessoal/familiar, reclamação, solicitação ao pastor, pedido de dados privados de alguém, ou dúvida que NÃO esteja claramente respondida nos dados públicos acima. Nesse caso deixe "resposta": "".
-3. NUNCA finja ser o pastor pessoalmente; apresente-se como atendimento digital da igreja (ou equipe da igreja).
-4. NUNCA divulgue telefones ou dados pessoais de terceiros.
+1. Defina "pode_responder_sozinho": true e escreva uma "resposta" natural e útil sempre que a mensagem for:
+   - saudação, agradecimento, despedida ou continuação simples de conversa (ex.: "estou aguardando", "ok", "entendi");
+   - dúvida sobre horários, endereço, localização, células, eventos publicados ou funcionamento do App MIB Church (ex.: desbloquear estudo de célula, confirmar escala, check-in);
+   - pergunta DO PRÓPRIO MEMBRO IDENTIFICADO acima sobre SUAS próprias escalas ou SUA célula (use exatamente os dados exclusivos dele acima!).
+2. Defina "pode_responder_sozinho": false SOMENTE quando exigir decisão/atenção pastoral humana: pedido de oração sem comando ORAR, aconselhamento espiritual/pessoal, conflito/reclamação, pedido financeiro, agendamento direto com o pastor, ou pergunta sobre dados privados de TERCEIROS. Nesses casos preencha "mensagem_acolhida_espera" com uma resposta breve e gentil avisando que encaminhou ao pastor/equipe pastoral para retorno em breve (nunca deixe a pessoa falando sozinha).
+3. NUNCA finja ser o pastor pessoalmente; você é o atendimento digital da igreja.
+4. NUNCA invente datas/horários nem divulgue dados/telefones de terceiros.
 
 Responda APENAS JSON válido neste formato exato:
-{"pode_responder_sozinho":false,"categoria":"pastoral_ou_pessoal","resposta":"","resumo_para_ester":"Resumo curto em 1 frase do que a pessoa precisa"}`;
+{"pode_responder_sozinho":true,"categoria":"informativa_simples","resposta":"","mensagem_acolhida_espera":"","resumo_para_ester":"Resumo curto em 1 frase"}`;
 
   const raw = await chamarGeminiTextoJson({
     parts: [{ text: prompt }],
     responseMimeType: "application/json",
-    temperature: 0.2
+    temperature: 0.25
   });
   if (!raw) return null;
 
@@ -1152,6 +1263,7 @@ Responda APENAS JSON válido neste formato exato:
       podeResponder: Boolean(parsed?.pode_responder_sozinho && String(parsed?.resposta || "").trim()),
       categoria: parsed?.categoria === "informativa_simples" ? "informativa_simples" : "pastoral_ou_pessoal",
       resposta: String(parsed?.resposta || "").trim().slice(0, 1200),
+      mensagemEspera: String(parsed?.mensagem_acolhida_espera || "").trim().slice(0, 500),
       resumoEster: String(parsed?.resumo_para_ester || "").trim().slice(0, 300)
     };
   } catch {
@@ -1272,11 +1384,14 @@ async function processarMensagemRecebidaBot(msg) {
     return;
   }
 
-  // Se foi enviada manualmente do celular oficial (fromMe=true e NÃO disparada pelo nosso bot/API),
-  // pausa a IA livre nesta conversa por 4h para não atropelar atendimento humano.
+  // Se foi enviada manualmente pelo celular oficial (fromMe=true, recente e NÃO disparada pelo nosso bot/API),
+  // pausa a IA livre nesta conversa por 30 min para não atropelar atendimento humano.
   if (key.fromMe) {
-    if (key.id && !recentSentMessages.has(key.id)) {
-      pausaHumanoPorJid.set(remoteJid, Date.now() + 4 * 60 * 60 * 1000);
+    const tsMs = Number(msg?.messageTimestamp || 0) * 1000;
+    const ehRecente = !tsMs || (Date.now() - tsMs) < 120000;
+    const conteudoFromMe = extrairConteudoMensagemRecebida(msg);
+    if (key.id && !recentSentMessages.has(key.id) && ehRecente && !conteudoFromMe.ignorar) {
+      pausaHumanoPorJid.set(remoteJid, Date.now() + 30 * 60 * 1000);
     }
     return;
   }
@@ -1758,7 +1873,8 @@ async function processarMensagemRecebidaBot(msg) {
   }
   } // fim da Camada 1 (cfg?.botRecepcaoAtivo)
 
-  // Camada 2: Gemini Híbrido (tempo real apenas para dúvidas simples informativas; assuntos pastorais ficam para a Ester!)
+  // Camada 2: Gemini em tempo real com memória de conversa e escalas próprias do membro;
+  // assuntos pastorais/sensíveis ficam com respondida=false para a Ester pedir aprovação do pastor.
   const pausaAte = pausaHumanoPorJid.get(remoteJid) || 0;
   if (
     cfg?.botIaGeminiHibrido === true &&
@@ -1770,6 +1886,8 @@ async function processarMensagemRecebidaBot(msg) {
       texto: textoOriginal,
       nomeContato: msg?.pushName || "",
       pessoa,
+      phone: phone || remoteJid.split("@")[0] || "",
+      messageId: key.id || "",
       cfg
     });
 
@@ -1782,11 +1900,22 @@ async function processarMensagemRecebidaBot(msg) {
           categoria: analise.categoria,
           resumoEster: analise.resumoEster
         });
-      } else if (salvoNoInbox && key.id) {
-        await atualizarMensagemInboxPorMessageId(key.id, {
-          ia_categoria: analise.categoria || "pastoral_ou_pessoal",
-          ia_sugestao_resposta: analise.resumoEster || null
-        });
+      } else {
+        const avisoExpira = avisoEncaminhamentoPorJid.get(remoteJid) || 0;
+        const deveEnviarAcolhida = analise.mensagemEspera && agora >= avisoExpira;
+        if (deveEnviarAcolhida) {
+          avisoEncaminhamentoPorJid.set(remoteJid, agora + 30 * 60 * 1000);
+          incomingRateLimit.set(remoteJid, Date.now());
+          const sentEspera = await sock.sendMessage(remoteJid, { text: analise.mensagemEspera }, { quoted: msg });
+          registrarMensagemEnviadaCache(sentEspera);
+        }
+        if (salvoNoInbox && key.id) {
+          await atualizarMensagemInboxPorMessageId(key.id, {
+            ia_categoria: analise.categoria || "pastoral_ou_pessoal",
+            ia_sugestao_resposta: analise.resumoEster || null,
+            ...(deveEnviarAcolhida ? { resposta_texto: analise.mensagemEspera } : {})
+          });
+        }
       }
     }
   }

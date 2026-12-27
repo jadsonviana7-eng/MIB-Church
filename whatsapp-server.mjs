@@ -59,6 +59,9 @@ let sock = null;
 let connectionStatus = "starting"; // "starting" | "qr" | "connected" | "disconnected"
 let currentQrDataUrl = "";
 let connectedUser = null;
+let lastDisconnectCode = null;
+let lastDisconnectMessage = "";
+let consecutiveDisconnects = 0;
 let isReconnecting = false;
 let isProcessingBridge = false;
 let authBackupTimer = null;
@@ -291,6 +294,9 @@ async function syncBridgeStatusToSupabase() {
       connected: connectionStatus === "connected",
       qrDataUrl: currentQrDataUrl,
       user: connectedUser,
+      lastDisconnectCode,
+      lastDisconnectMessage,
+      consecutiveDisconnects,
       heartbeat: Date.now()
     };
 
@@ -2128,7 +2134,11 @@ async function pollSupabaseBridgeCommands() {
         connectionStatus = "disconnected";
         connectedUser = null;
         currentQrDataUrl = "";
-        setTimeout(() => startWhatsApp(), 1000);
+        lastDisconnectCode = null;
+        lastDisconnectMessage = "";
+        consecutiveDisconnects = 0;
+        isReconnecting = false;
+        setTimeout(() => startWhatsApp(true), 800);
         resultData = { message: "Desconectado" };
       } else {
         throw new Error(`Ação '${cmd.action}' não suportada por esta versão do servidor WhatsApp. Faça o redeploy no Render.`);
@@ -2156,6 +2166,9 @@ async function pollSupabaseBridgeCommands() {
       connected: connectionStatus === "connected",
       qrDataUrl: currentQrDataUrl,
       user: connectedUser,
+      lastDisconnectCode,
+      lastDisconnectMessage,
+      consecutiveDisconnects,
       heartbeat: Date.now()
     };
 
@@ -2287,6 +2300,9 @@ async function startWhatsApp(forceFresh = false) {
       if (qr) {
         connectionStatus = "qr";
         connectedUser = null;
+        lastDisconnectCode = null;
+        lastDisconnectMessage = "";
+        consecutiveDisconnects = 0;
         try {
           currentQrDataUrl = await QRCode.toDataURL(qr, {
             margin: 2,
@@ -2303,6 +2319,9 @@ async function startWhatsApp(forceFresh = false) {
       if (connection === "open") {
         connectionStatus = "connected";
         currentQrDataUrl = "";
+        lastDisconnectCode = null;
+        lastDisconnectMessage = "";
+        consecutiveDisconnects = 0;
         connectedUser = {
           id: sock.user?.id?.split(":")[0] || sock.user?.id || "",
           name: sock.user?.name || "WhatsApp MIB Church"
@@ -2313,9 +2332,19 @@ async function startWhatsApp(forceFresh = false) {
       }
 
       if (connection === "close") {
-        const statusCode = lastDisconnect?.error?.output?.statusCode;
+        const statusCode = lastDisconnect?.error?.output?.statusCode ?? null;
+        const errMsg = String(lastDisconnect?.error?.message || lastDisconnect?.error || "");
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-        console.log("[WhatsApp MIB] Conexão fechada. Status:", statusCode, "Reconectar:", shouldReconnect);
+        lastDisconnectCode = statusCode;
+        lastDisconnectMessage = errMsg.slice(0, 220);
+        consecutiveDisconnects += 1;
+        console.log(
+          `[WhatsApp MIB] Conexão fechada (#${consecutiveDisconnects}). Status:`,
+          statusCode,
+          "Reconectar:",
+          shouldReconnect,
+          errMsg ? `Motivo: ${errMsg}` : ""
+        );
 
         connectionStatus = "disconnected";
         connectedUser = null;
@@ -2329,10 +2358,11 @@ async function startWhatsApp(forceFresh = false) {
           await clearAuthSessionInSupabase();
         }
 
+        const delayReconnectMs = Math.min(15000, 2500 * Math.min(consecutiveDisconnects, 6));
         setTimeout(() => {
           isReconnecting = false;
           startWhatsApp();
-        }, 2500);
+        }, delayReconnectMs);
       }
     });
   } catch (err) {
@@ -2393,6 +2423,9 @@ const server = http.createServer(async (req, res) => {
         connected: connectionStatus === "connected",
         qrDataUrl: currentQrDataUrl,
         user: connectedUser,
+        lastDisconnectCode,
+        lastDisconnectMessage,
+        consecutiveDisconnects,
         recentEvents: recentDeliveryEvents.slice(0, 10)
       })
     );
@@ -2422,7 +2455,11 @@ const server = http.createServer(async (req, res) => {
       connectionStatus = "disconnected";
       connectedUser = null;
       currentQrDataUrl = "";
-      setTimeout(() => startWhatsApp(), 1000);
+      lastDisconnectCode = null;
+      lastDisconnectMessage = "";
+      consecutiveDisconnects = 0;
+      isReconnecting = false;
+      setTimeout(() => startWhatsApp(true), 800);
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: true, message: "Sessão desconectada. Um novo QR Code será gerado." }));
     } catch (err) {
@@ -2577,7 +2614,9 @@ const server = http.createServer(async (req, res) => {
         ? `<div class="status ok">✅ Conectado (${connectedUser?.id || ""})</div><p style="font-size:0.9rem;color:#cbd5e1;">Pronto para enviar recibos em PDF e mensagens automaticamente!</p>`
         : currentQrDataUrl
           ? `<div class="status wait">📱 Escaneie o QR Code no WhatsApp</div><br><img src="${currentQrDataUrl}" width="240" height="240" alt="QR Code">`
-          : `<div class="status wait">⏳ Gerando conexão... aguarde alguns segundos</div>`
+          : connectionStatus === "disconnected"
+            ? `<div class="status wait">⚠️ WhatsApp Desconectado (Servidor Online)</div><p style="font-size:0.85rem;color:#cbd5e1;">Código: ${lastDisconnectCode ?? "N/A"}${lastDisconnectMessage ? `<br>${lastDisconnectMessage}` : ""}</p>`
+            : `<div class="status wait">⏳ Gerando conexão... aguarde alguns segundos</div>`
       }
         </div>
       </body>

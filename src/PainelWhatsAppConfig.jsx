@@ -37,11 +37,14 @@ export default function PainelWhatsAppConfig() {
   const [config, setConfig] = useState(() => obterConfigWhatsApp());
   const [statusInfo, setStatusInfo] = useState({
     loading: true,
+    ok: false,
     status: 'offline',
     connected: false,
     qrDataUrl: '',
     user: null,
-    viaBridge: false
+    viaBridge: false,
+    lastDisconnectCode: null,
+    lastDisconnectMessage: ''
   });
   const [telefonePareamento, setTelefonePareamento] = useState('');
   const [codigoPareamento, setCodigoPareamento] = useState('');
@@ -60,24 +63,34 @@ export default function PainelWhatsAppConfig() {
   const [desconectando, setDesconectando] = useState(false);
   const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', msg }
 
-  const atualizarStatus = useCallback(async ({ silencioso = false } = {}) => {
+  const atualizarStatus = useCallback(async ({ silencioso = false, serverUrlOverride = '' } = {}) => {
     if (!silencioso) {
       setStatusInfo((prev) => ({ ...prev, loading: true }));
     }
-    const res = await consultarStatusWhatsApp();
+    const res = await consultarStatusWhatsApp(serverUrlOverride);
     setStatusInfo({
       loading: false,
+      ok: Boolean(res.ok),
       status: res.status || (res.connected ? 'connected' : 'offline'),
       connected: Boolean(res.connected),
       qrDataUrl: res.qrDataUrl || '',
       user: res.user || null,
-      viaBridge: Boolean(res.viaBridge)
+      viaBridge: Boolean(res.viaBridge),
+      lastDisconnectCode: res.lastDisconnectCode ?? null,
+      lastDisconnectMessage: res.lastDisconnectMessage || ''
     });
   }, []);
 
   useEffect(() => {
-    carregarConfigWhatsAppRemota().then((cfg) => setConfig(cfg));
-    atualizarStatus();
+    let ativo = true;
+    carregarConfigWhatsAppRemota().then((cfg) => {
+      if (!ativo) return;
+      setConfig(cfg);
+      atualizarStatus({ serverUrlOverride: cfg?.serverUrl || '' });
+    });
+    return () => {
+      ativo = false;
+    };
   }, [atualizarStatus]);
 
   // Atualiza QR/status automaticamente a cada 5s enquanto não estiver conectado
@@ -127,19 +140,21 @@ export default function PainelWhatsAppConfig() {
     }
   }
 
-  async function handleDesconectar() {
-    const ok = window.confirmModal
-      ? await window.confirmModal('Desconectar WhatsApp', 'Deseja encerrar a sessão atual do WhatsApp no servidor?')
-      : window.confirm('Deseja encerrar a sessão atual do WhatsApp no servidor?');
-    if (!ok) return;
+  async function handleDesconectar(pularConfirmacao = false) {
+    if (!pularConfirmacao) {
+      const ok = window.confirmModal
+        ? await window.confirmModal('Desconectar WhatsApp', 'Deseja encerrar a sessão atual do WhatsApp no servidor?')
+        : window.confirm('Deseja encerrar a sessão atual do WhatsApp no servidor?');
+      if (!ok) return;
+    }
 
     setDesconectando(true);
     setFeedback(null);
     try {
       await desconectarWhatsApp();
       setCodigoPareamento('');
-      setFeedback({ type: 'success', msg: 'Sessão encerrada. Um novo QR Code será gerado em instantes.' });
-      setTimeout(() => atualizarStatus(), 1500);
+      setFeedback({ type: 'success', msg: 'Sessão encerrada/limpa. Um novo QR Code será gerado em instantes.' });
+      setTimeout(() => atualizarStatus({ serverUrlOverride: config?.serverUrl || '' }), 1800);
     } catch (err) {
       setFeedback({ type: 'error', msg: err.message || 'Erro ao desconectar.' });
     } finally {
@@ -260,7 +275,9 @@ export default function PainelWhatsAppConfig() {
                   ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                   : statusInfo.status === 'qr'
                     ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    : statusInfo.ok && statusInfo.status === 'disconnected'
+                      ? 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
               }`}
             >
               {statusInfo.connected ? <Wifi size={12} /> : <WifiOff size={12} />}
@@ -268,12 +285,14 @@ export default function PainelWhatsAppConfig() {
                 ? `Conectado${statusInfo.viaBridge ? ' (Nuvem)' : ''}`
                 : statusInfo.status === 'qr'
                   ? 'Aguardando Pareamento'
-                  : 'Servidor Offline'}
+                  : statusInfo.ok && statusInfo.status === 'disconnected'
+                    ? 'WhatsApp Desconectado'
+                    : 'Servidor Offline'}
             </span>
 
             <button
               type="button"
-              onClick={() => atualizarStatus()}
+              onClick={() => atualizarStatus({ serverUrlOverride: config?.serverUrl || '' })}
               disabled={statusInfo.loading}
               className="p-2 rounded-xl border border-slate-200 dark:border-[#2b3954] bg-white dark:bg-[#131d31] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c2b4a] transition cursor-pointer"
               title="Atualizar status"
@@ -324,11 +343,32 @@ export default function PainelWhatsAppConfig() {
                 >
                   <img src={statusInfo.qrDataUrl} alt="QR Code WhatsApp" className="w-48 h-48 block" />
                 </div>
+              ) : statusInfo.ok ? (
+                <div className="w-full max-w-xs rounded-2xl border border-dashed border-orange-300 dark:border-orange-800/60 bg-orange-50/40 dark:bg-orange-950/20 flex flex-col items-center justify-center p-4 text-center gap-2.5">
+                  <Server size={24} className="text-orange-500" />
+                  <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+                    Servidor no Render está ativo, mas a sessão do WhatsApp está desconectada
+                    {statusInfo.lastDisconnectCode ? ` (código ${statusInfo.lastDisconnectCode})` : ''}.
+                  </p>
+                  {statusInfo.lastDisconnectMessage && (
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 break-words max-w-full">
+                      {statusInfo.lastDisconnectMessage}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDesconectar(true)}
+                    disabled={desconectando}
+                    className="mt-1 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-60"
+                  >
+                    {desconectando ? 'Limpando Sessão...' : 'Limpar Sessão e Gerar Novo QR'}
+                  </button>
+                </div>
               ) : (
                 <div className="w-48 h-48 rounded-2xl border border-dashed border-slate-300 dark:border-[#2b3954] flex flex-col items-center justify-center p-4 text-center gap-2">
                   <Server size={24} className="text-slate-400" />
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Inicie o servidor com <code className="font-mono font-bold text-blue-600 dark:text-blue-400">npm run whatsapp</code> ou hospede no Render para exibir o QR Code aqui.
+                    Inicie o servidor com <code className="font-mono font-bold text-blue-600 dark:text-blue-400">npm run whatsapp</code> ou clique no botão de atualizar para acordar o Render.
                   </p>
                 </div>
               )}

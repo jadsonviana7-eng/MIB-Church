@@ -103,6 +103,8 @@ async function lerStatusBridgeSupabase() {
       connected: Boolean(ativo && bridge.connected),
       qrDataUrl: ativo ? (bridge.qrDataUrl || '') : '',
       user: ativo ? (bridge.user || null) : null,
+      lastDisconnectCode: ativo ? (bridge.lastDisconnectCode ?? null) : null,
+      lastDisconnectMessage: ativo ? (bridge.lastDisconnectMessage || '') : '',
       heartbeat: bridge.heartbeat || null
     };
   } catch {
@@ -150,16 +152,16 @@ async function executarComandoBridgeSupabase(payload, timeoutMs = 30000) {
   throw new Error('Servidor WhatsApp não respondeu a tempo. Verifique se o servidor está rodando (npm run whatsapp ou Render).');
 }
 
-export async function consultarStatusWhatsApp() {
+export async function consultarStatusWhatsApp(serverUrlOverride = '') {
   const cfg = obterConfigWhatsApp();
-  const baseUrl = limparBaseUrl(cfg.serverUrl);
+  const baseUrl = limparBaseUrl(serverUrlOverride || cfg.serverUrl);
 
   if (baseUrl) {
     try {
-      const res = await fetchComTimeout(`${baseUrl}/status`, { method: 'GET' }, 4000);
+      const res = await fetchComTimeout(`${baseUrl}/status`, { method: 'GET' }, 10000);
       if (res.ok) {
         const data = await res.json();
-        return { ...data, viaBridge: false };
+        return { ...data, ok: data?.ok !== false, viaBridge: false };
       }
     } catch (_) {
       // Fallback para Ponte Supabase

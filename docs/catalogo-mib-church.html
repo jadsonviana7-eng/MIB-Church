@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo Oficial de Ferramentas — MIB Church</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --blue-deep: #172554;
+      --blue-main: #1e3a8a;
+      --blue-accent: #2563eb;
+      --indigo: #4f46e5;
+      --emerald: #059669;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-600: #475569;
+      --slate-700: #334155;
+      --slate-900: #0f172a;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      color: var(--slate-900);
+      background: #eef2f7;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-secondary { background: #059669; color: #fff; }
+
+    .page {
+      max-width: 1060px;
+      margin: 24px auto 48px;
+      background: #ffffff;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+    }
+
+    /* Capa / Cabeçalho */
+    .hero {
+      background: linear-gradient(135deg, #0b1329 0%, #172554 55%, #1e40af 100%);
+      color: #ffffff;
+      padding: 44px 42px 38px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 340px;
+      height: 340px;
+      right: -80px;
+      top: -90px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(96, 165, 250, 0.28), transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .hero-logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.1);
+      padding: 6px;
+      object-fit: contain;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #bfdbfe;
+      background: rgba(255,255,255,0.1);
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.18);
+      margin-bottom: 8px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: 32px;
+      line-height: 1.15;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 10px 0 0;
+      color: #dbeafe;
+      font-size: 15px;
+      max-width: 760px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .stat-card {
+      background: rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+
+    .stat-num {
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #ffffff;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .content {
+      padding: 36px 42px 46px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 34px 0 18px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--slate-200);
+    }
+
+    .section-title:first-child { margin-top: 0; }
+
+    .section-title h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--blue-deep);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .section-pill {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--slate-100);
+      color: var(--blue-main);
+    }
+
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 18px;
+      padding: 18px 20px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--slate-900);
+    }
+
+    .card-count {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1e40af;
+      white-space: nowrap;
+    }
+
+    .card-desc {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--slate-600);
+    }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .chip {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid var(--slate-200);
+      color: var(--slate-700);
+    }
+
+    .utils-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .util-card {
+      border: 1px solid var(--slate-200);
+      border-radius: 14px;
+      padding: 14px 15px;
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .util-card h3 {
+      margin: 0 0 4px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--blue-deep);
+    }
+
+    .util-card p {
+      margin: 0;
+      font-size: 12.2px;
+      color: var(--slate-600);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .list-box {
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      padding: 16px 20px;
+      background: var(--slate-50);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .list-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--slate-700);
+    }
+
+    .list-box li + li { margin-top: 7px; }
+    .list-box strong { color: var(--slate-900); }
+
+    .ai-banner {
+      margin-top: 18px;
+      border-radius: 18px;
+      padding: 20px 22px;
+      background: linear-gradient(135deg, #eef2ff 0%, #eff6ff 55%, #ecfdf5 100%);
+      border: 1px solid #c7d2fe;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .ai-banner h3 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 900;
+      color: #1e1b4b;
+    }
+
+    .ai-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      font-size: 13px;
+      color: var(--slate-700);
+    }
+
+    .footer {
+      background: var(--slate-100);
+      padding: 20px 42px;
+      border-top: 1px solid var(--slate-200);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--slate-600);
+    }
+
+    @media (max-width: 820px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .modules-grid, .utils-grid, .two-col, .ai-grid { grid-template-columns: 1fr; }
+      .hero, .content { padding: 26px 20px; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .page {
+        margin: 0;
+        box-shadow: none;
+        border-radius: 0;
+        max-width: 100%;
+      }
+      .hero { padding: 28px 28px 24px; }
+      .content { padding: 22px 28px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <span>Catálogo Oficial de Soluções — MIB Church</span>
+    </div>
+    <div class="toolbar-actions">
+      <button class="btn btn-secondary" type="button" onclick="copiarResumoWhatsApp()">
+        Copiar Texto para WhatsApp
+      </button>
+      <button class="btn btn-primary" type="button" onclick="window.print()">
+        Imprimir / Salvar em PDF
+      </button>
+    </div>
+  </div>
+
+  <div class="page">
+    <header class="hero">
+      <div class="hero-top">
+        <img class="hero-logo" src="../public/logo-mib-mundau.png" alt="Logo MIB Church" onerror="this.style.display='none'" />
+        <div>
+          <span class="badge">Plataforma Completa de Gestão Eclesiástica</span>
+          <h1>MIB Church — Catálogo de Ferramentas</h1>
+        </div>
+      </div>
+      <p>
+        Sistema integrado para administração pastoral, células, escolas bíblicas, escalas ministeriais, finanças com leitura fiscal,
+        ação social transparente, projeção no telão (Holyrics) e atendimento inteligente em tempo real no WhatsApp.
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num">10</div>
+          <div class="stat-label">Módulos Principais Integrados</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">14</div>
+          <div class="stat-label">Utilitários Especializados</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">9</div>
+          <div class="stat-label">Portais Públicos via Link/QR</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">5</div>
+          <div class="stat-label">Motores de IA, WhatsApp &amp; Projeção</div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="section-title">
+        <h2>1. Módulos Centrais de Gestão</h2>
+        <span class="section-pill">Visão Web + App Mobile</span>
+      </div>
+
+      <div class="modules-grid">
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Visão Geral &amp; Painéis por Perfil</h3>
+            <span class="card-count">3 visões</span>
+          </div>
+          <p class="card-desc">Experiência adaptada para Pastor/Admin, Líder de Célula/Ministério e Membro.</p>
+          <ul class="chip-list">
+            <li class="chip">Dashboard Executivo</li>
+            <li class="chip">Central de Aprovações</li>
+            <li class="chip">Painel do Líder</li>
+            <li class="chip">Painel do Membro</li>
+            <li class="chip">Carteirinha Digital c/ QR Code</li>
+            <li class="chip">Auto Check-in no Culto</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Pessoas &amp; Cuidado Pastoral</h3>
+            <span class="card-count">10 submódulos</span>
+          </div>
+          <p class="card-desc">Cadastro completo da membresia, controle de presença nos cultos e prevenção de evasão.</p>
+          <ul class="chip-list">
+            <li class="chip">Ver Todos (Dossiê)</li>
+            <li class="chip">Adicionar Pessoa (Anti-duplicidade)</li>
+            <li class="chip">Presença nos Cultos</li>
+            <li class="chip">Link de Autocadastro</li>
+            <li class="chip">Membros Inativos</li>
+            <li class="chip">Aniversariantes</li>
+            <li class="chip">Cargos</li>
+            <li class="chip">Zonas</li>
+            <li class="chip">Atuações</li>
+            <li class="chip">Relatórios</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Células &amp; Estudos</h3>
+            <span class="card-count">6 submódulos</span>
+          </div>
+          <p class="card-desc">Gestão de pequenos grupos com relatórios semanais e liberação sequencial de estudos.</p>
+          <ul class="chip-list">
+            <li class="chip">Painel Geral</li>
+            <li class="chip">Células Ativas</li>
+            <li class="chip">Nova Célula</li>
+            <li class="chip">Reuniões</li>
+            <li class="chip">Estudos c/ Pastas &amp; Subpastas</li>
+            <li class="chip">Leitor c/ Zoom &amp; Cópia WhatsApp</li>
+            <li class="chip">Relatórios</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Financeiro Inteligente</h3>
+            <span class="card-count">7 submódulos + IA</span>
+          </div>
+          <p class="card-desc">Controle de dízimos, ofertas, despesas e conciliação bancária/fiscal com rastreabilidade.</p>
+          <ul class="chip-list">
+            <li class="chip">Resumo</li>
+            <li class="chip">Transações</li>
+            <li class="chip">Extrato BB (.OFX / .CSV)</li>
+            <li class="chip">Leitor NFC-e / Cupom IA</li>
+            <li class="chip">Recibo de Quitação PDF</li>
+            <li class="chip">Relatórios Financeiros</li>
+            <li class="chip">Categorias</li>
+            <li class="chip">Contas</li>
+            <li class="chip">Logs Financeiros</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Gestão Ministerial &amp; Escalas</h3>
+            <span class="card-count">5 submódulos</span>
+          </div>
+          <p class="card-desc">Organização de ministérios, escalas de cultos e confirmação automática com voluntários.</p>
+          <ul class="chip-list">
+            <li class="chip">Dashboard Ministerial</li>
+            <li class="chip">Ministérios &amp; Funções</li>
+            <li class="chip">Escalas</li>
+            <li class="chip">Confirmação Pública via WhatsApp</li>
+            <li class="chip">Relatórios</li>
+            <li class="chip">Histórico</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Escolas Bíblicas (EDB / ELB)</h3>
+            <span class="card-count">10 submódulos + IA</span>
+          </div>
+          <p class="card-desc">Gestão acadêmica completa com geração de provas e correção por foto via Inteligência Artificial.</p>
+          <ul class="chip-list">
+            <li class="chip">Visão Geral</li>
+            <li class="chip">Cursos</li>
+            <li class="chip">Turmas &amp; Frequências</li>
+            <li class="chip">Disciplinas</li>
+            <li class="chip">Professores</li>
+            <li class="chip">Alunos</li>
+            <li class="chip">Aulas</li>
+            <li class="chip">Avaliações (Gerador &amp; Foto IA)</li>
+            <li class="chip">Ficha do Aluno (Caderneta)</li>
+            <li class="chip">Inscrições Públicas</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Agenda, Eventos &amp; Avisos</h3>
+            <span class="card-count">3 submódulos</span>
+          </div>
+          <p class="card-desc">Calendário oficial, inscrições online com pagamento e credenciamento na portaria por QR Code.</p>
+          <ul class="chip-list">
+            <li class="chip">Calendário</li>
+            <li class="chip">Eventos</li>
+            <li class="chip">Leitor QR Code de Eventos</li>
+            <li class="chip">Exportação de Inscritos</li>
+            <li class="chip">Mural de Avisos</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Ação Social &amp; Vaquinhas</h3>
+            <span class="card-count">6 submódulos</span>
+          </div>
+          <p class="card-desc">Campanhas solidárias com PIX, arrecadação de alimentos, assistência familiar e prestação de contas.</p>
+          <ul class="chip-list">
+            <li class="chip">Visão Geral</li>
+            <li class="chip">Vaquinhas (QR PIX &amp; Kit Social)</li>
+            <li class="chip">Lista Digital de Alimentos</li>
+            <li class="chip">Beneficiários</li>
+            <li class="chip">Ações &amp; Cartão Agradecimento</li>
+            <li class="chip">Doações &amp; Confirmações</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="section-title">
+        <h2>2. Utilitários Especializados</h2>
+        <span class="section-pill">14 Ferramentas Dedicadas</span>
+      </div>
+
+      <div class="utils-grid">
+        <div class="util-card">
+          <h3>Integração Holyrics</h3>
+          <p>Envia o repertório direto para a playlist e projeta Aniversariantes, Visitantes e QR Code do culto em 1920×1200.</p>
+        </div>
+        <div class="util-card">
+          <h3>Check-in de Cultos</h3>
+          <p>Registro rápido na recepção via QR Code da Carteirinha, busca por nome, check-in em família e QR Code no telão.</p>
+        </div>
+        <div class="util-card">
+          <h3>Repertório de Louvor</h3>
+          <p>Biblioteca de músicas da igreja e montagem prática do repertório dos cultos com envio para o projetor.</p>
+        </div>
+        <div class="util-card">
+          <h3>Calculadora de Tributos</h3>
+          <p>Cálculo rápido e didático de dízimos, ofertas e primícias acompanhado de referências bíblicas.</p>
+        </div>
+        <div class="util-card">
+          <h3>Relatório Semanal</h3>
+          <p>Geração automática de gráfico visual de ofertas semanais pronto para compartilhamento.</p>
+        </div>
+        <div class="util-card">
+          <h3>Ficha de Visitante</h3>
+          <p>Captação ágil pela recepção nos cultos para acolhimento pastoral e acompanhamento posterior.</p>
+        </div>
+        <div class="util-card">
+          <h3>Pedido de Oração</h3>
+          <p>Canal direto para membros enviarem motivos de oração com privacidade aos pastores.</p>
+        </div>
+        <div class="util-card">
+          <h3>Mural de Orações</h3>
+          <p>Painel intercessório para pastores e líderes de célula visualizarem e orarem pelos pedidos.</p>
+        </div>
+        <div class="util-card">
+          <h3>Teste de Temperamento</h3>
+          <p>Avaliação interativa para ajudar membros a descobrirem seus dons e áreas de serviço.</p>
+        </div>
+        <div class="util-card">
+          <h3>Perfil Comportamental</h3>
+          <p>Análise completa de perfil (Águia, Gato, Lobo e Tubarão) com dominância cerebral.</p>
+        </div>
+        <div class="util-card">
+          <h3>Gerador de Documentos</h3>
+          <p>Emissão de ofícios timbrados, atas, declarações e termos de casamento religioso em PDF.</p>
+        </div>
+        <div class="util-card">
+          <h3>Certificados Oficiais</h3>
+          <p>Geração personalizada de certificados da Escola Bíblica, Batismo e Apresentação de Crianças.</p>
+        </div>
+        <div class="util-card">
+          <h3>Gerador de Carnê</h3>
+          <p>Criação de carnês personalizados para campanhas, eventos ou contribuições com QR Code por parcela.</p>
+        </div>
+        <div class="util-card">
+          <h3>Leitor de Carnê</h3>
+          <p>Baixa automática e segura de parcelas escaneando o QR Code impresso no carnê.</p>
+        </div>
+      </div>
+
+      <div class="section-title">
+        <h2>3. Portais Públicos &amp; Administração</h2>
+        <span class="section-pill">9 Portais + 10 Abas Config</span>
+      </div>
+
+      <div class="two-col">
+        <div class="list-box">
+          <h3 style="margin:0 0 10px;font-size:15px;font-weight:800;color:#172554;">Portais Públicos (Sem Login / via Link ou QR)</h3>
+          <ul>
+            <li><strong>Autocadastro de Membro:</strong> <code>/cadastro-publico</code></li>
+            <li><strong>Inscrição em Eventos:</strong> <code>/inscricao-evento</code></li>
+            <li><strong>Confirmação de Escala:</strong> <code>/confirmar-escala</code></li>
+            <li><strong>Validação de Credencial:</strong> <code>/validar-credencial</code></li>
+            <li><strong>Auto Check-in do Culto (Telão):</strong> <code>/checkin-culto</code></li>
+            <li><strong>Vaquinha Solidária:</strong> <code>/vaquinha</code></li>
+            <li><strong>Portal Público de Doações:</strong> <code>/doar</code> / <code>/doar-social</code></li>
+            <li><strong>Confirmação de Entrega Social:</strong> <code>/confirmar-social</code></li>
+            <li><strong>Lista Digital de Alimentos:</strong> <code>/lista-alimentos</code></li>
+          </ul>
+        </div>
+
+        <div class="list-box">
+          <h3 style="margin:0 0 10px;font-size:15px;font-weight:800;color:#172554;">Configurações &amp; Governança (10 Abas)</h3>
+          <ul>
+            <li><strong>Institucional:</strong> dados da igreja, logo e endereço oficial</li>
+            <li><strong>Localização &amp; Zonas:</strong> regiões e bairros das células</li>
+            <li><strong>Campos de Atuação &amp; Cargos:</strong> estrutura eclesiástica</li>
+            <li><strong>Financeiro &amp; Carnê:</strong> chaves PIX e regras de cobrança</li>
+            <li><strong>Aparência:</strong> tema claro/escuro, paleta de cores e idioma</li>
+            <li><strong>Editor de Carteirinha:</strong> layout visual e fontes personalizadas</li>
+            <li><strong>WhatsApp Automático:</strong> bot, IA Híbrida, identidade e avisos</li>
+            <li><strong>Agente IA / API:</strong> chave de acesso e permissões por módulo</li>
+            <li><strong>Logs do Sistema:</strong> trilha de auditoria e sessões ativas</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="ai-banner">
+        <h3>4. Motores de Inteligência Artificial, Automação &amp; Integração</h3>
+        <div class="ai-grid">
+          <div>
+            <strong>1. WhatsApp Oficial + Ester &amp; Gemini (Tempo Real):</strong> envio automático de escalas com link público, recibos em PDF, comandos (<code>ESCALAS</code>, <code>CÉLULAS</code>, <code>ORAR</code>, <code>PRESENÇA</code>), transcrição de áudio e atendimento conversacional com identidade configurável.
+          </div>
+          <div>
+            <strong>2. API Segura para Agentes de IA (Muse):</strong> conexão autenticada por chave com liberação granular por módulo, leitura da caixa de entrada e monitoramento proativo para o pastor.
+          </div>
+          <div>
+            <strong>3. Ponte Cloud do Holyrics:</strong> controle do projetor da igreja tanto pelo PC local quanto pelo celular em tempo real via nuvem.
+          </div>
+          <div>
+            <strong>4. IA Acadêmica &amp; Fiscal:</strong> geração de avaliações, correção automática de provas por foto e leitura inteligente de cupons fiscais / NFC-e da SEFAZ.
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span><strong>MIB Church</strong> — Sistema Completo de Gestão Eclesiástica</span>
+      <span>Catálogo gerado a partir dos módulos ativos do sistema</span>
+    </footer>
+  </div>
+
+  <script>
+    const TEXTO_WHATSAPP = `*MIB CHURCH — CATÁLOGO DE FERRAMENTAS*
+Sistema completo de gestão eclesiástica (Web + Mobile PWA):
+
+*10 MÓDULOS PRINCIPAIS:*
+1. *Visão Geral por Perfil:* Painel Admin/Pastoral (c/ Central de Aprovações), Painel do Líder e Painel do Membro (Carteirinha QR Code + Auto Check-in).
+2. *Pessoas (10 recursos):* Cadastro com detecção de duplicidade, Dossiê, Presença nos Cultos, Inativos, Aniversariantes, Autocadastro, Cargos, Zonas, Atuações e Relatórios.
+3. *Células (6 recursos):* Painel Geral, Células Ativas, Reuniões, Estudos (com pastas/subpastas, leitor com zoom e desbloqueio progressivo) e Relatórios.
+4. *Financeiro (7 recursos + IA):* Resumo, Transações, Extrato BB (.OFX/.CSV), Leitor NFC-e/Cupom com IA, Recibos em PDF, Categorias, Contas e Logs.
+5. *Gestão Ministerial (5 recursos):* Dashboard, Ministérios, Escalas com confirmação automática por WhatsApp, Relatórios e Histórico.
+6. *Escolas EDB/ELB (10 recursos + IA):* Cursos, Turmas, Disciplinas, Professores, Alunos, Aulas, Frequências, Gerador de Provas com IA, Correção por Foto com IA, Caderneta e Inscrições Públicas.
+7. *Agenda (3 recursos):* Calendário, Eventos (c/ Leitor QR Code de credenciamento) e Mural de Avisos.
+8. *Ação Social (6 recursos):* Vaquinhas com PIX, Lista Digital de Alimentos, Beneficiários, Entregas, Cartão de Agradecimento e Confirmação de Doações.
+9. *Configurações (10 abas):* Dados da Igreja, Zonas, Cargos, Financeiro, Aparência, Editor de Carteirinha, WhatsApp Automático, API para Agente IA e Logs de Auditoria.
+10. *Utilitários (14 ferramentas dedicadas):*
+• Integração Holyrics (Repertório + Telão 1920x1200)
+• Check-in de Cultos (QR Carteirinha, Recepção, Família e Telão)
+• Repertório de Louvor
+• Calculadora de Tributos
+• Relatório Semanal em Gráfico
+• Ficha de Visitante
+• Pedido de Oração & Mural de Orações
+• Teste de Temperamento & Perfil Comportamental
+• Gerador de Documentos em PDF & Certificados Oficiais
+• Gerador e Leitor de Carnês com QR Code
+
+*9 PORTAIS PÚBLICOS (SEM LOGIN):*
+Autocadastro, Inscrição em Eventos, Confirmação de Escala, Validação de Carteirinha, Auto Check-in de Culto, Vaquinha, Doações, Comprovante Social e Lista de Alimentos.
+
+*5 MOTORES DE IA & AUTOMAÇÃO:*
+WhatsApp Oficial + Assistente Digital (Ester + Gemini), API para Agentes (Muse), Ponte Cloud/Local do Holyrics, IA para Provas e Leitura Fiscal NFC-e.`;
+
+    function copiarResumoWhatsApp() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(TEXTO_WHATSAPP).then(() => {
+          alert('Texto comercial copiado para a área de transferência! Agora é só colar no WhatsApp.');
+        }).catch(() => prompt('Copie o texto abaixo:', TEXTO_WHATSAPP));
+      } else {
+        prompt('Copie o texto abaixo:', TEXTO_WHATSAPP);
+      }
+    }
+  </script>
+</body>
+</html>
